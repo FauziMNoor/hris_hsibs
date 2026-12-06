@@ -1,7 +1,7 @@
 -- Audit internal. Semua tabel HRIS tetap tertutup sampai RPC tersedia.
 begin;
 
-create table if not exists hris.hris_audit_events (
+create table hris.hris_audit_events (
   id bigint generated always as identity constraint hris_audit_events_pkey primary key,
   occurred_at timestamptz not null default now(),
   actor_user_id uuid,
@@ -14,10 +14,10 @@ create table if not exists hris.hris_audit_events (
 );
 alter table hris.hris_audit_events enable row level security;
 
-create index if not exists hris_idx_audit_events_object
+create index hris_idx_audit_events_object
   on hris.hris_audit_events (object_table, object_id, occurred_at desc);
 
-create or replace function hris.hris_log_audit_event()
+create function hris.hris_log_audit_event()
 returns trigger
 language plpgsql
 security definer
@@ -61,7 +61,6 @@ begin
     'hris_employee_capacity',
     'hris_allocations', 'hris_staffing_results', 'hris_budget_lines'
   ] loop
-    execute format('drop trigger if exists hris_trg_audit on hris.%I', t);
     execute format(
       'create trigger hris_trg_audit after insert or update or delete on hris.%I
        for each row execute function hris.hris_log_audit_event()', t

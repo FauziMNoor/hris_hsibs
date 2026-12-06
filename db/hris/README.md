@@ -23,9 +23,31 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 
 Sebelum penerapan di Supabase, periksa `00_preflight.sql` dan hasil Q1–Q14 dari
 [`VERIFIKASI-SQL.sql`](../../docs/analisis-excel/verifikasi-schema/VERIFIKASI-SQL.sql).
-Urutan di atas ditujukan untuk instalasi skema baru. `IF NOT EXISTS` tidak
-mengubah tabel dari versi draf lama. Untuk rilis upah, jalankan `01`–`06` agar
-audit terpasang; penggunaan fitur manpower dapat menyusul.
+Keduanya berisi query baca. Bagian D preflight harus mengembalikan nol baris:
+instalasi hanya untuk schema baru. Jika `hris` sudah ada, hentikan instalasi
+dan tinjau isinya. Bagian E menampilkan event trigger global yang perlu diperiksa
+karena dapat dijalankan oleh DDL, termasuk DDL pada schema baru.
+
+Instalasi `01`–`06` hanya membuat objek di `hris`. Skrip tidak berisi `DROP`,
+`TRUNCATE`, atau perintah penghapusan baris. Seluruh foreign key menunjuk ke
+tabel HRIS, dengan `ON DELETE RESTRICT`. Nama tabel, tipe, fungsi, index,
+trigger, dan constraint memakai awalan `hris_`; schema bernama `hris`.
+
+Untuk proyek produksi, jalankan `01`–`06` sebagai **satu transaksi**, supaya
+kesalahan atau benturan nama membatalkan seluruh instalasi. Dari root proyek
+di PowerShell, siapkan teks SQL untuk satu kali Run di SQL Editor:
+
+```powershell
+$files = Get-ChildItem db/hris -Filter '*.sql' | Where-Object Name -Match '^0[1-6]_' | Sort-Object Name
+if ($files.Count -ne 6) { throw 'Diperlukan enam berkas DDL (01–06).' }
+$body = foreach ($file in $files) {
+  (Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName) -replace '(?m)^(begin|commit);[ \t]*\r?$', ''
+}
+("BEGIN;`n" + ($body -join "`n") + "`nCOMMIT;") | Set-Clipboard
+```
+
+Perintah PowerShell ini hanya menyalin teks SQL ke clipboard. `07_seed_contoh.sql`
+terpisah untuk basis data pengembangan.
 
 Prasyarat server: PostgreSQL 15+ karena memakai `NULLS NOT DISTINCT`.
 

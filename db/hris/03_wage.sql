@@ -13,7 +13,7 @@ begin;
 -- ---------------------------------------------------------------------------
 -- Rekomendasi upah (draft)
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_wage_calculations (
+create table hris.hris_wage_calculations (
   id                    uuid primary key default gen_random_uuid(),
   pegawai_id            uuid,
   employee_name_snapshot text not null,
@@ -49,15 +49,15 @@ create table if not exists hris.hris_wage_calculations (
   constraint hris_wage_calculations_amount_check
     check (recommended_salary is null or recommended_salary > 0),
   constraint hris_wage_calculations_evaluation_fkey
-    foreign key (job_evaluation_id) references hris.hris_job_evaluations(id) on delete set null,
+    foreign key (job_evaluation_id) references hris.hris_job_evaluations(id) on delete restrict,
   constraint hris_wage_calculations_policy_fkey
     foreign key (policy_version_id) references hris.hris_policy_versions(id) on delete restrict
 );
 
-create index if not exists hris_idx_wage_calculations_employee
+create index hris_idx_wage_calculations_employee
   on hris.hris_wage_calculations (pegawai_id, calculated_at desc);
 
-create index if not exists hris_idx_wage_calculations_current
+create index hris_idx_wage_calculations_current
   on hris.hris_wage_calculations (pegawai_id, cabang_id)
   where (not is_stale);
 
@@ -70,7 +70,7 @@ comment on column hris.hris_wage_calculations.input_hash is
 -- ---------------------------------------------------------------------------
 -- Penetapan resmi (keputusan Direktur)
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_wage_decisions (
+create table hris.hris_wage_decisions (
   id                    uuid primary key default gen_random_uuid(),
   pegawai_id            uuid not null,
   employee_name_snapshot text not null,
@@ -100,13 +100,13 @@ create table if not exists hris.hris_wage_decisions (
   constraint hris_wage_decisions_calculation_fkey
     foreign key (calculation_id) references hris.hris_wage_calculations(id) on delete restrict,
   constraint hris_wage_decisions_supersedes_fkey
-    foreign key (supersedes_id) references hris.hris_wage_decisions(id) on delete set null
+    foreign key (supersedes_id) references hris.hris_wage_decisions(id) on delete restrict
 );
 
-create index if not exists hris_idx_wage_decisions_employee
+create index hris_idx_wage_decisions_employee
   on hris.hris_wage_decisions (pegawai_id, component, effective_from desc);
 
-create index if not exists hris_idx_wage_decisions_effective
+create index hris_idx_wage_decisions_effective
   on hris.hris_wage_decisions (cabang_id, effective_from desc)
   where (status = 'approved');
 
@@ -116,7 +116,7 @@ comment on table hris.hris_wage_decisions is
 -- Larangan periode tumpang tindih untuk keputusan yang sudah approved.
 -- Sengaja memakai trigger (bukan exclusion constraint) agar tidak bergantung
 -- pada ekstensi btree_gist di proyek bersama HIBRO.
-create or replace function hris.hris_wage_decisions_check_overlap()
+create function hris.hris_wage_decisions_check_overlap()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, pg_temp
@@ -191,12 +191,10 @@ begin
 end;
 $$;
 
-drop trigger if exists hris_trg_wage_decisions_overlap on hris.hris_wage_decisions;
 create trigger hris_trg_wage_decisions_overlap
   before insert or update or delete on hris.hris_wage_decisions
   for each row execute function hris.hris_wage_decisions_check_overlap();
 
-drop trigger if exists hris_trg_wage_decisions_touch on hris.hris_wage_decisions;
 create trigger hris_trg_wage_decisions_touch
   before update on hris.hris_wage_decisions
   for each row execute function hris.hris_set_updated_at();

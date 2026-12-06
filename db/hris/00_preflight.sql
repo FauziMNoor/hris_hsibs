@@ -76,7 +76,7 @@ left join information_schema.columns c
  and c.column_name = v.column_name
 order by 3 desc, 1, 2;
 
--- D. Konfirmasi schema hris belum ada atau masih kosong.
+-- D. Instalasi baru memerlukan schema hris belum ada (hasil harus nol baris).
 select
   n.nspname as schema_name,
   count(c.oid) as object_count
@@ -84,3 +84,10 @@ from pg_namespace n
 left join pg_class c on c.relnamespace = n.oid
 where n.nspname = 'hris'
 group by n.nspname;
+
+-- E. Inventaris event trigger yang dapat bereaksi terhadap DDL di semua schema.
+-- Tinjau trigger aktif di proyek tujuan sebelum menjalankan instalasi.
+select evtname, evtevent, evtenabled, evttags, evtfoid::regprocedure as handler
+from pg_catalog.pg_event_trigger
+where evtenabled <> 'D'
+order by evtevent, evtname;

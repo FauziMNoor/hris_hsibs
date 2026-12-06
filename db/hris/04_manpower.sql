@@ -11,7 +11,7 @@ begin;
 -- ---------------------------------------------------------------------------
 -- Skenario
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_planning_scenarios (
+create table hris.hris_planning_scenarios (
   id                uuid primary key default gen_random_uuid(),
   name              text not null,
   scenario_type     text not null default 'baseline',
@@ -34,10 +34,9 @@ create table if not exists hris.hris_planning_scenarios (
     foreign key (policy_version_id) references hris.hris_policy_versions(id) on delete restrict
 );
 
-create unique index if not exists hris_uq_planning_scenarios_name
+create unique index hris_uq_planning_scenarios_name
   on hris.hris_planning_scenarios (name, cabang_id) nulls not distinct;
 
-drop trigger if exists hris_trg_planning_scenarios_touch on hris.hris_planning_scenarios;
 create trigger hris_trg_planning_scenarios_touch
   before update on hris.hris_planning_scenarios
   for each row execute function hris.hris_set_updated_at();
@@ -45,7 +44,7 @@ create trigger hris_trg_planning_scenarios_touch
 -- ---------------------------------------------------------------------------
 -- Snapshot populasi aktual
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_population_snapshots (
+create table hris.hris_population_snapshots (
   id                 uuid primary key default gen_random_uuid(),
   period_month       date not null,
   taken_at           timestamptz not null default now(),
@@ -65,7 +64,7 @@ create table if not exists hris.hris_population_snapshots (
     check (source in ('hibro_snapshot','manual'))
 );
 
-create index if not exists hris_idx_population_snapshots_period
+create index hris_idx_population_snapshots_period
   on hris.hris_population_snapshots (period_month desc, cabang_id);
 
 comment on table hris.hris_population_snapshots is
@@ -74,7 +73,7 @@ comment on table hris.hris_population_snapshots is
 -- ---------------------------------------------------------------------------
 -- Proyeksi populasi per bulan (asumsi berlabel)
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_population_forecasts (
+create table hris.hris_population_forecasts (
   id              uuid primary key default gen_random_uuid(),
   scenario_id     uuid not null,
   month           date not null,
@@ -89,17 +88,17 @@ create table if not exists hris.hris_population_forecasts (
     check (extract(day from month) = 1),
   constraint hris_population_forecasts_count_check check (projected_count >= 0),
   constraint hris_population_forecasts_scenario_fkey
-    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete cascade
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict
 );
 
-create unique index if not exists hris_uq_population_forecasts_cell
+create unique index hris_uq_population_forecasts_cell
   on hris.hris_population_forecasts (scenario_id, month, cabang_id, dimension, dimension_id)
   nulls not distinct;
 
 -- ---------------------------------------------------------------------------
 -- Aturan kebutuhan tenaga
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_staffing_rules (
+create table hris.hris_staffing_rules (
   id                 uuid primary key default gen_random_uuid(),
   policy_version_id  uuid not null,
   service_key        text not null,
@@ -122,10 +121,10 @@ create table if not exists hris.hris_staffing_rules (
   constraint hris_staffing_rules_period_check
     check (effective_to is null or effective_to >= effective_from),
   constraint hris_staffing_rules_policy_fkey
-    foreign key (policy_version_id) references hris.hris_policy_versions(id) on delete cascade
+    foreign key (policy_version_id) references hris.hris_policy_versions(id) on delete restrict
 );
 
-create unique index if not exists hris_uq_staffing_rules_scope
+create unique index hris_uq_staffing_rules_scope
   on hris.hris_staffing_rules (policy_version_id, service_key, cabang_id)
   nulls not distinct;
 
@@ -135,7 +134,7 @@ comment on table hris.hris_staffing_rules is
 -- ---------------------------------------------------------------------------
 -- Beban kerja
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_workload_items (
+create table hris.hris_workload_items (
   id                uuid primary key default gen_random_uuid(),
   scenario_id       uuid not null,
   cabang_id         uuid,
@@ -169,10 +168,10 @@ create table if not exists hris.hris_workload_items (
     and (interval_months is null or interval_months > 0)
   ),
   constraint hris_workload_items_scenario_fkey
-    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete cascade
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict
 );
 
-create index if not exists hris_idx_workload_items_scenario
+create index hris_idx_workload_items_scenario
   on hris.hris_workload_items (scenario_id, service_key);
 
 comment on table hris.hris_workload_items is
@@ -181,7 +180,7 @@ comment on table hris.hris_workload_items is
 -- ---------------------------------------------------------------------------
 -- Shift (khususnya asrama)
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_shifts (
+create table hris.hris_shifts (
   id               uuid primary key default gen_random_uuid(),
   cabang_id        uuid not null,
   service_key      text not null default 'asrama',
@@ -205,21 +204,21 @@ create table if not exists hris.hris_shifts (
     check (effective_to is null or effective_to >= effective_from)
 );
 
-create unique index if not exists hris_uq_shifts_name
+create unique index hris_uq_shifts_name
   on hris.hris_shifts (cabang_id, asrama_id, service_key, name, effective_from)
   nulls not distinct;
 
 comment on table hris.hris_shifts is
   'Definisi shift dan minimum petugas hadir bersamaan. Angka shift/jam/minimum adalah parameter yang diisi di aplikasi, bukan hardcode.';
 
-create table if not exists hris.hris_shift_assignments (
+create table hris.hris_shift_assignments (
   id uuid constraint hris_shift_assignments_pkey primary key default gen_random_uuid(),
   scenario_id uuid not null,
   shift_id uuid not null,
   shift_date date not null,
   pegawai_id uuid not null,
   constraint hris_shift_assignments_scenario_fkey
-    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete cascade,
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict,
   constraint hris_shift_assignments_shift_fkey
     foreign key (shift_id) references hris.hris_shifts(id) on delete restrict,
   constraint hris_shift_assignments_unique unique (scenario_id, shift_id, shift_date, pegawai_id)
@@ -232,7 +231,7 @@ comment on column hris.hris_shift_assignments.shift_date is
 -- ---------------------------------------------------------------------------
 -- Kapasitas pegawai per bulan
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_employee_capacity (
+create table hris.hris_employee_capacity (
   id               uuid primary key default gen_random_uuid(),
   pegawai_id       uuid not null,
   period_month     date not null,
@@ -254,7 +253,6 @@ create table if not exists hris.hris_employee_capacity (
   constraint hris_uq_employee_capacity unique (pegawai_id, period_month)
 );
 
-drop trigger if exists hris_trg_employee_capacity_touch on hris.hris_employee_capacity;
 create trigger hris_trg_employee_capacity_touch
   before update on hris.hris_employee_capacity
   for each row execute function hris.hris_set_updated_at();
@@ -262,7 +260,7 @@ create trigger hris_trg_employee_capacity_touch
 -- ---------------------------------------------------------------------------
 -- Alokasi pegawai ke unit/tugas/shift
 -- ---------------------------------------------------------------------------
-create table if not exists hris.hris_allocations (
+create table hris.hris_allocations (
   id           uuid primary key default gen_random_uuid(),
   scenario_id  uuid not null,
   pegawai_id   uuid not null,
@@ -281,7 +279,7 @@ create table if not exists hris.hris_allocations (
   constraint hris_allocations_hours_check check (hours > 0),
   constraint hris_allocations_fte_check check (fte > 0 and fte <= 1),
   constraint hris_allocations_scenario_fkey
-    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete cascade,
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict,
   constraint hris_allocations_capacity_fkey
     foreign key (pegawai_id, period_month)
     references hris.hris_employee_capacity (pegawai_id, period_month) on delete restrict,
@@ -289,14 +287,14 @@ create table if not exists hris.hris_allocations (
     foreign key (shift_id) references hris.hris_shifts(id) on delete restrict
 );
 
-create index if not exists hris_idx_allocations_employee_month
+create index hris_idx_allocations_employee_month
   on hris.hris_allocations (pegawai_id, period_month);
 
-create index if not exists hris_idx_allocations_scenario
+create index hris_idx_allocations_scenario
   on hris.hris_allocations (scenario_id, period_month, service_key);
 
 -- Kapasitas tidak boleh terlampaui; kapasitas belum diisi = tidak boleh dialokasikan.
-create or replace function hris.hris_allocations_check_capacity()
+create function hris.hris_allocations_check_capacity()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, pg_temp
@@ -342,17 +340,15 @@ begin
 end;
 $$;
 
-drop trigger if exists hris_trg_allocations_capacity on hris.hris_allocations;
 create trigger hris_trg_allocations_capacity
   before insert or update on hris.hris_allocations
   for each row execute function hris.hris_allocations_check_capacity();
 
-drop trigger if exists hris_trg_allocations_touch on hris.hris_allocations;
 create trigger hris_trg_allocations_touch
   before update on hris.hris_allocations
   for each row execute function hris.hris_set_updated_at();
 
-create or replace function hris.hris_capacity_check_allocations()
+create function hris.hris_capacity_check_allocations()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, pg_temp
@@ -374,7 +370,6 @@ begin
 end;
 $$;
 
-drop trigger if exists hris_trg_capacity_allocations on hris.hris_employee_capacity;
 create trigger hris_trg_capacity_allocations
   before update of available_hours on hris.hris_employee_capacity
   for each row execute function hris.hris_capacity_check_allocations();
