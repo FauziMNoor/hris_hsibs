@@ -1,0 +1,712 @@
+{
+  "generated_at": "2026-12-06T16:42:10.955Z",
+  "project_ref": "ypggwejfeywznuqkuwlh",
+  "method": "PostgREST read-only probe (anon key)",
+  "limits": [
+    "Jumlah baris = yang terlihat role anon, bukan total tabel",
+    "Tipe kolom, constraint, FK arah, index, trigger, policy tidak terlihat",
+    "Kolom yang tidak ada di probe bisa berarti nama berbeda, bukan tidak dipakai"
+  ],
+  "tables": [
+    {
+      "name": "kepegawaian",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "nip_hsi",
+        "nama_lengkap",
+        "nama_panggilan",
+        "tempat_lahir",
+        "tanggal_lahir",
+        "jenis_kelamin",
+        "agama",
+        "no_hp",
+        "email",
+        "jabatan",
+        "jabatan_id",
+        "status",
+        "tanggal_awal_masuk",
+        "tmt_pengangkatan",
+        "sumber_gaji",
+        "cabang",
+        "foto_url",
+        "atasan_langsung_id",
+        "user_id",
+        "created_at",
+        "updated_at"
+      ],
+      "columns_absent": [
+        "nip_hsinikn",
+        "nip_nasional",
+        "tanggal_masuk",
+        "tanggal_keluar",
+        "bidang"
+      ]
+    },
+    {
+      "name": "jabatan",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kode_jabatan",
+        "jabatan",
+        "cabang_id"
+      ],
+      "columns_absent": [
+        "sort_order",
+        "status"
+      ]
+    },
+    {
+      "name": "bidang",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kode_bidang",
+        "bidang",
+        "sort_order"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "cabang",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 3,
+      "columns_present": [
+        "id",
+        "cabang",
+        "status"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "kepegawaian_cabang",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "cabang_id",
+        "is_primary",
+        "created_at"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "kepegawaian_bidang",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "bidang_id",
+        "is_primary",
+        "is_kepala"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "kepegawaian_pendidikan_formal",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "jenjang",
+        "tahun_lulus"
+      ],
+      "columns_absent": [
+        "jurusan",
+        "nama_institusi",
+        "ipk"
+      ]
+    },
+    {
+      "name": "kepegawaian_pendidikan_informal",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "tahun"
+      ],
+      "columns_absent": [
+        "jenis",
+        "nama"
+      ]
+    },
+    {
+      "name": "kepegawaian_kontrak",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "nomor_kontrak",
+        "jenis_kontrak",
+        "tanggal_mulai",
+        "tanggal_selesai",
+        "durasi_bulan",
+        "gaji_kontrak",
+        "tunjangan",
+        "status"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "users_hibro",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 557,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "role",
+        "is_active",
+        "nama_lengkap",
+        "email"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "user_roles",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "user_id",
+        "created_at"
+      ],
+      "columns_absent": [
+        "role"
+      ]
+    },
+    {
+      "name": "kesiswaan",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 204,
+      "columns_present": [
+        "id",
+        "nis",
+        "nama_lengkap",
+        "status",
+        "kelas_id",
+        "rombel_id",
+        "asrama_id",
+        "cabang_id",
+        "jenis_kelamin",
+        "tanggal_keluar",
+        "angkatan_id"
+      ],
+      "columns_absent": [
+        "tanggal_masuk"
+      ]
+    },
+    {
+      "name": "kesiswaan_history",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kesiswaan_id",
+        "tahun_ajaran_id",
+        "kelas_id",
+        "rombel_id",
+        "asrama_id",
+        "cabang_id",
+        "angkatan_id",
+        "status",
+        "catatan",
+        "created_at"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "kelas",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 9,
+      "columns_present": [
+        "id",
+        "nama_kelas",
+        "cabang_id",
+        "status"
+      ],
+      "columns_absent": [
+        "tingkat"
+      ]
+    },
+    {
+      "name": "rombel",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "rombel",
+        "kelas",
+        "cabang_id",
+        "status"
+      ],
+      "columns_absent": [
+        "kelas_id",
+        "tahun_ajaran_id",
+        "kapasitas"
+      ]
+    },
+    {
+      "name": "asrama",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 20,
+      "columns_present": [
+        "id",
+        "asrama",
+        "cabang",
+        "cabang_id",
+        "kapasitas",
+        "status"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "tahun_ajaran",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 6,
+      "columns_present": [
+        "id",
+        "tahun_ajaran",
+        "status",
+        "is_archived",
+        "tanggal_mulai",
+        "tanggal_selesai"
+      ],
+      "columns_absent": [
+        "semester"
+      ]
+    },
+    {
+      "name": "akademik_guru_mapel",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "mata_pelajaran_id",
+        "tahun_ajaran_id",
+        "rombel_id",
+        "is_active"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "akademik_jadwal",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "guru_id",
+        "mata_pelajaran_id",
+        "rombel_id",
+        "tahun_ajaran_id",
+        "minggu_ke",
+        "hari_ke",
+        "jp_mulai",
+        "jp_selesai",
+        "is_active",
+        "schedule_date",
+        "cabang_id"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "akademik_setting_jp",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "tahun_ajaran_id",
+        "cabang_id",
+        "kategori_id",
+        "jam_mulai",
+        "jam_selesai"
+      ],
+      "columns_absent": [
+        "jp_ke"
+      ]
+    },
+    {
+      "name": "akademik_kalender",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "tahun_ajaran_id",
+        "cabang_id",
+        "judul",
+        "tipe",
+        "tanggal_mulai",
+        "tanggal_selesai",
+        "kelas_ids",
+        "is_libur_nasional"
+      ],
+      "columns_absent": []
+    },
+    {
+      "name": "penugasan_musyrif",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 0,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "tingkat_kelas",
+        "asrama_id",
+        "cabang_id",
+        "tahun_ajaran_id",
+        "status",
+        "catatan",
+        "created_at"
+      ],
+      "columns_absent": [
+        "kelas_id"
+      ]
+    },
+    {
+      "name": "v_penugasan_musyrif",
+      "exists": true,
+      "error": null,
+      "error_message": null,
+      "visible_rows": 28,
+      "columns_present": [
+        "id",
+        "kepegawaian_id",
+        "nama_musyrif",
+        "kelas",
+        "tingkat_kelas",
+        "asrama",
+        "cabang",
+        "tahun_ajaran_id",
+        "status"
+      ],
+      "columns_absent": []
+    }
+  ],
+  "payroll_candidates": [
+    {
+      "name": "kepegawaian_gaji",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "penggajian",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "payroll",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "slip_gaji",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "gaji",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "kepegawaian_upah",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "kepegawaian_payroll",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "hris_upah",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    },
+    {
+      "name": "riwayat_gaji",
+      "exists": false,
+      "status": 404,
+      "code": "PGRST205",
+      "total": null
+    }
+  ],
+  "relations": [
+    {
+      "table": "kepegawaian",
+      "embed": "jabatan_rel:jabatan_id(jabatan)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kepegawaian",
+      "embed": "atasan_rel:atasan_langsung_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kepegawaian_cabang",
+      "embed": "cabang:cabang_id(cabang)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kepegawaian_bidang",
+      "embed": "bidang:bidang_id(bidang)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kepegawaian_pendidikan_formal",
+      "embed": "kepegawaian:kepegawaian_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kepegawaian_kontrak",
+      "embed": "kepegawaian:kepegawaian_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "users_hibro",
+      "embed": "kepegawaian:kepegawaian_id(nama_lengkap)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan",
+      "embed": "kelas:kelas_id(nama_kelas)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan",
+      "embed": "rombel:rombel_id(rombel)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan",
+      "embed": "asrama:asrama_id(asrama)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan",
+      "embed": "cabang:cabang_id(cabang)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan_history",
+      "embed": "kesiswaan:kesiswaan_id(nis)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan_history",
+      "embed": "kelas:kelas_id(nama_kelas)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kesiswaan_history",
+      "embed": "asrama:asrama_id(asrama)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "rombel",
+      "embed": "cabang:cabang_id(cabang)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "kelas",
+      "embed": "cabang:cabang_id(cabang)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "asrama",
+      "embed": "cabang:cabang_id(cabang)",
+      "ok": true,
+      "status": 206,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_guru_mapel",
+      "embed": "kepegawaian:kepegawaian_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_guru_mapel",
+      "embed": "mata_pelajaran:mata_pelajaran_id(nama)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_guru_mapel",
+      "embed": "tahun_ajaran:tahun_ajaran_id(tahun_ajaran)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_guru_mapel",
+      "embed": "rombel:rombel_id(rombel)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_jadwal",
+      "embed": "guru:guru_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_jadwal",
+      "embed": "rombel:rombel_id(rombel)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "akademik_jadwal",
+      "embed": "mata_pelajaran:mata_pelajaran_id(nama)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "penugasan_musyrif",
+      "embed": "kepegawaian:kepegawaian_id(nama_lengkap)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    },
+    {
+      "table": "penugasan_musyrif",
+      "embed": "asrama:asrama_id(asrama)",
+      "ok": true,
+      "status": 200,
+      "code": null,
+      "message": null
+    }
+  ]
+}

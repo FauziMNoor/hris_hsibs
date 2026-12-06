@@ -1,0 +1,225 @@
+# Perhitungan_Manpower_2027.audit
+
+## Formulir Manpower 2027
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '0', 'objects': '0', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '0', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+F10 (1 cells): =$C$7*$C$9*$C$10
+F11 (1 cells): =$C$8*$C$9*$C$10
+M15 (16 cells): =IF(C15="",0,H15*I15)
+N15 (16 cells): =IF(F15="Senior/Specialist",$F$6,IF(F15="Junior/Supporting",$F$7,$F$8))
+O15 (32 cells): =IFERROR(M15/N15,0)
+P15 (16 cells): =IF(G15="Ya",O15*(1+$C$11),O15)
+Q15 (16 cells): =IF(E15="Full-time",$C$7*$C$9*$C$10,$C$8*$C$9*$C$10)
+S15 (16 cells): =IF(R15=0,0,ROUNDUP(R15,0))
+M31 (5 cells): =SUM(M15:M30)
+B35 (3 cells): =COUNTIFS($D$15:$D$30,A35,$C$15:$C$30,"<>")
+C35 (3 cells): =SUMIF($D$15:$D$30,A35,$P$15:$P$30)
+D35 (3 cells): =SUMIF($D$15:$D$30,A35,$R$15:$R$30)
+G35 (3 cells): =COUNTIFS($F$15:$F$30,F35,$C$15:$C$30,"<>")
+H35 (3 cells): =SUMIF($F$15:$F$30,F35,$P$15:$P$30)
+I35 (3 cells): =SUMIF($F$15:$F$30,F35,$R$15:$R$30)
+<dataValidation sqref="G15:G30" showDropDown="0" showInputMessage="0" showErrorMessage="0" allowBlank="1" type="list"><formula1>"Ya,Tidak"</formula1></dataValidation>
+<dataValidation sqref="B3" showDropDown="0" showInputMessage="0" showErrorMessage="1" allowBlank="1" type="list"><formula1>Sheet1!$A$2:$A$41</formula1></dataValidation>
+<dataValidation sqref="E15:E30" showDropDown="0" showInputMessage="0" showErrorMessage="0" allowBlank="1" type="list"><formula1>"Full-time,Part-time"</formula1></dataValidation>
+<dataValidation sqref="D15:D30" showDropDown="0" showInputMessage="0" showErrorMessage="0" allowBlank="1" type="list"><formula1>"Kontinu,Temporer,Periodik"</formula1></dataValidation>
+<dataValidation sqref="F15:F30" showDropDown="0" showInputMessage="0" showErrorMessage="0" allowBlank="1" type="list"><formula1>"Senior/Specialist,Junior/Supporting,Operator/New"</formula1></dataValidation>
+Conditional formatting: []
+
+## Sheet1
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '0', 'objects': '0', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '0', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+M7 (1 cells): {'t': 'array', 'ref': 'M7', 'text': '=OFFSET($B$2,MATCH($A$2:$A$100,0)-1,0,COUNTIF($A$2:$A$100,J4),1)'}
+<dataValidation sqref="J4" showDropDown="0" showInputMessage="0" showErrorMessage="1" allowBlank="1" type="list"><formula1>$A$2:$A$41</formula1></dataValidation>
+<dataValidation sqref="J5" showDropDown="0" showInputMessage="0" showErrorMessage="1" allowBlank="1" type="list"><formula1>OFFSET($B$2,MATCH($A$2:$A$100,0)-1,0,COUNTIF($A$2:$A$100,J4),1)</formula1></dataValidation>
+Conditional formatting: []
+
+## Proyeksi Bulanan 2027
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '0', 'objects': '0', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '0', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+P7 (17 cells): =SUM(D7:O7)
+D8 (12 cells): ='Formulir Manpower 2027'!$C$7*D7*'Formulir Manpower 2027'!$C$10
+P8 (2 cells): =AVERAGE(D8:O8)
+D9 (12 cells): ='Formulir Manpower 2027'!$C$8*D7*'Formulir Manpower 2027'!$C$10
+R12 (1 cells): ='Formulir Manpower 2027'!C9
+S12 (1 cells): ='Formulir Manpower 2027'!C7
+T12 (1 cells): ='Formulir Manpower 2027'!C8
+A13 (48 cells): ='Formulir Manpower 2027'!C15
+D13 (12 cells): =IF('Formulir Manpower 2027'!$C$15="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$15,D$5<='Formulir Manpower 2027'!$K$15,MOD(D$5-'Formulir Manpower 2027'!$J$15,MAX(1,'Formulir Manpower 2027'!$L$15))=0),'Formulir Manpower 2027'!$P$15,0))
+Q13 (1 cells): =IF(C13="Full-time",P13/21,P13/2)
+D14 (12 cells): =IF('Formulir Manpower 2027'!$C$16="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$16,D$5<='Formulir Manpower 2027'!$K$16,MOD(D$5-'Formulir Manpower 2027'!$J$16,MAX(1,'Formulir Manpower 2027'!$L$16))=0),'Formulir Manpower 2027'!$P$16,0))
+D15 (12 cells): =IF('Formulir Manpower 2027'!$C$17="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$17,D$5<='Formulir Manpower 2027'!$K$17,MOD(D$5-'Formulir Manpower 2027'!$J$17,MAX(1,'Formulir Manpower 2027'!$L$17))=0),'Formulir Manpower 2027'!$P$17,0))
+D16 (12 cells): =IF('Formulir Manpower 2027'!$C$18="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$18,D$5<='Formulir Manpower 2027'!$K$18,MOD(D$5-'Formulir Manpower 2027'!$J$18,MAX(1,'Formulir Manpower 2027'!$L$18))=0),'Formulir Manpower 2027'!$P$18,0))
+D17 (12 cells): =IF('Formulir Manpower 2027'!$C$19="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$19,D$5<='Formulir Manpower 2027'!$K$19,MOD(D$5-'Formulir Manpower 2027'!$J$19,MAX(1,'Formulir Manpower 2027'!$L$19))=0),'Formulir Manpower 2027'!$P$19,0))
+D18 (12 cells): =IF('Formulir Manpower 2027'!$C$20="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$20,D$5<='Formulir Manpower 2027'!$K$20,MOD(D$5-'Formulir Manpower 2027'!$J$20,MAX(1,'Formulir Manpower 2027'!$L$20))=0),'Formulir Manpower 2027'!$P$20,0))
+D19 (12 cells): =IF('Formulir Manpower 2027'!$C$21="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$21,D$5<='Formulir Manpower 2027'!$K$21,MOD(D$5-'Formulir Manpower 2027'!$J$21,MAX(1,'Formulir Manpower 2027'!$L$21))=0),'Formulir Manpower 2027'!$P$21,0))
+D20 (12 cells): =IF('Formulir Manpower 2027'!$C$22="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$22,D$5<='Formulir Manpower 2027'!$K$22,MOD(D$5-'Formulir Manpower 2027'!$J$22,MAX(1,'Formulir Manpower 2027'!$L$22))=0),'Formulir Manpower 2027'!$P$22,0))
+D21 (12 cells): =IF('Formulir Manpower 2027'!$C$23="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$23,D$5<='Formulir Manpower 2027'!$K$23,MOD(D$5-'Formulir Manpower 2027'!$J$23,MAX(1,'Formulir Manpower 2027'!$L$23))=0),'Formulir Manpower 2027'!$P$23,0))
+D22 (12 cells): =IF('Formulir Manpower 2027'!$C$24="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$24,D$5<='Formulir Manpower 2027'!$K$24,MOD(D$5-'Formulir Manpower 2027'!$J$24,MAX(1,'Formulir Manpower 2027'!$L$24))=0),'Formulir Manpower 2027'!$P$24,0))
+D23 (12 cells): =IF('Formulir Manpower 2027'!$C$25="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$25,D$5<='Formulir Manpower 2027'!$K$25,MOD(D$5-'Formulir Manpower 2027'!$J$25,MAX(1,'Formulir Manpower 2027'!$L$25))=0),'Formulir Manpower 2027'!$P$25,0))
+D24 (12 cells): =IF('Formulir Manpower 2027'!$C$26="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$26,D$5<='Formulir Manpower 2027'!$K$26,MOD(D$5-'Formulir Manpower 2027'!$J$26,MAX(1,'Formulir Manpower 2027'!$L$26))=0),'Formulir Manpower 2027'!$P$26,0))
+D25 (12 cells): =IF('Formulir Manpower 2027'!$C$27="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$27,D$5<='Formulir Manpower 2027'!$K$27,MOD(D$5-'Formulir Manpower 2027'!$J$27,MAX(1,'Formulir Manpower 2027'!$L$27))=0),'Formulir Manpower 2027'!$P$27,0))
+D26 (12 cells): =IF('Formulir Manpower 2027'!$C$28="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$28,D$5<='Formulir Manpower 2027'!$K$28,MOD(D$5-'Formulir Manpower 2027'!$J$28,MAX(1,'Formulir Manpower 2027'!$L$28))=0),'Formulir Manpower 2027'!$P$28,0))
+D27 (12 cells): =IF('Formulir Manpower 2027'!$C$29="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$29,D$5<='Formulir Manpower 2027'!$K$29,MOD(D$5-'Formulir Manpower 2027'!$J$29,MAX(1,'Formulir Manpower 2027'!$L$29))=0),'Formulir Manpower 2027'!$P$29,0))
+D28 (12 cells): =IF('Formulir Manpower 2027'!$C$30="",0,IF(AND(D$5>='Formulir Manpower 2027'!$J$30,D$5<='Formulir Manpower 2027'!$K$30,MOD(D$5-'Formulir Manpower 2027'!$J$30,MAX(1,'Formulir Manpower 2027'!$L$30))=0),'Formulir Manpower 2027'!$P$30,0))
+D29 (13 cells): =SUM(D13:D28)
+D33 (12 cells): =SUMIF($C$13:$C$28,"Full-time",D$13:D$28)
+P33 (7 cells): =MAX(D33:O33)
+D34 (12 cells): =SUMIF($C$13:$C$28,"Part-time",D$13:D$28)
+D35 (24 cells): =IFERROR(D33/D8,0)
+D37 (24 cells): =IF(D35=0,0,ROUNDUP(D35,0))
+D39 (12 cells): =D37+D38
+Conditional formatting: [{'range': 'D35:O35', 'rules': ['<cfRule type="cellIs" priority="1" operator="equal" dxfId="0"><formula>$P$35</formula></cfRule>']}, {'range': 'D36:O36', 'rules': ['<cfRule type="cellIs" priority="2" operator="equal" dxfId="0"><formula>$P$36</formula></cfRule>']}]
+# Upah-Yayasan-Pendidikan-Struktur-Skala.audit
+
+## Petunjuk
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+Conditional formatting: []
+
+## Input Perusahaan
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+Conditional formatting: []
+
+## Bobot Faktor
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+D11 (1 cells): =SUM(D6:D10)
+E11 (1 cells): =IF(ROUND(D11,4)=1,"Bobot sudah 100%","Bobot harus 100%")
+Conditional formatting: []
+
+## Evaluasi Jabatan
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+I6 (20 cells): =IF(COUNT(D6:H6)<5,"",ROUND(100*(D6*'Bobot Faktor'!$D$6+E6*'Bobot Faktor'!$D$7+F6*'Bobot Faktor'!$D$8+G6*'Bobot Faktor'!$D$9+H6*'Bobot Faktor'!$D$10),0))
+J6 (20 cells): =IF(I6="","",IF(OR(I6<100,I6>500),"DI LUAR 100-500",LOOKUP(I6,'Job Grading'!$C$6:$C$10,'Job Grading'!$B$6:$B$10)))
+<dataValidation sqref="D6:H25" showDropDown="0" showInputMessage="1" showErrorMessage="1" allowBlank="1" errorTitle="Skor tidak valid" error="Isi angka 1 sampai 5." type="whole"><formula1>1</formula1><formula2>5</formula2></dataValidation>
+Conditional formatting: []
+
+## Job Grading
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+E6 (5 cells): =COUNTIF('Evaluasi Jabatan'!$J$6:$J$25,B6)
+C14 (20 cells): =IF('Evaluasi Jabatan'!C6="","",'Evaluasi Jabatan'!C6)
+D14 (20 cells): =IF(C14="","",'Evaluasi Jabatan'!I6)
+E14 (20 cells): =IF(C14="","",'Evaluasi Jabatan'!J6)
+F14 (20 cells): =IF(D14="","",IF(OR(D14<100,D14>500),"PERIKSA: skor di luar 100-500","OK"))
+Conditional formatting: []
+
+## Struktur Upah
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C6 (1 cells): ='Input Perusahaan'!$C$8
+D6 (5 cells): =ROUND(C6*(1+'Input Perusahaan'!$C$11),0)
+E6 (5 cells): =ROUND((C6+D6)/2,0)
+F6 (5 cells): =D6-C6
+C7 (4 cells): =ROUND(C6*(1+'Input Perusahaan'!$C$10),0)
+Conditional formatting: []
+
+## Skala Upah
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C12 (11 cells): =MIN('Struktur Upah'!$D$6,ROUND('Struktur Upah'!$C$6*(1+'Input Perusahaan'!$C$12*$B12+$C$6),0))
+D12 (11 cells): =MIN('Struktur Upah'!$D$7,ROUND('Struktur Upah'!$C$7*(1+'Input Perusahaan'!$C$12*$B12+$C$6),0))
+E12 (11 cells): =MIN('Struktur Upah'!$D$8,ROUND('Struktur Upah'!$C$8*(1+'Input Perusahaan'!$C$12*$B12+$C$6),0))
+F12 (11 cells): =MIN('Struktur Upah'!$D$9,ROUND('Struktur Upah'!$C$9*(1+'Input Perusahaan'!$C$12*$B12+$C$6),0))
+G12 (11 cells): =MIN('Struktur Upah'!$D$10,ROUND('Struktur Upah'!$C$10*(1+'Input Perusahaan'!$C$12*$B12+$C$6),0))
+C26 (11 cells): =MIN('Struktur Upah'!$D$6,ROUND('Struktur Upah'!$C$6*(1+'Input Perusahaan'!$C$12*$B26+$C$7),0))
+D26 (11 cells): =MIN('Struktur Upah'!$D$7,ROUND('Struktur Upah'!$C$7*(1+'Input Perusahaan'!$C$12*$B26+$C$7),0))
+E26 (11 cells): =MIN('Struktur Upah'!$D$8,ROUND('Struktur Upah'!$C$8*(1+'Input Perusahaan'!$C$12*$B26+$C$7),0))
+F26 (11 cells): =MIN('Struktur Upah'!$D$9,ROUND('Struktur Upah'!$C$9*(1+'Input Perusahaan'!$C$12*$B26+$C$7),0))
+G26 (11 cells): =MIN('Struktur Upah'!$D$10,ROUND('Struktur Upah'!$C$10*(1+'Input Perusahaan'!$C$12*$B26+$C$7),0))
+C40 (11 cells): =MIN('Struktur Upah'!$D$6,ROUND('Struktur Upah'!$C$6*(1+'Input Perusahaan'!$C$12*$B40+$C$8),0))
+D40 (11 cells): =MIN('Struktur Upah'!$D$7,ROUND('Struktur Upah'!$C$7*(1+'Input Perusahaan'!$C$12*$B40+$C$8),0))
+E40 (11 cells): =MIN('Struktur Upah'!$D$8,ROUND('Struktur Upah'!$C$8*(1+'Input Perusahaan'!$C$12*$B40+$C$8),0))
+F40 (11 cells): =MIN('Struktur Upah'!$D$9,ROUND('Struktur Upah'!$C$9*(1+'Input Perusahaan'!$C$12*$B40+$C$8),0))
+G40 (11 cells): =MIN('Struktur Upah'!$D$10,ROUND('Struktur Upah'!$C$10*(1+'Input Perusahaan'!$C$12*$B40+$C$8),0))
+Conditional formatting: []
+
+## Input Karyawan
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+E6 (200 cells): =IF(D6="","",IFERROR(INDEX('Evaluasi Jabatan'!$J$6:$J$25,MATCH(D6,'Evaluasi Jabatan'!$C$6:$C$25,0)),"JABATAN TIDAK ADA"))
+I6 (200 cells): =IF(H6="","",IF(H6<'Simulasi UMK'!$C$7,1,0))
+J6 (200 cells): =IF(I6=1,SUM($I$6:I6),"")
+<dataValidation sqref="D6:D205" showDropDown="0" showInputMessage="1" showErrorMessage="1" allowBlank="1" type="list"><formula1>'Evaluasi Jabatan'!$C$6:$C$25</formula1></dataValidation>
+<dataValidation sqref="G6:G205" showDropDown="0" showInputMessage="1" showErrorMessage="1" allowBlank="1" type="list"><formula1>"SMA,D3,S1"</formula1></dataValidation>
+Conditional formatting: []
+
+## Simulasi UMK
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C6 (1 cells): ='Input Perusahaan'!$C$8
+C8 (1 cells): =IFERROR((C7-C6)/C6,0)
+C9 (1 cells): ='Input Perusahaan'!$C$10
+C10 (1 cells): ='Input Perusahaan'!$C$11
+D12 (1 cells): =C6
+E12 (5 cells): =ROUND((D12+ROUND(D12*(1+$C$10),0))/2,0)
+F12 (1 cells): =C7
+G12 (5 cells): =ROUND(F12*(1+$C$10),0)
+H12 (5 cells): =ROUND((F12+G12)/2,0)
+I12 (5 cells): =C12*E12
+J12 (5 cells): =C12*H12
+D13 (8 cells): =ROUND(D12*(1+$C$9),0)
+C17 (1 cells): =SUM(C12:C16)
+I17 (1 cells): =SUMPRODUCT(C12:C16,E12:E16)
+J17 (1 cells): =SUMPRODUCT(C12:C16,H12:H16)
+I18 (2 cells): =I17*12
+J19 (1 cells): =J17-I17
+C20 (1 cells): =IF(C17='Input Perusahaan'!C9,"Sama","Beda")
+C23 (20 cells): =IFERROR(INDEX('Input Karyawan'!$C$6:$C$205,MATCH($B23,'Input Karyawan'!$J$6:$J$205,0)),"")
+D23 (20 cells): =IFERROR(INDEX('Input Karyawan'!$D$6:$D$205,MATCH($B23,'Input Karyawan'!$J$6:$J$205,0)),"")
+E23 (20 cells): =IFERROR(INDEX('Input Karyawan'!$H$6:$H$205,MATCH($B23,'Input Karyawan'!$J$6:$J$205,0)),"")
+F23 (20 cells): =IF(E23="","",$C$7-E23)
+Conditional formatting: []
+
+## Cek Posisi Gaji
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C6 (200 cells): =IF('Input Karyawan'!C6="","",'Input Karyawan'!C6)
+D6 (200 cells): =IF(C6="","",'Input Karyawan'!E6)
+E6 (200 cells): =IF(C6="","",'Input Karyawan'!F6)
+F6 (200 cells): =IF(C6="","",'Input Karyawan'!G6)
+G6 (200 cells): =IF(C6="","",'Input Karyawan'!H6)
+H6 (200 cells): =IF(C6="","",IFERROR(MIN(INDEX('Struktur Upah'!$D$6:$D$10,MATCH(D6,'Struktur Upah'!$B$6:$B$10,0)),ROUND(INDEX('Struktur Upah'!$C$6:$C$10,MATCH(D6,'Struktur Upah'!$B$6:$B$10,0))*(1+'Input Perusahaan'!$C$12*E6+IF(F6="S1",'Skala Upah'!$C$8,IF(F6="D3",'Skala Upah'!$C$7,'Skala Upah'!$C$6))),0)),""))
+I6 (200 cells): =IF(C6="","",IFERROR(INDEX('Struktur Upah'!$D$6:$D$10,MATCH(D6,'Struktur Upah'!$B$6:$B$10,0)),""))
+J6 (200 cells): =IF(OR(C6="",H6=""),"",IF(G6<H6,"DI BAWAH SKALA",IF(G6>I6,"DI ATAS RENTANG","SESUAI")))
+K6 (200 cells): =IF(C6="","",IFERROR(G6/INDEX('Struktur Upah'!$E$6:$E$10,MATCH(D6,'Struktur Upah'!$B$6:$B$10,0)),""))
+Conditional formatting: [{'range': 'J6:J205', 'rules': ['<cfRule type="cellIs" priority="1" operator="equal" dxfId="3"><formula>"DI BAWAH SKALA"</formula></cfRule>', '<cfRule type="cellIs" priority="2" operator="equal" dxfId="4"><formula>"DI ATAS RENTANG"</formula></cfRule>', '<cfRule type="cellIs" priority="3" operator="equal" dxfId="5"><formula>"SESUAI"</formula></cfRule>']}]
+
+## Dashboard
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C6 (5 cells): =COUNTIF('Cek Posisi Gaji'!$D$6:$D$205,B6)
+D6 (5 cells): ='Struktur Upah'!E6
+E6 (5 cells): =COUNTIFS('Cek Posisi Gaji'!$D$6:$D$205,B6,'Cek Posisi Gaji'!$J$6:$J$205,"DI BAWAH SKALA")
+F6 (5 cells): =COUNTIFS('Cek Posisi Gaji'!$D$6:$D$205,B6,'Cek Posisi Gaji'!$J$6:$J$205,"SESUAI")
+G6 (5 cells): =COUNTIFS('Cek Posisi Gaji'!$D$6:$D$205,B6,'Cek Posisi Gaji'!$J$6:$J$205,"DI ATAS RENTANG")
+C11 (4 cells): =SUM(C6:C10)
+C13 (1 cells): =IF(E11+G11>0,"PERLU DICEK","SEMUA SESUAI")
+Conditional formatting: []
+
+## Contoh Kasus
+Protection: {'selectLockedCells': '0', 'selectUnlockedCells': '0', 'sheet': '1', 'objects': '1', 'insertRows': '1', 'insertHyperlinks': '1', 'autoFilter': '1', 'scenarios': '1', 'formatColumns': '1', 'deleteColumns': '1', 'insertColumns': '1', 'pivotTables': '1', 'deleteRows': '1', 'formatCells': '1', 'formatRows': '1', 'sort': '1'}
+
+C8 (3 cells): =IFERROR((C7-C6)/C6,0)
+D12 (3 cells): =C6
+E12 (5 cells): =ROUND((D12+ROUND(D12*(1+$C$10),0))/2,0)
+F12 (3 cells): =C7
+G12 (5 cells): =ROUND(F12*(1+$C$10),0)
+H12 (15 cells): =ROUND((F12+G12)/2,0)
+I12 (15 cells): =C12*E12
+J12 (15 cells): =C12*H12
+D13 (8 cells): =ROUND(D12*(1+$C$9),0)
+C17 (3 cells): =SUM(C12:C16)
+I17 (3 cells): =SUMPRODUCT(C12:C16,E12:E16)
+J17 (3 cells): =SUMPRODUCT(C12:C16,H12:H16)
+I18 (6 cells): =I17*12
+J19 (3 cells): =J17-I17
+E29 (5 cells): =ROUND((D29+ROUND(D29*(1+$C$27),0))/2,0)
+G29 (5 cells): =ROUND(F29*(1+$C$27),0)
+D30 (8 cells): =ROUND(D29*(1+$C$26),0)
+E46 (5 cells): =ROUND((D46+ROUND(D46*(1+$C$44),0))/2,0)
+G46 (5 cells): =ROUND(F46*(1+$C$44),0)
+D47 (8 cells): =ROUND(D46*(1+$C$43),0)
+Conditional formatting: []

@@ -1,0 +1,12 @@
+## word/document.xml
+[Kop surat perusahaan]
+Nomor: ....................   Tanggal: ....................
+Perihal: Pemberitahuan Struktur dan Skala Upah
+Kepada Yth.
+Sdr./Sdri. [Nama karyawan]
+Jabatan: [Jabatan]    Golongan: [I/II/III/IV/V]
+Dengan ini kami sampaikan bahwa perusahaan menyusun struktur dan skala upah sesuai ketentuan yang berlaku. Untuk masa kerja Anda, skala upah Golongan [..] adalah Rp[..] sampai Rp[..] per bulan, dan gaji pokok Anda saat ini Rp[..].
+Rincian struktur dan skala upah terlampir. Jika ada hal yang perlu dibahas, silakan hubungi bagian HR/payroll pada jam kerja.
+Hormat kami,
+[Nama dan jabatan penandatangan]
+Catatan: surat contoh ini bukan nasihat hukum. Isi kalimat dan angka wajib dicek ulang sebelum dikirim.

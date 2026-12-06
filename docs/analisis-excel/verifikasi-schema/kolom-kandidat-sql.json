@@ -1,0 +1,538 @@
+{
+  "kepegawaian": {
+    "candidates": [
+      "agama",
+      "alamat_lengkap",
+      "alasan_keluar",
+      "atasan_langsung_id",
+      "cabang",
+      "created_at",
+      "created_by",
+      "desa_kelurahan",
+      "deskripsi_pekerjaan",
+      "email",
+      "foto_url",
+      "id",
+      "jabatan",
+      "jabatan_id",
+      "jenis_kelamin",
+      "kabupaten_kota",
+      "kebutuhan_khusus",
+      "kecamatan",
+      "kode_pos",
+      "lembaga_pengangkat",
+      "nama_bank",
+      "nama_ibu_kandung",
+      "nama_lengkap",
+      "nama_panggilan",
+      "nama_pasangan",
+      "nama_pemilik_rekening",
+      "nip_hsi",
+      "nip_hsinikn",
+      "nip_nasional",
+      "no_hp",
+      "nomor_rekening",
+      "npwp",
+      "pekerjaan_pasangan",
+      "provinsi",
+      "public_token",
+      "satuan_tugas",
+      "signature_url",
+      "sk_pengangkatan",
+      "status",
+      "status_kepegawaian",
+      "status_perkawinan",
+      "sumber_gaji",
+      "tanggal_awal_masuk",
+      "tanggal_lahir",
+      "tempat_lahir",
+      "tempat_tinggal",
+      "tmt_pengangkatan",
+      "updated_at",
+      "updated_by",
+      "user_id"
+    ],
+    "sources": [
+      "docs\\Kepegawaian\\add_jabatan_to_kepegawaian.sql",
+      "docs\\Kepegawaian\\create_storage_buckets.sql",
+      "docs\\Kepegawaian\\create_table_kepegawaian.sql",
+      "docs\\Kepegawaian\\setup_complete.sql",
+      "docs\\Kepegawaian\\update_existing_tables.sql",
+      "docs\\User\\COMPLETE_USER_TABLES.sql",
+      "sql\\fix_kepegawaian_user_link_sync.sql",
+      "sql\\setup_atasan_langsung_kepegawaian.sql",
+      "sql\\setup_kepegawaian_public_link.sql"
+    ],
+    "source_count": 9
+  },
+  "jabatan": {
+    "candidates": [
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "id",
+      "jabatan",
+      "kode_jabatan",
+      "permissions",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Kepegawaian\\create_table_jabatan.sql",
+      "docs\\Kepegawaian\\setup_complete.sql",
+      "docs\\Kepegawaian\\update_existing_tables.sql",
+      "docs\\Settings\\ADD_PERMISSIONS_TO_JABATAN.sql",
+      "docs\\Settings\\REFACTOR_JABATAN_ROLES.sql",
+      "docs\\User\\COMPLETE_USER_TABLES.sql"
+    ],
+    "source_count": 6
+  },
+  "bidang": {
+    "candidates": [
+      "bidang",
+      "created_at",
+      "id",
+      "kode_bidang",
+      "sort_order",
+      "updated_at"
+    ],
+    "sources": [
+      "supabase\\migrations\\20261024_bidang_pegawai.sql"
+    ],
+    "source_count": 1
+  },
+  "cabang": {
+    "candidates": [
+      "cabang",
+      "created_at",
+      "created_by",
+      "id",
+      "lokasi",
+      "status",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Cabang\\create_table_cabang.sql"
+    ],
+    "source_count": 1
+  },
+  "kepegawaian_cabang": {
+    "candidates": [
+      "cabang_id",
+      "created_at",
+      "id",
+      "is_primary",
+      "kepegawaian_id",
+      "updated_at"
+    ],
+    "sources": [
+      "sql\\setup_multi_cabang_kepegawaian.sql",
+      "sql\\setup_multi_cabang_kepegawaian_v2.sql"
+    ],
+    "source_count": 2
+  },
+  "kepegawaian_bidang": {
+    "candidates": [
+      "bidang_id",
+      "created_at",
+      "id",
+      "is_kepala",
+      "is_primary",
+      "kepegawaian_id"
+    ],
+    "sources": [
+      "supabase\\migrations\\20261024_bidang_pegawai.sql"
+    ],
+    "source_count": 1
+  },
+  "kepegawaian_pendidikan_formal": {
+    "candidates": [
+      "created_at",
+      "id",
+      "jenjang",
+      "kepegawaian_id",
+      "nama_lembaga",
+      "tahun_lulus"
+    ],
+    "sources": [
+      "docs\\Kepegawaian\\create_table_kepegawaian.sql",
+      "docs\\Kepegawaian\\setup_complete.sql"
+    ],
+    "source_count": 2
+  },
+  "kepegawaian_pendidikan_informal": {
+    "candidates": [
+      "created_at",
+      "id",
+      "kepegawaian_id",
+      "nama_lembaga",
+      "tahun"
+    ],
+    "sources": [
+      "docs\\Kepegawaian\\create_table_kepegawaian.sql",
+      "docs\\Kepegawaian\\setup_complete.sql"
+    ],
+    "source_count": 2
+  },
+  "kepegawaian_kontrak": {
+    "candidates": [
+      "alasan_berakhir",
+      "catatan",
+      "created_at",
+      "created_by",
+      "durasi_bulan",
+      "file_kontrak",
+      "gaji_kontrak",
+      "id",
+      "jenis_kontrak",
+      "kepegawaian_id",
+      "kontrak_sebelumnya_id",
+      "nomor_kontrak",
+      "perpanjangan_ke",
+      "status",
+      "tanggal_mulai",
+      "tanggal_selesai",
+      "tunjangan",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Kepegawaian\\create_table_kepegawaian_kontrak.sql"
+    ],
+    "source_count": 1
+  },
+  "users_hibro": {
+    "candidates": [
+      "address",
+      "alamat",
+      "asrama",
+      "avatar_url",
+      "cabang",
+      "created_at",
+      "created_by",
+      "email",
+      "foto_url",
+      "full_name",
+      "id",
+      "is_active",
+      "jabatan_id",
+      "kepegawaian_id",
+      "last_login",
+      "mfa_enabled",
+      "mfa_enforced",
+      "mfa_enrolled_at",
+      "nama_lengkap",
+      "no_hp",
+      "phone_number",
+      "role",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Fitur Login\\tabel_supabase.sql",
+      "docs\\Fitur Login\\tabel_users_hibro_extended.sql",
+      "docs\\Fitur Migrasi Users\\01-alter-users-hibro.sql",
+      "docs\\User\\COMPLETE_USER_TABLES.sql",
+      "sql\\setup_mfa.sql"
+    ],
+    "source_count": 5
+  },
+  "user_roles": {
+    "candidates": [
+      "assigned_at",
+      "assigned_by",
+      "created_at",
+      "id",
+      "is_primary",
+      "role_id",
+      "user_id"
+    ],
+    "sources": [
+      "docs\\Settings\\QUICK_SETUP.sql",
+      "docs\\Settings\\create_table_roles_permissions.sql",
+      "supabase\\migrations\\20260903_multi_role_support.sql"
+    ],
+    "source_count": 3
+  },
+  "kesiswaan": {
+    "candidates": [
+      "alamat_domisili",
+      "alasan_pindah",
+      "anak_ke",
+      "anak_tinggal_dengan",
+      "angkatan_id",
+      "asrama_id",
+      "bahasa_sehari_hari",
+      "berangkat_sekolah",
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "dari_kelas",
+      "default_password",
+      "google_file_id",
+      "id",
+      "jalur_masuk",
+      "jarak_rumah_sekolah",
+      "jenis_kelamin",
+      "jumlah_saudara",
+      "jumlah_saudara_tiri",
+      "kabupaten_kota",
+      "kamar_tidur",
+      "kecamatan",
+      "kelas_id",
+      "kelurahan",
+      "kendaraan_pribadi",
+      "kode_pos",
+      "kondisi_penerangan",
+      "kondisi_ruang_belajar",
+      "kondisi_tempat_tinggal",
+      "lingkungan_tempat_tinggal",
+      "must_change_password",
+      "nama_lengkap",
+      "nama_panggilan",
+      "nik",
+      "nis",
+      "nisn",
+      "pendamping_belajar",
+      "perlengkapan_belajar",
+      "provinsi",
+      "rombel_id",
+      "status",
+      "suku_bangsa",
+      "tahun_ajaran_id",
+      "tanggal_keluar",
+      "tanggal_lahir",
+      "tempat_lahir",
+      "updated_at",
+      "updated_by",
+      "user_id"
+    ],
+    "sources": [
+      "sql\\add-kesiswaan-gdrive-folder.sql",
+      "sql\\setup_auth_santri_wali.sql",
+      "sql\\setup_kesiswaan.sql",
+      "sql\\setup_migrasi_kelas.sql",
+      "supabase\\migrations\\20260818_add_jalur_masuk.sql"
+    ],
+    "source_count": 5
+  },
+  "kesiswaan_history": {
+    "candidates": [
+      "angkatan_id",
+      "asrama_id",
+      "cabang_id",
+      "catatan",
+      "created_at",
+      "created_by",
+      "id",
+      "kelas_id",
+      "kesiswaan_id",
+      "rombel_id",
+      "status",
+      "tahun_ajaran_id"
+    ],
+    "sources": [
+      "sql\\setup_kesiswaan_history_seed.sql",
+      "sql\\setup_migrasi_kelas.sql"
+    ],
+    "source_count": 2
+  },
+  "kelas": {
+    "candidates": [
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "id",
+      "nama_kelas",
+      "status",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Kelas\\create_table_kelas.sql",
+      "sql\\setup_cabang_id_rombel_jadwal.sql"
+    ],
+    "source_count": 2
+  },
+  "rombel": {
+    "candidates": [
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "id",
+      "kelas",
+      "rombel",
+      "status",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Rombel\\create_table_rombel.sql",
+      "sql\\setup_cabang_id_rombel_jadwal.sql"
+    ],
+    "source_count": 2
+  },
+  "asrama": {
+    "candidates": [
+      "asrama",
+      "cabang",
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "id",
+      "kapasitas",
+      "kelas",
+      "status",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Asrama\\create_table_asrama.sql",
+      "supabase\\migrations\\20260623_asrama_kapasitas_migrate_rpc_v2.sql",
+      "supabase\\migrations\\20260909_asrama_add_cabang_id.sql"
+    ],
+    "source_count": 3
+  },
+  "tahun_ajaran": {
+    "candidates": [
+      "created_at",
+      "created_by",
+      "id",
+      "is_archived",
+      "status",
+      "tahun_ajaran",
+      "tanggal_mulai",
+      "tanggal_selesai",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "docs\\Tahun Ajaran\\create_table_tahun_ajaran.sql",
+      "sql\\setup_tahun_ajaran_archive.sql"
+    ],
+    "source_count": 2
+  },
+  "akademik_guru_mapel": {
+    "candidates": [
+      "created_at",
+      "created_by",
+      "id",
+      "is_active",
+      "is_primary",
+      "kepegawaian_id",
+      "mata_pelajaran_id",
+      "rombel_id",
+      "tahun_ajaran_id",
+      "updated_at"
+    ],
+    "sources": [
+      "sql\\setup_akademik.sql"
+    ],
+    "source_count": 1
+  },
+  "akademik_jadwal": {
+    "candidates": [
+      "blok_id",
+      "cabang_id",
+      "catatan",
+      "created_at",
+      "created_by",
+      "guru_id",
+      "hari_ke",
+      "id",
+      "is_active",
+      "jp_mulai",
+      "jp_selesai",
+      "mata_pelajaran_id",
+      "materi_pembelajaran",
+      "minggu_ke",
+      "rombel_id",
+      "ruangan",
+      "schedule_date",
+      "semester_id",
+      "tahun_ajaran_id",
+      "tujuan_pembelajaran",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "sql\\setup_akademik.sql",
+      "sql\\setup_cabang_id_rombel_jadwal.sql",
+      "sql\\setup_jadwal_calendar.sql"
+    ],
+    "source_count": 3
+  },
+  "akademik_setting_jp": {
+    "candidates": [
+      "created_at",
+      "created_by",
+      "durasi_menit",
+      "id",
+      "jam_mulai",
+      "jam_selesai",
+      "jp_ke",
+      "kategori_id",
+      "keterangan",
+      "tahun_ajaran_id",
+      "tipe",
+      "updated_at"
+    ],
+    "sources": [
+      "sql\\setup_akademik.sql",
+      "sql\\setup_akademik_setting_jp_v2.sql",
+      "sql\\setup_kategori_jp.sql"
+    ],
+    "source_count": 3
+  },
+  "akademik_kalender": {
+    "candidates": [
+      "cabang_id",
+      "created_at",
+      "created_by",
+      "deskripsi",
+      "id",
+      "is_active",
+      "is_libur",
+      "judul",
+      "kegiatan_id",
+      "semester_id",
+      "subtipe",
+      "tahun_ajaran_id",
+      "tanggal_mulai",
+      "tanggal_selesai",
+      "target_kelas",
+      "target_rombel",
+      "tipe",
+      "updated_at",
+      "updated_by",
+      "warna"
+    ],
+    "sources": [
+      "sql\\setup_akademik.sql",
+      "sql\\setup_kalender_akademik.sql",
+      "supabase\\migrations\\20261116_kegiatan_kesiswaan.sql"
+    ],
+    "source_count": 3
+  },
+  "penugasan_musyrif": {
+    "candidates": [
+      "asrama_id",
+      "cabang_id",
+      "catatan",
+      "created_at",
+      "created_by",
+      "id",
+      "kelas_id",
+      "kepegawaian_id",
+      "status",
+      "tahun_ajaran_id",
+      "updated_at",
+      "updated_by"
+    ],
+    "sources": [
+      "sql\\setup_penugasan_musyrif.sql"
+    ],
+    "source_count": 1
+  }
+}

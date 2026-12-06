@@ -1,0 +1,95 @@
+## Page 1
+Panduan Struktur & Skala Upah
+Job Grading, Bobot Jabatan & Simulasi UMK
+Panduan singkat untuk paket 150+ template Excel. Isi ﬁle ini: urutan pengisian,
+rumus utama, dan dasar hukum rujukan.
+Angka di dalam ﬁle adalah contoh. Hasil tiap perusahaan wajib dicek ulang
+oleh HR/payroll.
+mindelevate
+
+## Page 2
+1. Urutan Pengisian
+No Sheet Yang diisi
+1 Input Perusahaan Nama perusahaan, kabupaten/kota, UMK tahun
+berjalan, jarak antar golongan, lebar rentang,
+kenaikan per masa kerja.
+2 Bobot Faktor Bobot 5 faktor (pendidikan, pengalaman,
+tanggung jawab, kompleksitas, kondisi kerja).
+Total harus 100%.
+3 Evaluasi Jabatan Nama jabatan dan level 1 sampai 5 per faktor.
+Skor dan golongan terhitung otomatis.
+4 Skala Upah Tambahan pendidikan SMA, D3, dan S1 (sel
+kuning C6 sampai C8).
+5 Input Karyawan Kode atau inisial, jabatan, masa kerja, pendidikan,
+gaji pokok. Jangan isi nama lengkap.
+6 Simulasi UMK UMK baru (sel kuning C7). Lihat total gaji dan
+daftar karyawan di bawah UMK baru.
+7 Dashboard dan
+Cek Posisi Gaji
+Tidak perlu diisi. Baca status tiap karyawan dan
+ringkasan per golongan.
+Sheet Job Grading, Struktur Upah, dan Contoh Kasus berisi rumus saja. Jangan
+ditimpa.
+Semua sheet diproteksi tanpa password. Sel kuning bisa diisi, sel rumus
+terkunci. Untuk mengubah rumus, pilih Review lalu Unprotect Sheet (tanpa
+password).
+mindelevate
+
+## Page 3
+2. Rumus Utama
+Hitungan Rumus Arti
+Skor jabatan 100 x (level tiap faktor x
+bobot tiap faktor), dibulatkan
+Rentang 100 sampai
+500
+Golongan Golongan yang rentang
+skornya memuat skor
+jabatan
+I: 100-180, II: 181-
+260, III: 261-340, IV:
+341-420, V: 421-500
+Minimum Golongan I Sama dengan UMK tahun
+berjalan
+Dasar seluruh
+struktur
+Minimum golongan
+berikutnya
+Minimum sebelumnya x (1 +
+jarak antar golongan)
+Contoh jarak 20%
+Maksimum golongan Minimum x (1 + lebar
+rentang)
+Contoh lebar 40%
+Nilai tengah (Minimum + maksimum) / 2,
+dibulatkan
+Dipakai di simulasi
+total gaji
+Skala karyawan Minimum x (1 + kenaikan x
+masa kerja + tambahan
+pendidikan), dibatasi
+maksimum
+Pembanding gaji
+karyawan
+Kenaikan UMK (UMK baru - UMK lama) /
+UMK lama
+Persen kenaikan
+Status posisi gaji: DI BAWAH SKALA jika gaji lebih kecil dari skala. DI ATAS
+RENTANG jika gaji lebih besar dari maksimum golongan. Selain itu SESUAI.
+mindelevate
+
+## Page 4
+3. Dasar Hukum dan Batasan
+Rujukan: UU 27/2026 Pasal 146 (kewajiban menyusun dan menerapkan struktur
+dan skala upah). PP 36/2021 jo. PP 49/2025 (pengupahan). Dasar ini dikutip
+sebagai rujukan, bukan nasihat hukum.
+Metode di paket ini disederhanakan. Jarak 20%, lebar rentang 40%, dan
+kenaikan 4% per tahun masa kerja adalah contoh nilai awal, bukan
+ketentuan resmi.
+Angka struktur, skala, dan simulasi wajib dicek HR/payroll.
+Konsultasikan ke ahli ketenagakerjaan sebelum dipakai di Peraturan
+Perusahaan atau PKB.
+Paket ini tidak mencakup payroll otomatis, slip gaji, atau integrasi sistem
+HR.
+Lampiran: Format-Lampiran-SSU.docx dan Contoh-Surat-Pemberitahuan-
+Karyawan.docx.
+mindelevate

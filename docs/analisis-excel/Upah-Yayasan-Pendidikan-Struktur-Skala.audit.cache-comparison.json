@@ -1,0 +1,32 @@
+{
+  "source": "D:\\hris_hsiboardingschool\\template_excelapp_hr\\skala_upah\\Upah-Yayasan-Pendidikan-Struktur-Skala.xlsx",
+  "source_sha256_unchanged": true,
+  "formula_count": 2994,
+  "functions": {
+    "SUM": 209,
+    "IF": 3583,
+    "ROUND": 512,
+    "COUNT": 20,
+    "OR": 240,
+    "LOOKUP": 20,
+    "COUNTIF": 10,
+    "MIN": 365,
+    "IFERROR": 864,
+    "INDEX": 1060,
+    "MATCH": 1060,
+    "SUMPRODUCT": 8,
+    "COUNTIFS": 15
+  },
+  "static_reference_count": 73963,
+  "unresolved_references": [],
+  "static_cycles": [],
+  "cache_equivalent_numeric_representation_changes": 0,
+  "cache_equivalent_error_representation_changes": 0,
+  "cache_blank_to_zero_changes": 0,
+  "cache_other_or_blank_changes": [],
+  "limitations": [
+    "Dependency edges include all IF branches, not observed execution paths.",
+    "OFFSET dynamic results are not expanded; explicit argument references are included.",
+    "Excel baseline is one input state; probes cover selected boundaries, not every possible input."
+  ]
+}

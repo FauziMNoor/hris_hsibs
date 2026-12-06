@@ -1,0 +1,352 @@
+﻿[
+    {
+        "test":  "hidden-M7-runtime-observation",
+        "actual":  "#N/A",
+        "formula":  "=OFFSET($B$2,MATCH($A$2:$A$100,0)-1,0,COUNTIF($A$2:$A$100,J4),1)",
+        "kind":  "observation"
+    },
+    {
+        "test":  "capacity-FT",
+        "sheet":  "Formulir Manpower 2027",
+        "cell":  "Q15",
+        "expected":  134.4,
+        "actual":  134.4,
+        "passed":  true
+    },
+    {
+        "test":  "two-tasks-form-rounds-separately",
+        "sheet":  "Formulir Manpower 2027",
+        "cell":  "S31",
+        "expected":  2,
+        "actual":  2,
+        "passed":  true
+    },
+    {
+        "test":  "two-tasks-monthly-pools-hours",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "D37",
+        "expected":  1,
+        "actual":  1,
+        "passed":  true
+    },
+    {
+        "test":  "junior-with-buffer-hours",
+        "sheet":  "Formulir Manpower 2027",
+        "cell":  "P15",
+        "expected":  18.333333333333336,
+        "actual":  18.333333333333336,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-Jan-inactive",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "D13",
+        "expected":  0,
+        "actual":  0,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-Feb-active",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "E13",
+        "expected":  18.333333333333336,
+        "actual":  18.333333333333336,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-Mar-inactive",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "F13",
+        "expected":  0,
+        "actual":  0,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-May-active",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "H13",
+        "expected":  18.333333333333336,
+        "actual":  18.333333333333336,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-Aug-active",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "K13",
+        "expected":  18.333333333333336,
+        "actual":  18.333333333333336,
+        "passed":  true
+    },
+    {
+        "test":  "periodic-Nov-after-end",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "N13",
+        "expected":  0,
+        "actual":  0,
+        "passed":  true
+    },
+    {
+        "test":  "capacity-PT",
+        "sheet":  "Formulir Manpower 2027",
+        "cell":  "Q15",
+        "expected":  67.2,
+        "actual":  67.2,
+        "passed":  true
+    },
+    {
+        "test":  "zero-capacity-hidden-as-zero-demand-form",
+        "sheet":  "Formulir Manpower 2027",
+        "cell":  "R15",
+        "expected":  0,
+        "actual":  0,
+        "passed":  true
+    },
+    {
+        "test":  "zero-capacity-hidden-as-zero-demand-monthly",
+        "sheet":  "Proyeksi Bulanan 2027",
+        "cell":  "E36",
+        "expected":  0,
+        "actual":  0,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-score-support",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "I6",
+        "expected":  165,
+        "actual":  165,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-score-head",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "I10",
+        "expected":  435,
+        "actual":  435,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-grade-support",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "I",
+        "actual":  "I",
+        "passed":  true
+    },
+    {
+        "test":  "baseline-grade-head",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J10",
+        "expected":  "V",
+        "actual":  "V",
+        "passed":  true
+    },
+    {
+        "test":  "baseline-grade-V-min",
+        "sheet":  "Struktur Upah",
+        "cell":  "C10",
+        "expected":  10368000,
+        "actual":  10368000,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-grade-V-max",
+        "sheet":  "Struktur Upah",
+        "cell":  "D10",
+        "expected":  14515200,
+        "actual":  14515200,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-pay-A",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "H6",
+        "expected":  5600000,
+        "actual":  5600000,
+        "passed":  true
+    },
+    {
+        "test":  "baseline-status-A",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J6",
+        "expected":  "DI BAWAH SKALA",
+        "actual":  "DI BAWAH SKALA",
+        "passed":  true
+    },
+    {
+        "test":  "baseline-status-B",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J7",
+        "expected":  "SESUAI",
+        "actual":  "SESUAI",
+        "passed":  true
+    },
+    {
+        "test":  "baseline-status-D",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J9",
+        "expected":  "DI ATAS RENTANG",
+        "actual":  "DI ATAS RENTANG",
+        "passed":  true
+    },
+    {
+        "test":  "same-job-S1-three-years",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "H6",
+        "expected":  6100000,
+        "actual":  6100000,
+        "passed":  true
+    },
+    {
+        "test":  "tenure-over-ten-capped",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "H6",
+        "expected":  7000000,
+        "actual":  7000000,
+        "passed":  true
+    },
+    {
+        "test":  "salary-at-maximum",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J6",
+        "expected":  "SESUAI",
+        "actual":  "SESUAI",
+        "passed":  true
+    },
+    {
+        "test":  "salary-one-above-maximum",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J6",
+        "expected":  "DI ATAS RENTANG",
+        "actual":  "DI ATAS RENTANG",
+        "passed":  true
+    },
+    {
+        "test":  "unsupported-education-falls-back-SMA",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "H6",
+        "expected":  5000000,
+        "actual":  5000000,
+        "passed":  true
+    },
+    {
+        "test":  "negative-tenure-produces-below-minimum",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "H6",
+        "expected":  4800000,
+        "actual":  4800000,
+        "passed":  true
+    },
+    {
+        "test":  "unknown-job-explicit-input-error",
+        "sheet":  "Input Karyawan",
+        "cell":  "E6",
+        "expected":  "JABATAN TIDAK ADA",
+        "actual":  "JABATAN TIDAK ADA",
+        "passed":  true
+    },
+    {
+        "test":  "unknown-job-hides-pay-status",
+        "sheet":  "Cek Posisi Gaji",
+        "cell":  "J6",
+        "expected":  "",
+        "actual":  "",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-99",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "DI LUAR 100-500",
+        "actual":  "DI LUAR 100-500",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-100",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "I",
+        "actual":  "I",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-180",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "I",
+        "actual":  "I",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-181",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "II",
+        "actual":  "II",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-260",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "II",
+        "actual":  "II",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-261",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "III",
+        "actual":  "III",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-340",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "III",
+        "actual":  "III",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-341",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "IV",
+        "actual":  "IV",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-420",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "IV",
+        "actual":  "IV",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-421",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "V",
+        "actual":  "V",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-500",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "V",
+        "actual":  "V",
+        "passed":  true
+    },
+    {
+        "test":  "grade-boundary-501",
+        "sheet":  "Evaluasi Jabatan",
+        "cell":  "J6",
+        "expected":  "DI LUAR 100-500",
+        "actual":  "DI LUAR 100-500",
+        "passed":  true
+    }
+]

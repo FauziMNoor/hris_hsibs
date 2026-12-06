@@ -1,0 +1,367 @@
+[
+  {
+    "source": "D:\\hris_hsiboardingschool\\template_excelapp_hr\\Perhitungan_Manpower_2027.xlsx",
+    "source_sha256_unchanged": true,
+    "formula_count": 529,
+    "functions": {
+      "IF": 505,
+      "IFERROR": 56,
+      "ROUNDUP": 40,
+      "SUM": 35,
+      "COUNTIFS": 6,
+      "SUMIF": 36,
+      "OFFSET": 1,
+      "MATCH": 1,
+      "COUNTIF": 1,
+      "AVERAGE": 2,
+      "AND": 192,
+      "MOD": 192,
+      "MAX": 199
+    },
+    "static_reference_count": 3762,
+    "unresolved_references": [],
+    "static_cycles": [],
+    "cache_equivalent_numeric_representation_changes": 478,
+    "cache_equivalent_error_representation_changes": 1,
+    "cache_blank_to_zero_changes": 50,
+    "cache_other_or_blank_changes": [
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "S12",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "T12",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A13",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B13",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C13",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A14",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B14",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C14",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A15",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B15",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C15",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A16",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B16",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C16",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A17",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B17",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C17",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A18",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B18",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C18",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A19",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B19",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C19",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A20",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B20",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C20",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A21",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B21",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C21",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A22",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B22",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C22",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A23",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B23",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C23",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A24",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B24",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C24",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A25",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B25",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C25",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A26",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B26",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C26",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A27",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B27",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C27",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "A28",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "B28",
+        "cached": null,
+        "recalculated": 0
+      },
+      {
+        "sheet": "Proyeksi Bulanan 2027",
+        "cell": "C28",
+        "cached": null,
+        "recalculated": 0
+      }
+    ],
+    "limitations": [
+      "Dependency edges include all IF branches, not observed execution paths.",
+      "OFFSET dynamic results are not expanded; explicit argument references are included.",
+      "Excel baseline is one input state; probes cover selected boundaries, not every possible input."
+    ]
+  },
+  {
+    "source": "D:\\hris_hsiboardingschool\\template_excelapp_hr\\skala_upah\\Upah-Yayasan-Pendidikan-Struktur-Skala.xlsx",
+    "source_sha256_unchanged": true,
+    "formula_count": 2994,
+    "functions": {
+      "SUM": 209,
+      "IF": 3583,
+      "ROUND": 512,
+      "COUNT": 20,
+      "OR": 240,
+      "LOOKUP": 20,
+      "COUNTIF": 10,
+      "MIN": 365,
+      "IFERROR": 864,
+      "INDEX": 1060,
+      "MATCH": 1060,
+      "SUMPRODUCT": 8,
+      "COUNTIFS": 15
+    },
+    "static_reference_count": 73963,
+    "unresolved_references": [],
+    "static_cycles": [],
+    "cache_equivalent_numeric_representation_changes": 0,
+    "cache_equivalent_error_representation_changes": 0,
+    "cache_blank_to_zero_changes": 0,
+    "cache_other_or_blank_changes": [],
+    "limitations": [
+      "Dependency edges include all IF branches, not observed execution paths.",
+      "OFFSET dynamic results are not expanded; explicit argument references are included.",
+      "Excel baseline is one input state; probes cover selected boundaries, not every possible input."
+    ]
+  }
+]

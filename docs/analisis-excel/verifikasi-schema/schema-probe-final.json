@@ -1,0 +1,394 @@
+{
+  "generated_at": "2026-12-06T16:44:12.835Z",
+  "columns": [
+    {
+      "table": "penugasan_musyrif",
+      "column": "tingkat_kelas",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "penugasan_musyrif",
+      "column": "kelas",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "penugasan_musyrif",
+      "column": "kelas_id",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "id",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "kepegawaian_id",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "nama_musyrif",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "kelas",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "tingkat_kelas",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "asrama",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "cabang",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "tahun_ajaran_id",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "column": "status",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "akademik_setting_jp",
+      "column": "jp_ke",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "akademik_setting_jp",
+      "column": "tipe",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "akademik_setting_jp",
+      "column": "is_active",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian",
+      "column": "bidang",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian",
+      "column": "nip_hsinikn",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian",
+      "column": "nip_nasional",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kesiswaan",
+      "column": "tanggal_masuk",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "rombel",
+      "column": "tahun_ajaran_id",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "rombel",
+      "column": "kelas_id",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "rombel",
+      "column": "kapasitas",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "user_roles",
+      "column": "role",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "jabatan",
+      "column": "sort_order",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "jabatan",
+      "column": "status",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "tahun_ajaran",
+      "column": "semester",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kelas",
+      "column": "tingkat",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian_pendidikan_formal",
+      "column": "jurusan",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian_pendidikan_formal",
+      "column": "nama_institusi",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian_pendidikan_formal",
+      "column": "ipk",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian_pendidikan_informal",
+      "column": "jenis",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "table": "kepegawaian_pendidikan_informal",
+      "column": "nama",
+      "exists": false,
+      "code": "42703"
+    }
+  ],
+  "roles": [
+    {
+      "table": "roles",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "role",
+      "exists": false,
+      "code": "PGRST205"
+    },
+    {
+      "table": "master_role",
+      "exists": false,
+      "code": "PGRST205"
+    },
+    {
+      "table": "hibro_roles",
+      "exists": false,
+      "code": "PGRST205"
+    },
+    {
+      "table": "app_roles",
+      "exists": false,
+      "code": "PGRST205"
+    },
+    {
+      "table": "user_role",
+      "exists": false,
+      "code": "PGRST205"
+    },
+    {
+      "table": "role_permissions",
+      "exists": true,
+      "code": null
+    },
+    {
+      "table": "user_roles",
+      "embed": "role:role_id(*)",
+      "ok": false,
+      "code": "PGRST200",
+      "message": "Could not find a relationship between 'user_roles' and 'role_id' in the schema cache"
+    }
+  ],
+  "absensi": [
+    {
+      "column": "id",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "kepegawaian_id",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "tanggal",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "status",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "jam_masuk",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "jam_keluar",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "keterangan",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "jenis",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "shift_id",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "created_at",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "updated_at",
+      "exists": true,
+      "code": null
+    },
+    {
+      "column": "lokasi",
+      "exists": false,
+      "code": "42703"
+    },
+    {
+      "column": "sumber",
+      "exists": false,
+      "code": "42703"
+    }
+  ],
+  "exposure": [
+    {
+      "table": "users_hibro",
+      "field": "(semua)",
+      "visible_rows": 557,
+      "status": 206
+    },
+    {
+      "table": "users_hibro",
+      "field": "email",
+      "visible_rows": 557,
+      "status": 206
+    },
+    {
+      "table": "users_hibro",
+      "field": "no_hp",
+      "visible_rows": 72,
+      "status": 206
+    },
+    {
+      "table": "users_hibro",
+      "field": "kepegawaian_id",
+      "visible_rows": 65,
+      "status": 206
+    },
+    {
+      "table": "kesiswaan",
+      "field": "(semua)",
+      "visible_rows": 204,
+      "status": 206
+    },
+    {
+      "table": "kesiswaan",
+      "field": "nik",
+      "visible_rows": 194,
+      "status": 206
+    },
+    {
+      "table": "kesiswaan",
+      "field": "alamat_domisili",
+      "visible_rows": 193,
+      "status": 206
+    },
+    {
+      "table": "asrama",
+      "field": "(semua)",
+      "visible_rows": 20,
+      "status": 206
+    },
+    {
+      "table": "kelas",
+      "field": "(semua)",
+      "visible_rows": 9,
+      "status": 206
+    },
+    {
+      "table": "tahun_ajaran",
+      "field": "(semua)",
+      "visible_rows": 6,
+      "status": 206
+    },
+    {
+      "table": "v_penugasan_musyrif",
+      "field": "(semua)",
+      "visible_rows": 28,
+      "status": 206
+    },
+    {
+      "table": "kepegawaian",
+      "field": "(semua)",
+      "visible_rows": 0,
+      "status": 200
+    },
+    {
+      "table": "kepegawaian_kontrak",
+      "field": "(semua)",
+      "visible_rows": 0,
+      "status": 200
+    },
+    {
+      "table": "absensi_pegawai",
+      "field": "(semua)",
+      "visible_rows": 0,
+      "status": 200
+    }
+  ]
+}
