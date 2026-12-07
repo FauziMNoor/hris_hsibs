@@ -26,12 +26,18 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `11_staffing_workflow.sql` | Pemetaan pegawai, usulan lintas pengguna, kandidat, alokasi harian | 01–06 dan helper sesi dari 08 |
 | `12_staffing_access_settings.sql` | Pengaturan mandat Perencanaan Pegawai lewat UI | 01–06 dan helper sesi dari 08 |
 | `13_staffing_access_employees.sql` | Pemilihan akun login dari daftar pegawai HIBRO | 12 |
+| `14_staffing_academic_year.sql` | Pembaruan dua RPC perencanaan untuk Tahun Ajaran Juli–Juni | 11 |
 
 ### Perencanaan & Pemetaan Pegawai
 
 `/dashboard/perencanaan-pegawai` memuat master HIBRO baca saja melalui
 `hris_staffing_workspace`. Buka **Muat data HIBRO** untuk beralih dari simulasi
 contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
+
+Jika `11_staffing_workflow.sql` sudah terpasang, jalankan hanya
+[`14_staffing_academic_year.sql`](14_staffing_academic_year.sql) untuk pembaruan
+ini. Skrip `14` mengganti definisi RPC dan mempertahankan tabel, data, trigger,
+serta hak akses yang ada.
 
 Untuk proyek uji, gunakan mandat `manpower.manage` bagi penyusun,
 `manpower.review` bagi peninjau, `manpower.approve` bagi penyetuju, dan
@@ -72,7 +78,7 @@ jabatan. Alokasi harian lintas cabang/jabatan tidak dapat melampaui jam
 kapasitas pegawai pada tanggal itu. Beban kerja membandingkan jam FT/PT
 secara terpisah; cakupan rasio/formasi memakai tanggal layanan yang diisi.
 Alur ini belum mengambil kalender, kontrak efektif, atau shift secara
-otomatis dari HIBRO. Horizon pada layar satu tahun kalender.
+otomatis dari HIBRO. Horizon perencanaan adalah satu Tahun Ajaran (Juli–Juni).
 
 Sebelum penerapan di Supabase, periksa `00_preflight.sql` dan hasil Q1–Q15 dari
 [`VERIFIKASI-SQL.sql`](../../docs/analisis-excel/verifikasi-schema/VERIFIKASI-SQL.sql).

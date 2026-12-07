@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { EXAMPLE_MANPOWER_POLICY } from '../../src/lib/hris/calc/policy-examples.js';
 import {
   buildRowsCsv,
+  academicMonthLabel,
   computeRoleRow,
   monthlySeries,
   projectedAdditions,
@@ -47,6 +48,21 @@ test('proyeksi membutuhkan persetujuan, tahap diterima, tanggal mulai, dan jadwa
   assert.equal(projectedAdditions('guru', 5, [plan], []).total, 0);
 });
 
+test('Tahun Ajaran 2026/2027: jadwal dan kandidat dapat melintasi Desember–Januari', () => {
+  const academicPlan = {
+    ...plan,
+    effectiveMonth: 12,
+    schedule: { startMonth: 12, endMonth: 6, interval: 2, academic: true },
+  };
+  const newHire = { ...candidate, startMonth: 1 };
+  assert.equal(academicMonthLabel(2026, 7), 'Jul 2026');
+  assert.equal(academicMonthLabel(2026, 1), 'Jan 2027');
+  assert.equal(projectedAdditions('guru', 12, [academicPlan], [newHire]).total, 0);
+  assert.equal(projectedAdditions('guru', 1, [academicPlan], [newHire]).total, 0);
+  assert.equal(projectedAdditions('guru', 2, [academicPlan], [newHire]).total, 1);
+  assert.equal(projectedAdditions('guru', 7, [academicPlan], [newHire]).total, 0);
+});
+
 const guru = {
   key: 'guru',
   branchId: 'campus',
@@ -65,6 +81,17 @@ const guru = {
     },
   ],
 };
+
+test('aktivitas Tahun Ajaran aktif hanya pada bulan yang termasuk jadwal lintas tahun', () => {
+  const role = {
+    ...guru,
+    activities: [{ ...guru.activities[0], startMonth: 11, endMonth: 1, interval: 1, academic: true }],
+  };
+  const context = { policy: EXAMPLE_MANPOWER_POLICY };
+  assert.equal(computeRoleRow(role, 12, context).needHours, 180);
+  assert.equal(computeRoleRow(role, 1, context).needHours, 180);
+  assert.equal(computeRoleRow(role, 2, context).needHours, 0);
+});
 
 test('kebutuhan 180 jam, alokasi 120 jam dan kandidat cocok 60 jam', () => {
   const allocations = ['01', '02', '03', '04', '05', '06'].map((day) => ({

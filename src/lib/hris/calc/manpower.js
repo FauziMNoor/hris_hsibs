@@ -75,7 +75,7 @@ export function capacityForWorkType(workType, policy, days) {
 }
 
 /**
- * @param {{startMonth?: number, endMonth?: number, interval?: number}} activity
+ * @param {{startMonth?: number, endMonth?: number, interval?: number, academic?: boolean}} activity
  * @returns {{code: string, message: string}|null}
  */
 function validatePeriod(activity) {
@@ -91,7 +91,8 @@ function validatePeriod(activity) {
   if (startMonth < 1 || startMonth > 12 || endMonth < 1 || endMonth > 12) {
     return { code: 'PERIODE_BULAN_DI_LUAR_RENTANG', message: 'Bulan mulai/selesai harus 1-12.' };
   }
-  if (startMonth > endMonth) {
+  const position = activity.academic ? academicMonthIndex : Number;
+  if (position(startMonth) > position(endMonth)) {
     return {
       code: 'PERIODE_BULAN_TERBALIK',
       message: 'Bulan mulai tidak boleh setelah bulan selesai.',
@@ -104,19 +105,24 @@ function validatePeriod(activity) {
   return null;
 }
 
+export const academicMonthIndex = (month) => (month + 5) % 12;
+
 /**
  * Aktivitas aktif pada bulan m:
  * mulai <= m <= selesai DAN (m - mulai) habis dibagi interval.
  *
- * @param {{startMonth: number, endMonth: number, interval?: number}} activity
+ * @param {{startMonth: number, endMonth: number, interval?: number, academic?: boolean}} activity
  * @param {number} month 1..12
  */
 export function activityActiveInMonth(activity, month) {
   const interval = activity.interval ?? 1;
+  const position = activity.academic ? academicMonthIndex : Number;
+  const current = position(month);
+  const start = position(activity.startMonth);
   return (
-    month >= activity.startMonth &&
-    month <= activity.endMonth &&
-    (month - activity.startMonth) % interval === 0
+    current >= start &&
+    current <= position(activity.endMonth) &&
+    (current - start) % interval === 0
   );
 }
 
@@ -321,6 +327,7 @@ export function projectMonthly({ activities, policy, months, pools, allowZeroWit
       startMonth: activity.startMonth,
       endMonth: activity.endMonth,
       interval: activity.interval ?? 1,
+      academic: activity.academic,
     });
   }
 

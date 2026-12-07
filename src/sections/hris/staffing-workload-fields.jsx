@@ -1,3 +1,4 @@
+import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
@@ -6,12 +7,26 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
+import {
+  MONTH_LABELS,
+  ACADEMIC_MONTHS,
+  academicMonthIndex,
+  academicMonthLabel,
+} from 'src/lib/hris/staffing-scenario';
+
+export function isActivityScheduleReversed(activity) {
+  const position = activity.academic ? academicMonthIndex : Number;
+  return (
+    activity.startMonth &&
+    activity.endMonth &&
+    position(activity.startMonth) > position(activity.endMonth)
+  );
+}
+
 const activityNumbers = [
-  ['hoursPerCycle', 'Jam per siklus'],
-  ['frequencyPerMonth', 'Frekuensi per bulan'],
-  ['startMonth', 'Bulan mulai (1–12)'],
-  ['endMonth', 'Bulan selesai (1–12)'],
-  ['interval', 'Interval (bulan)'],
+  ['hoursPerCycle', 'Jam per siklus', { min: 0, step: 'any' }],
+  ['frequencyPerMonth', 'Frekuensi per bulan', { min: 0, step: 'any' }],
+  ['interval', 'Interval (bulan)', { min: 1, step: 1 }],
 ];
 
 const policyNumbers = [
@@ -23,8 +38,13 @@ const policyNumbers = [
 ];
 
 const levels = ['Senior/Specialist', 'Junior/Supporting', 'Operator/New'];
+const fieldsLayout = {
+  display: 'grid',
+  gap: 2.5,
+  gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
+};
 
-export default function StaffingWorkloadFields({ role, onChange, demo }) {
+export default function StaffingWorkloadFields({ role, onChange, demo, year }) {
   const activities = role.activities ?? [];
   const setActivity = (index, patch) =>
     onChange({
@@ -35,13 +55,15 @@ export default function StaffingWorkloadFields({ role, onChange, demo }) {
   return (
     <Stack spacing={2}>
       <Typography variant="subtitle2">Parameter kapasitas standar</Typography>
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Box sx={fieldsLayout}>
         {policyNumbers.map(([key, label, scale]) => (
           <TextField
             key={key}
             label={label}
             type="number"
-            size="small"
+            slotProps={{
+              htmlInput: { min: 0, step: 'any', max: key === 'availability' ? 100 : undefined },
+            }}
             value={role.policy?.[key] == null ? '' : role.policy[key] * scale}
             onChange={(event) => {
               const value = readNumber(event);
@@ -56,7 +78,7 @@ export default function StaffingWorkloadFields({ role, onChange, demo }) {
             key={level}
             label={`Produktivitas ${level}`}
             type="number"
-            size="small"
+            slotProps={{ htmlInput: { min: 0, step: 'any' } }}
             value={role.policy?.productivityFactors?.[level] ?? ''}
             onChange={(event) =>
               onChange({
@@ -71,59 +93,91 @@ export default function StaffingWorkloadFields({ role, onChange, demo }) {
             }
           />
         ))}
-      </Stack>
+      </Box>
       {activities.map((activity, index) => (
-        <Stack key={activity.id ?? index} direction="row" spacing={1} useFlexGap flexWrap="wrap">
-          <TextField
-            label="Nama aktivitas"
-            size="small"
-            value={activity.name}
-            onChange={(event) => setActivity(index, { name: event.target.value })}
-          />
-          <TextField
-            select
-            label="Tipe kerja"
-            size="small"
-            value={activity.workType}
-            onChange={(event) => setActivity(index, { workType: event.target.value })}
-          >
-            <MenuItem value="FT">Full-time</MenuItem>
-            <MenuItem value="PT">Part-time</MenuItem>
-          </TextField>
-          <TextField
-            select
-            label="Produktivitas"
-            size="small"
-            value={activity.level}
-            onChange={(event) => setActivity(index, { level: event.target.value })}
-          >
-            {levels.map((level) => (
-              <MenuItem key={level} value={level}>
-                {level}
-              </MenuItem>
-            ))}
-          </TextField>
-          {activityNumbers.map(([key, label]) => (
+        <Stack
+          key={activity.id ?? index}
+          spacing={2.5}
+          sx={{ pt: 2.5, borderTop: 1, borderColor: 'divider' }}
+        >
+          <Typography variant="subtitle2">Aktivitas {index + 1}</Typography>
+          <Box sx={fieldsLayout}>
             <TextField
-              key={key}
-              label={label}
-              type="number"
-              size="small"
-              value={activity[key] ?? ''}
-              onChange={(event) => setActivity(index, { [key]: readNumber(event) })}
+              label="Nama aktivitas"
+              value={activity.name ?? ''}
+              onChange={(event) => setActivity(index, { name: event.target.value })}
             />
-          ))}
-          <FormControlLabel
-            label="Pakai cadangan"
-            control={
-              <Checkbox
-                checked={activity.useBuffer}
-                onChange={(event) => setActivity(index, { useBuffer: event.target.checked })}
+            <TextField
+              select
+              label="Jenis kerja"
+              value={activity.workType ?? ''}
+              onChange={(event) => setActivity(index, { workType: event.target.value })}
+            >
+              <MenuItem value="FT">Full-time</MenuItem>
+              <MenuItem value="PT">Part-time</MenuItem>
+            </TextField>
+            <TextField
+              select
+              label="Produktivitas"
+              value={activity.level ?? ''}
+              onChange={(event) => setActivity(index, { level: event.target.value })}
+            >
+              {levels.map((level) => (
+                <MenuItem key={level} value={level}>
+                  {level}
+                </MenuItem>
+              ))}
+            </TextField>
+            {activityNumbers.map(([key, label, htmlInput]) => (
+              <TextField
+                key={key}
+                label={label}
+                type="number"
+                slotProps={{ htmlInput }}
+                value={activity[key] ?? ''}
+                onChange={(event) => setActivity(index, { [key]: readNumber(event) })}
               />
-            }
-          />
+            ))}
+            {[
+              ['startMonth', 'Bulan mulai'],
+              ['endMonth', 'Bulan selesai'],
+            ].map(([key, label]) => (
+              <TextField
+                key={key}
+                select
+                label={label}
+                value={activity[key] ?? ''}
+                error={key === 'endMonth' && Boolean(isActivityScheduleReversed(activity))}
+                helperText={
+                  key === 'endMonth' && isActivityScheduleReversed(activity)
+                    ? 'Bulan selesai mendahului bulan mulai.'
+                    : undefined
+                }
+                onChange={(event) => setActivity(index, { [key]: event.target.value })}
+              >
+                {(activity.academic ? ACADEMIC_MONTHS : MONTH_LABELS.map((_, i) => i + 1)).map(
+                  (month) => (
+                    <MenuItem key={month} value={month}>
+                      {academicMonthLabel(year, month, Boolean(activity.academic))}
+                    </MenuItem>
+                  )
+                )}
+              </TextField>
+            ))}
+            <FormControlLabel
+              label="Pakai cadangan"
+              control={
+                <Checkbox
+                  checked={Boolean(activity.useBuffer)}
+                  onChange={(event) => setActivity(index, { useBuffer: event.target.checked })}
+                />
+              }
+            />
+          </Box>
           <Button
+            type="button"
             color="error"
+            sx={{ alignSelf: 'flex-start' }}
             onClick={() => onChange({ activities: activities.filter((_, i) => i !== index) })}
           >
             Hapus aktivitas
@@ -131,6 +185,7 @@ export default function StaffingWorkloadFields({ role, onChange, demo }) {
         </Stack>
       ))}
       <Button
+        type="button"
         variant="outlined"
         sx={{ alignSelf: 'flex-start' }}
         onClick={() =>
@@ -143,9 +198,10 @@ export default function StaffingWorkloadFields({ role, onChange, demo }) {
                 workType: 'FT',
                 level: levels[0],
                 useBuffer: false,
-                startMonth: 1,
-                endMonth: 12,
+                startMonth: 7,
+                endMonth: 6,
                 interval: 1,
+                academic: true,
               },
             ],
           })

@@ -11,7 +11,6 @@ import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
@@ -22,32 +21,34 @@ import TableHead from '@mui/material/TableHead';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import CardContent from '@mui/material/CardContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
 import TableContainer from '@mui/material/TableContainer';
 
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { EXAMPLE_MANPOWER_POLICY } from 'src/lib/hris/calc/policy-examples';
 import {
+  PLAN_LABELS,
   MONTH_LABELS,
   buildRowsCsv,
   monthlySeries,
   summarizeRows,
   computeRoleRow,
+  ACADEMIC_MONTHS,
+  academicMonthLabel,
+  academicCalendarYear,
   EXAMPLE_STAFFING_ROLES,
   EXAMPLE_STUDENT_COUNTS,
 } from 'src/lib/hris/staffing-scenario';
 
 import { Iconify } from 'src/components/iconify';
 
+import StaffingFormDialog from './staffing-form-dialog';
 import StaffingFilterDialog from './staffing-filter-dialog';
 import CandidateUpdateDialog from './candidate-update-dialog';
 import RequirementPlanDialog from './requirement-plan-dialog';
 import StaffingAllocationForm from './staffing-allocation-form';
-import StaffingWorkloadFields from './staffing-workload-fields';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
+import StaffingWorkloadFields, { isActivityScheduleReversed } from './staffing-workload-fields';
 
 // ----------------------------------------------------------------------
 // Perencanaan & Pemetaan Pegawai — mengikuti template referensi
@@ -63,13 +64,6 @@ const TABS = [
   { id: 'kandidat', label: 'Kandidat' },
 ];
 
-const PLAN_LABELS = {
-  draft: 'Draf',
-  submitted: 'Diajukan',
-  reviewed: 'Ditinjau',
-  approved: 'Disetujui',
-  returned: 'Dikembalikan',
-};
 const PLAN_COLORS = {
   draft: 'default',
   submitted: 'info',
@@ -165,8 +159,10 @@ function MonthlyChart({ series, selectedMonth }) {
           borderColor: 'divider',
         }}
       >
-        {series.labels.map((label, index) => {
-          const isSel = index + 1 === selectedMonth;
+        {ACADEMIC_MONTHS.map((month) => {
+          const index = month - 1;
+          const label = series.labels[index];
+          const isSel = month === selectedMonth;
           return (
             <Box
               key={label}
@@ -266,7 +262,10 @@ export default function StaffingMap() {
   const yearOnly = tab === 'usulan' || tab === 'kandidat';
   const yearParam = searchParams.get('tahun') ?? '';
   const requestedMonth = Number(searchParams.get('bulan'));
-  const year = /^\d{4}$/.test(yearParam) && Number(yearParam) >= 1900 ? Number(yearParam) : 2027;
+  const year =
+    /^\d{4}$/.test(yearParam) && Number(yearParam) >= 1900 && Number(yearParam) < 9999
+      ? Number(yearParam)
+      : 2027;
   const monthValue = MONTH_LABELS[requestedMonth - 1] ? requestedMonth : 7;
   const [scopeFilter, setScopeFilter] = useState({
     campus: 'Semua cabang',
@@ -296,9 +295,14 @@ export default function StaffingMap() {
   const [candidateEdit, setCandidateEdit] = useState(null);
   const [returnDialog, setReturnDialog] = useState({ open: false, planId: null, reason: '' });
   const [writing, setWriting] = useState(false);
+  const [returnError, setReturnError] = useState(false);
   const writeLock = useRef(false);
   const hibroRequested = useRef(null);
   const loadRequest = useRef(0);
+  const calendarYear = academicCalendarYear(year, monthValue);
+  const selectedMonthLabel = academicMonthLabel(year, monthValue);
+  const wantsHibro = searchParams.get('sumber') === 'hibro';
+  const sourceUnavailable = wantsHibro && (!hibro.loaded || hibro.year !== year);
 
   const [nowYear, nowMonth] = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Jakarta',
@@ -348,20 +352,19 @@ export default function StaffingMap() {
             const approved = data.plans.findLast(
               (plan) => plan.roleKey === key && plan.status === 'approved'
             );
+            const local = previous.find(
+              (role) => role.key === key && role.year === requestedYear && role.localParameters
+            );
             return {
               ...approved?.parameters,
               method: approved?.method,
-              ...previous.find((role) => role.key === key && role.year === requestedYear),
+              ...local,
               year: requestedYear,
               key,
               branchId: job.branchId,
               jobId: job.id,
               campus: branch.name,
-              division:
-                previous.find((role) => role.key === key && role.year === requestedYear)
-                  ?.division ??
-                approved?.division ??
-                'Belum dipetakan',
+              division: local?.division ?? approved?.division ?? 'Belum dipetakan',
               role: job.name,
               canManage: branch.can_manage,
               canReview: branch.can_review,
@@ -452,6 +455,9 @@ export default function StaffingMap() {
 
   const applyFilter = (draft) => {
     setFilterOpen(false);
+    setDetailKey(null);
+    setRoleDraft(null);
+    setAllocationOpen(false);
     const { year: nextYear, month: nextMonth, ...scope } = draft;
     setScopeFilter(scope);
     const next = new URLSearchParams(window.location.search);
@@ -466,7 +472,10 @@ export default function StaffingMap() {
   const context = useMemo(
     () => ({
       studentCounts,
-      studentSnapshot: year === nowYear ? { month: nowMonth, rows: hibro.students } : null,
+      studentSnapshot:
+        academicCalendarYear(year, nowMonth) === nowYear && hibro.year === year
+          ? { month: nowMonth, rows: hibro.students }
+          : null,
       policy: hibro.loaded ? {} : EXAMPLE_MANPOWER_POLICY,
       hibro: {
         loaded: hibro.loaded,
@@ -511,14 +520,23 @@ export default function StaffingMap() {
   }, [branches, roles]);
   const divisionOptions = [...new Set([...divisiOptions(roles), ...(hibro.divisions ?? [])])];
 
-  const yearOptions = useMemo(() =>
-    tahunAjaran.map((ta) => ({
-      value: String(Number(ta.tahun_ajaran.slice(0, 4))),
-      label: ta.tahun_ajaran,
-      status: ta.status,
-    })),
+  const yearOptions = useMemo(
+    () =>
+      tahunAjaran
+        .filter((ta) => /^\d{4}\s*[/–-]\s*\d{4}$/.test(ta.tahun_ajaran))
+        .map((ta) => ({
+          value: ta.tahun_ajaran.slice(0, 4),
+          label: ta.tahun_ajaran,
+          status: ta.status,
+        }))
+        .filter(
+          (option, index, options) =>
+            options.findIndex((item) => item.value === option.value) === index
+        ),
     [tahunAjaran]
   );
+  const academicYear =
+    yearOptions.find((option) => option.value === filter.year)?.label ?? `${year}/${year + 1}`;
 
   // ------------------------------------------------------------------
   // Aksi state (sesi browser) — RPC resmi menyusul
@@ -527,7 +545,7 @@ export default function StaffingMap() {
     setRoles((prev) => prev.map((role) => (role.key === key ? { ...role, ...patch } : role)));
 
   const runAction = async (action, id, data = {}) => {
-    if (writeLock.current || hibro.loading) return false;
+    if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) return false;
     writeLock.current = true;
     setWriting(true);
     try {
@@ -545,7 +563,14 @@ export default function StaffingMap() {
 
   const submitPlan = async (payload, requestId) => {
     const role = roles.find((item) => item.key === payload.roleKey);
-    if (!role || hibro.loading || writing || (hibro.loaded && role.year !== year)) return false;
+    if (
+      !role ||
+      sourceUnavailable ||
+      hibro.loading ||
+      writing ||
+      (hibro.loaded && role.year !== year)
+    )
+      return false;
     const id = payload.id ?? requestId;
     if (hibro.loaded) {
       return runAction(payload.id ? 'edit' : 'create', id, {
@@ -563,6 +588,7 @@ export default function StaffingMap() {
   };
 
   const setPlanStatus = async (id, status, reason) => {
+    if (sourceUnavailable || !plans.some((plan) => plan.id === id)) return false;
     if (hibro.loaded) {
       return runAction(
         { submitted: 'submit', reviewed: 'review', approved: 'approve', returned: 'return' }[
@@ -583,6 +609,7 @@ export default function StaffingMap() {
   const removePlan = (id) => setPlans((prev) => prev.filter((plan) => plan.id !== id));
 
   const submitCandidate = async (payload, id) => {
+    if (sourceUnavailable) return false;
     if (hibro.loaded) return runAction('candidate-create', payload.planId, { ...payload, id });
     setCandidates((prev) => [...prev, { ...payload, id, year }]);
     return true;
@@ -593,6 +620,7 @@ export default function StaffingMap() {
 
   const saveCandidateEdit = async (data) => {
     const { candidate, linking } = candidateEdit;
+    if (sourceUnavailable || candidate.year !== year) return false;
     if (hibro.loaded) {
       return runAction(linking ? 'candidate-link' : 'candidate-stage', candidate.id, data);
     }
@@ -631,11 +659,14 @@ export default function StaffingMap() {
     else setDetailKey(null);
   };
   const employeesForRole = (role) =>
-    hibro.employees.filter(
-      (employee) => employee.branch_id === role?.branchId && employee.jabatan_id === role?.jobId
-    );
+    hibro.employees
+      .filter(
+        (employee) => employee.branch_id === role?.branchId && employee.jabatan_id === role?.jobId
+      )
+      .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id));
   const manageableRows = allRows.filter(
-    (row) => !hibro.loaded || roles.find((role) => role.key === row.key)?.canManage
+    (row) =>
+      !sourceUnavailable && (!hibro.loaded || roles.find((role) => role.key === row.key)?.canManage)
   );
   const manageableKeys = new Set(manageableRows.map((row) => row.key));
   const filteredPlanRows = filteredRows.filter((row) => manageableKeys.has(row.key));
@@ -670,11 +701,31 @@ export default function StaffingMap() {
   const planLabel = (planId) => {
     const plan = plans.find((item) => item.id === planId);
     if (!plan) return '—';
-    return `+${plan.tambahan} · efektif ${MONTH_LABELS[plan.effectiveMonth - 1] ?? '—'}`;
+    return `+${plan.tambahan} · efektif ${academicMonthLabel(year, plan.effectiveMonth, Boolean(plan.schedule?.academic))}`;
+  };
+  const candidateUsesAcademicSchedule = (candidate) => {
+    const plan = plans.find((item) => item.id === candidate.planId);
+    return plan ? Boolean(plan.schedule?.academic) : true;
   };
 
   const parseEditableNumber = (value) =>
     value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  const lastDay = new Date(calendarYear, monthValue, 0).getDate();
+  const coverageDays = roleDraft?.coverageDaysByMonth?.[monthValue]?.trim();
+  const invalidCoverageDays =
+    hibro.loaded &&
+    ['ratio', 'structural'].includes(roleDraft?.method) &&
+    Boolean(coverageDays) &&
+    !coverageDays
+      .split(',')
+      .every(
+        (part) => /^\d{1,2}$/.test(part.trim()) && Number(part) >= 1 && Number(part) <= lastDay
+      );
+  const invalidRoleDraft =
+    !roleDraft?.method ||
+    invalidCoverageDays ||
+    (roleDraft.method === 'workload' && roleDraft.activities?.some(isActivityScheduleReversed)) ||
+    sourceUnavailable;
 
   return (
     <DashboardContent>
@@ -730,7 +781,11 @@ export default function StaffingMap() {
             size="small"
             color="primary"
             variant="outlined"
-            label={yearOnly ? `Tahun ${year}` : `${MONTH_LABELS[monthValue - 1]} ${year}`}
+            label={
+              yearOnly
+                ? `Tahun Ajaran ${academicYear}`
+                : `${selectedMonthLabel} · TA ${academicYear}`
+            }
           />
           {!yearOnly && (
             <>
@@ -962,7 +1017,11 @@ export default function StaffingMap() {
                               : ''}
                           </TableCell>
                           <TableCell>
-                            {MONTH_LABELS[plan.effectiveMonth - 1]} {filter.year}
+                            {academicMonthLabel(
+                              year,
+                              plan.effectiveMonth,
+                              Boolean(plan.schedule?.academic)
+                            )}
                           </TableCell>
                           <TableCell>{plan.owner}</TableCell>
                           <TableCell>
@@ -1011,9 +1070,10 @@ export default function StaffingMap() {
                                   <Button
                                     size="small"
                                     color="warning"
-                                    onClick={() =>
-                                      setReturnDialog({ open: true, planId: plan.id, reason: '' })
-                                    }
+                                    onClick={() => {
+                                      setReturnError(false);
+                                      setReturnDialog({ open: true, planId: plan.id, reason: '' });
+                                    }}
                                   >
                                     Kembalikan
                                   </Button>
@@ -1105,7 +1165,13 @@ export default function StaffingMap() {
                           </TableCell>
                           <TableCell>{stageLabel(candidate.stage)}</TableCell>
                           <TableCell>{planLabel(candidate.planId)}</TableCell>
-                          <TableCell>{MONTH_LABELS[candidate.startMonth - 1] ?? '—'}</TableCell>
+                          <TableCell>
+                            {academicMonthLabel(
+                              year,
+                              candidate.startMonth,
+                              candidateUsesAcademicSchedule(candidate)
+                            )}
+                          </TableCell>
                           <TableCell>
                             <Chip
                               size="small"
@@ -1166,7 +1232,7 @@ export default function StaffingMap() {
           tahunOptions={
             yearOptions.some((option) => option.value === filter.year)
               ? yearOptions
-              : [{ value: filter.year, label: filter.year }, ...yearOptions]
+              : [{ value: filter.year, label: academicYear }, ...yearOptions]
           }
           jobs={[...new Set(roles.map((role) => role.role))].sort()}
           yearOnly={yearOnly}
@@ -1174,10 +1240,11 @@ export default function StaffingMap() {
           onApply={applyFilter}
         />
       )}
-      {candidateEdit && (
+      {candidateEdit?.candidate.year === year && (
         <CandidateUpdateDialog
           candidate={candidateEdit.candidate}
           linking={candidateEdit.linking}
+          academic={candidateUsesAcademicSchedule(candidateEdit.candidate)}
           employees={employeesForRole(
             roles.find((role) => role.key === candidateEdit.candidate.roleKey)
           )}
@@ -1186,407 +1253,42 @@ export default function StaffingMap() {
         />
       )}
 
-      <Dialog
-        open={Boolean(detailKey)}
+      <StaffingFormDialog
+        open={Boolean(detailRow)}
+        title={roleDraft ? 'Ubah parameter kebutuhan' : (detailRow?.role ?? 'Rincian jabatan')}
+        titleId="staffing-detail-title"
         onClose={closeDetail}
-        maxWidth="md"
-        fullWidth
-        scroll="paper"
-        aria-labelledby="staffing-detail-title"
-      >
-        <DialogTitle id="staffing-detail-title">
-          {roleDraft
-            ? 'Parameter peran'
-            : detailRow
-              ? `${detailRow.role} · ${detailRow.campus}`
-              : 'Rincian peran'}
-        </DialogTitle>
-        <DialogContent dividers>
-          {detailRow && detailRole ? (
-            <Stack spacing={2.5}>
-              {!roleDraft && (
-                <>
-                  {detailRow.note && (
-                    <Typography variant="body2" color="text.secondary">
-                      {detailRow.note}
-                    </Typography>
-                  )}
-
-                  <Box
-                    sx={{
-                      display: 'grid',
-                      gap: 1.5,
-                      gridTemplateColumns: {
-                        xs: 'repeat(2, minmax(0, 1fr))',
-                        sm: 'repeat(3, minmax(0, 1fr))',
-                      },
-                    }}
-                  >
-                    {[
-                      { label: 'Dasar hitung', value: detailRow.basisLabel },
-                      { label: 'Metode', value: detailRow.methodText || '—' },
-                      {
-                        label: 'Santri dalam cakupan',
-                        value: detailRow.students === null ? '—' : `${detailRow.students} santri`,
-                      },
-                      {
-                        label: 'Standar rasio',
-                        value: detailRow.ratio
-                          ? `1 : ${detailRow.ratio}`
-                          : detailRow.formation !== null && detailRow.formation !== undefined
-                            ? `formasi ${detailRow.formation}`
-                            : 'tidak memakai rasio',
-                      },
-                      {
-                        label: 'Kebutuhan',
-                        value: detailRow.need === null ? '—' : `${detailRow.need} orang`,
-                      },
-                      {
-                        label: 'Tersedia / kekurangan',
-                        value: `${detailRow.available ?? '—'} / ${detailRow.gapsHours !== null ? `${detailRow.gapsHours.toFixed(2)} jam` : (detailRow.gap ?? '—')}`,
-                      },
-                      {
-                        label: 'Tambahan proyeksi',
-                        value: `+${detailRow.projected.total} (${detailRow.projected.represented} kandidat)`,
-                      },
-                      {
-                        label: 'Kekurangan proyeksi',
-                        value:
-                          detailRow.projectedGapsHours !== null
-                            ? `${detailRow.projectedGapsHours.toFixed(2)} jam`
-                            : detailRow.projectedGap === null
-                              ? '—'
-                              : `${detailRow.projectedGap} orang`,
-                      },
-                      {
-                        label: 'Sumber ketersediaan',
-                        value: detailRow.availableSource,
-                      },
-                    ].map((stat) => (
-                      <Box
-                        key={stat.label}
-                        sx={{
-                          border: '1px solid',
-                          borderColor: 'divider',
-                          borderRadius: 1,
-                          p: 1.5,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Typography variant="caption" color="text.secondary">
-                          {stat.label}
-                        </Typography>
-                        <Typography
-                          variant="body1"
-                          fontWeight={600}
-                          sx={{ wordBreak: 'break-word' }}
-                        >
-                          {stat.value}
-                        </Typography>
-                      </Box>
-                    ))}
-                  </Box>
-
-                  {hibro.loaded && (
-                    <Stack spacing={1.5}>
-                      <Typography variant="subtitle2">Alokasi aktual tercatat</Typography>
-                      {detailRow.uncoveredDays !== null && (
-                        <Typography color="text.secondary">
-                          {detailRow.uncoveredDays} tanggal layanan belum tertutup; kekurangan orang
-                          pada tabel adalah kekurangan tertinggi dalam sehari untuk jabatan ini.
-                        </Typography>
-                      )}
-                      {detailRow.assignments.length ? (
-                        <TableContainer>
-                          <Table size="small">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell>Tanggal</TableCell>
-                                <TableCell>Pegawai</TableCell>
-                                <TableCell>Jam alokasi</TableCell>
-                                <TableCell>Sumber</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {detailRow.assignments.map((item) => (
-                                <TableRow key={item.id}>
-                                  <TableCell>{item.work_date}</TableCell>
-                                  <TableCell>{item.name ?? item.employee_id}</TableCell>
-                                  <TableCell>
-                                    {item.allocated_hours} · {item.work_type}
-                                  </TableCell>
-                                  <TableCell>{item.source_note}</TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
-                      ) : (
-                        <Typography color="text.secondary">
-                          Belum ada alokasi efektif yang dicatat.
-                        </Typography>
-                      )}
-                      {detailRole.canManage && (
-                        <Button
-                          variant="outlined"
-                          disabled={writing || hibro.loading}
-                          onClick={() => setAllocationOpen(true)}
-                          sx={{ alignSelf: 'flex-start' }}
-                        >
-                          Tambah alokasi
-                        </Button>
-                      )}
-                    </Stack>
-                  )}
-
-                  {detailRow.status === 'incomplete' && detailRow.reasons.length > 0 ? (
-                    <Alert severity="warning">
-                      {detailRow.reasons.map((reason) => reason.message).join(' ')}
-                    </Alert>
-                  ) : null}
-                </>
-              )}
-
-              {roleDraft && (
-                <Box>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    {detailRow.role} · {detailRow.campus} · perubahan sementara
-                  </Typography>
-                  <Grid container spacing={2}>
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        select
-                        label="Metode kebutuhan"
-                        value={roleDraft.method ?? ''}
-                        onChange={(event) => updateRoleDraft({ method: event.target.value })}
-                      >
-                        <MenuItem value="ratio">Rasio santri</MenuItem>
-                        <MenuItem value="workload">Beban kerja</MenuItem>
-                        <MenuItem value="structural">Posisi struktural</MenuItem>
-                      </TextField>
-                    </Grid>
-                    {hibro.loaded && (
-                      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <TextField
-                          fullWidth
-                          select
-                          size="small"
-                          label="Bidang"
-                          value={roleDraft.division}
-                          onChange={(event) => updateRoleDraft({ division: event.target.value })}
-                        >
-                          <MenuItem value="Belum dipetakan">Belum dipetakan</MenuItem>
-                          {hibro.divisions.map((division) => (
-                            <MenuItem key={division} value={division}>
-                              {division}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                      </Grid>
-                    )}
-                    {roleDraft.method === 'ratio' ? (
-                      <>
-                        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                          <TextField
-                            fullWidth
-                            size="small"
-                            type="number"
-                            label="Standar rasio (santri per petugas)"
-                            value={roleDraft.studentsPerStaff ?? ''}
-                            onChange={(event) =>
-                              updateRoleDraft({
-                                studentsPerStaff: parseEditableNumber(event.target.value),
-                              })
-                            }
-                            slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                          />
-                        </Grid>
-                        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                          <TextField
-                            select
-                            fullWidth
-                            size="small"
-                            label="Kelompok santri"
-                            value={roleDraft.genderGroup ?? ''}
-                            onChange={(event) =>
-                              updateRoleDraft({ genderGroup: event.target.value })
-                            }
-                          >
-                            <MenuItem value="">Semua</MenuItem>
-                            <MenuItem value="ikhwan">Ikhwan</MenuItem>
-                            <MenuItem value="akhwat">Akhwat</MenuItem>
-                          </TextField>
-                        </Grid>
-                        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                          <TextField
-                            fullWidth
-                            size="small"
-                            type="number"
-                            label={`Proyeksi santri ${MONTH_LABELS[monthValue - 1]}`}
-                            value={roleDraft.populationByMonth?.[monthValue] ?? ''}
-                            onChange={(event) =>
-                              updateRoleDraft({
-                                populationByMonth: {
-                                  ...roleDraft.populationByMonth,
-                                  [monthValue]: parseEditableNumber(event.target.value),
-                                },
-                              })
-                            }
-                          />
-                        </Grid>
-                      </>
-                    ) : null}
-                    {roleDraft.method === 'structural' ? (
-                      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <TextField
-                          fullWidth
-                          size="small"
-                          type="number"
-                          label="Jumlah formasi"
-                          value={roleDraft.formation ?? ''}
-                          onChange={(event) =>
-                            updateRoleDraft({
-                              formation: parseEditableNumber(event.target.value),
-                            })
-                          }
-                          slotProps={{ htmlInput: { min: 0, step: 1 } }}
-                        />
-                      </Grid>
-                    ) : null}
-                    {hibro.loaded && ['ratio', 'structural'].includes(roleDraft.method) && (
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          fullWidth
-                          size="small"
-                          label={`Tanggal layanan ${MONTH_LABELS[monthValue - 1]} (pisah koma)`}
-                          placeholder="1, 2, 3"
-                          value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
-                          helperText="Cakupan harian memakai penugasan penuh yang tercatat. Shift belum dinilai."
-                          onChange={(event) =>
-                            updateRoleDraft({
-                              coverageDaysByMonth: {
-                                ...roleDraft.coverageDaysByMonth,
-                                [monthValue]: event.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </Grid>
-                    )}
-                    {!hibro.loaded && (
-                      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                        <TextField
-                          fullWidth
-                          size="small"
-                          type="number"
-                          label="Koreksi manual tersedia"
-                          value={roleDraft.manualAdjust ?? 0}
-                          onChange={(event) =>
-                            updateRoleDraft({
-                              manualAdjust: parseEditableNumber(event.target.value),
-                            })
-                          }
-                          slotProps={{ htmlInput: { min: -99, step: 1 } }}
-                        />
-                      </Grid>
-                    )}
-                  </Grid>
-                  {roleDraft.method === 'workload' && (
-                    <Box sx={{ mt: 2 }}>
-                      <TextField
-                        size="small"
-                        type="number"
-                        label={`Hari efektif ${MONTH_LABELS[monthValue - 1]}`}
-                        value={roleDraft.daysByMonth?.[monthValue] ?? ''}
-                        onChange={(event) =>
-                          updateRoleDraft({
-                            daysByMonth: {
-                              ...roleDraft.daysByMonth,
-                              [monthValue]: parseEditableNumber(event.target.value),
-                            },
-                          })
-                        }
-                        sx={{ mb: 2 }}
-                      />
-                      <StaffingWorkloadFields
-                        role={roleDraft}
-                        demo={!hibro.loaded}
-                        onChange={updateRoleDraft}
-                      />
-                    </Box>
-                  )}
-                </Box>
-              )}
-
-              {!roleDraft && roleCandidates.length > 0 && (
-                <Box>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                    Kandidat terkait
-                  </Typography>
-                  <Stack spacing={0.75}>
-                    {roleCandidates.map((candidate) => (
-                      <Stack
-                        key={candidate.id}
-                        direction="row"
-                        spacing={1}
-                        flexWrap="wrap"
-                        useFlexGap
-                        alignItems="center"
-                        sx={{
-                          border: '1px solid',
-                          borderColor: 'divider',
-                          borderRadius: 1,
-                          px: 1.5,
-                          py: 0.75,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Typography variant="body2" sx={{ minWidth: 0, wordBreak: 'break-word' }}>
-                          {candidate.name}
-                        </Typography>
-                        <Chip size="small" label={stageLabel(candidate.stage)} />
-                        <Chip
-                          size="small"
-                          color={candidate.employeeId ? 'success' : 'default'}
-                          label={candidate.employeeId ? 'pegawai' : 'seleksi'}
-                        />
-                        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
-                          {candidate.startMonth
-                            ? `Mulai ${MONTH_LABELS[candidate.startMonth - 1]} ${year}`
-                            : 'Jadwal belum ada'}
-                        </Typography>
-                      </Stack>
-                    ))}
-                  </Stack>
-                </Box>
-              )}
-            </Stack>
-          ) : (
-            <Typography color="text.secondary">Pilih baris peran untuk melihat rincian.</Typography>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-          <Button variant="outlined" onClick={closeDetail}>
-            {roleDraft ? 'Batal' : 'Tutup'}
-          </Button>
-          {roleDraft ? (
-            <Button
-              variant="contained"
-              onClick={() => {
-                updateRole(detailKey, roleDraft);
+        maxWidth={!roleDraft || roleDraft.method === 'workload' ? 'md' : 'sm'}
+        submitLabel="Terapkan"
+        disabled={invalidRoleDraft}
+        onSubmit={
+          roleDraft
+            ? (event) => {
+                event.preventDefault();
+                if (invalidRoleDraft) return;
+                updateRole(detailKey, {
+                  ...roleDraft,
+                  activities: roleDraft.activities?.map((activity) => ({
+                    ...activity,
+                    name: activity.name?.trim() ?? '',
+                  })),
+                  localParameters: true,
+                });
                 setRoleDraft(null);
-              }}
-            >
-              Terapkan
-            </Button>
-          ) : (
+              }
+            : undefined
+        }
+        actions={
+          roleDraft ? undefined : (
             <>
-              {detailRole && (
+              <Button type="button" color="inherit" onClick={closeDetail}>
+                Tutup
+              </Button>
+              {detailRole && (!hibro.loaded || detailRole.canManage) && (
                 <Button
+                  variant="outlined"
                   onClick={() => setRoleDraft(detailRole)}
-                  disabled={hibro.loading || writing}
+                  disabled={hibro.loading || writing || sourceUnavailable}
                 >
                   Ubah parameter
                 </Button>
@@ -1608,13 +1310,459 @@ export default function StaffingMap() {
                 Buat usulan
               </Button>
             </>
-          )}
-        </DialogActions>
-      </Dialog>
+          )
+        }
+      >
+        {detailRow && detailRole ? (
+          <Stack spacing={2.5}>
+            {!roleDraft && (
+              <>
+                <Stack spacing={0.5}>
+                  <Typography variant="body2" color="text.secondary">
+                    {detailRow.campus} · {selectedMonthLabel}
+                  </Typography>
+                  {detailRow.note && (
+                    <Typography variant="body2" color="text.secondary">
+                      {detailRow.note}
+                    </Typography>
+                  )}
+                </Stack>
 
-      {allocationOpen && detailRole && (
+                <Stack spacing={1.5}>
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
+                    <Typography variant="subtitle2">Ringkasan kebutuhan</Typography>
+                    <StatusChip row={detailRow} />
+                  </Stack>
+
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gap: 1.5,
+                      gridTemplateColumns: {
+                        xs: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
+                        sm: 'repeat(4, minmax(0, 1fr))',
+                      },
+                    }}
+                  >
+                    {[
+                      {
+                        label: 'Kebutuhan',
+                        value: detailRow.need === null ? '—' : `${detailRow.need} orang`,
+                      },
+                      {
+                        label: 'Tersedia',
+                        value: detailRow.available === null ? '—' : `${detailRow.available} orang`,
+                      },
+                      {
+                        label: 'Kekurangan saat ini',
+                        value:
+                          detailRow.gapsHours !== null
+                            ? `${detailRow.gapsHours.toFixed(2)} jam`
+                            : detailRow.gap === null
+                              ? '—'
+                              : `${detailRow.gap} orang`,
+                      },
+                      {
+                        label: 'Kekurangan proyeksi',
+                        value:
+                          detailRow.projectedGapsHours !== null
+                            ? `${detailRow.projectedGapsHours.toFixed(2)} jam`
+                            : detailRow.projectedGap === null
+                              ? '—'
+                              : `${detailRow.projectedGap} orang`,
+                      },
+                    ].map((stat) => (
+                      <Box
+                        key={stat.label}
+                        sx={{
+                          bgcolor: 'background.neutral',
+                          borderRadius: 2,
+                          p: 1.5,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {stat.label}
+                        </Typography>
+                        <Typography variant="subtitle1" sx={{ overflowWrap: 'anywhere' }}>
+                          {stat.value}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                </Stack>
+
+                {detailRow.status === 'incomplete' && detailRow.reasons.length > 0 && (
+                  <Alert severity="warning">
+                    {detailRow.reasons.map((reason) => reason.message).join(' ')}
+                  </Alert>
+                )}
+
+                <Stack spacing={1.5}>
+                  <Divider />
+                  <Typography variant="subtitle2">Dasar perhitungan</Typography>
+                  <Box
+                    component="dl"
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: {
+                        xs: 'minmax(0, 1fr)',
+                        sm: 'repeat(3, minmax(0, 1fr))',
+                      },
+                      gap: 1.5,
+                      m: 0,
+                    }}
+                  >
+                    {[
+                      { label: 'Dasar hitung', value: detailRow.basisLabel },
+                      { label: 'Metode', value: detailRow.methodText || '—' },
+                      {
+                        label: 'Santri dalam cakupan',
+                        value: detailRow.students === null ? '—' : `${detailRow.students} santri`,
+                      },
+                      {
+                        label: 'Standar rasio / formasi',
+                        value: detailRow.ratio
+                          ? `1 : ${detailRow.ratio}`
+                          : detailRow.formation != null
+                            ? `Formasi ${detailRow.formation}`
+                            : 'Tidak memakai rasio',
+                      },
+                      {
+                        label: 'Tambahan proyeksi',
+                        value: `+${detailRow.projected.total} (${detailRow.projected.represented} kandidat)`,
+                      },
+                      {
+                        label: 'Sumber ketersediaan',
+                        value:
+                          {
+                            'alokasi-hris': 'Alokasi HRIS',
+                            'belum-terverifikasi': 'Belum terverifikasi',
+                            contoh: 'Data contoh',
+                          }[detailRow.availableSource] ?? detailRow.availableSource,
+                      },
+                    ].map(({ label, value }) => (
+                      <Box key={label} sx={{ overflowWrap: 'anywhere' }}>
+                        <Typography component="dt" variant="caption" color="text.secondary">
+                          {label}
+                        </Typography>
+                        <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+                          {value}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                </Stack>
+
+                {hibro.loaded && (
+                  <Stack spacing={1.5}>
+                    <Divider />
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      flexWrap="wrap"
+                      useFlexGap
+                      spacing={1}
+                    >
+                      <Typography variant="subtitle2">Alokasi aktual tercatat</Typography>
+                      {detailRole.canManage && (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={writing || hibro.loading}
+                          onClick={() => setAllocationOpen(true)}
+                        >
+                          Tambah alokasi
+                        </Button>
+                      )}
+                    </Stack>
+                    {detailRow.uncoveredDays !== null && (
+                      <Typography variant="body2" color="text.secondary">
+                        {detailRow.uncoveredDays} tanggal layanan belum tertutup; kekurangan orang
+                        pada tabel adalah kekurangan tertinggi dalam sehari untuk jabatan ini.
+                      </Typography>
+                    )}
+                    {detailRow.assignments.length ? (
+                      <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                        <Table size="small" sx={{ minWidth: 480 }}>
+                          <TableHead>
+                            <TableRow>
+                              <TableCell>Tanggal</TableCell>
+                              <TableCell>Pegawai</TableCell>
+                              <TableCell>Jam alokasi</TableCell>
+                              <TableCell>Sumber</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {detailRow.assignments.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell>
+                                  {new Date(`${item.work_date}T00:00:00+07:00`).toLocaleDateString(
+                                    'id-ID',
+                                    {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                      timeZone: 'Asia/Jakarta',
+                                    }
+                                  )}
+                                </TableCell>
+                                <TableCell>{item.name ?? item.employee_id}</TableCell>
+                                <TableCell>
+                                  {item.allocated_hours} · {item.work_type}
+                                </TableCell>
+                                <TableCell>{item.source_note}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                    ) : (
+                      <Typography variant="body2" color="text.secondary">
+                        Belum ada alokasi efektif yang dicatat.
+                      </Typography>
+                    )}
+                  </Stack>
+                )}
+              </>
+            )}
+
+            {roleDraft && (
+              <Stack spacing={2.5}>
+                <Stack spacing={0.5} sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="subtitle2">{detailRow.role}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {detailRow.campus} · {selectedMonthLabel}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Perubahan berlaku di sesi ini.
+                  </Typography>
+                </Stack>
+                <Grid container spacing={2.5}>
+                  <Grid size={{ xs: 12, sm: hibro.loaded ? 6 : 12 }}>
+                    <TextField
+                      fullWidth
+                      required
+                      select
+                      label="Metode kebutuhan"
+                      value={roleDraft.method ?? ''}
+                      onChange={(event) => updateRoleDraft({ method: event.target.value })}
+                    >
+                      <MenuItem value="ratio">Rasio santri</MenuItem>
+                      <MenuItem value="workload">Beban kerja</MenuItem>
+                      <MenuItem value="structural">Posisi struktural</MenuItem>
+                    </TextField>
+                  </Grid>
+                  {hibro.loaded && (
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        select
+                        label="Bidang"
+                        value={roleDraft.division}
+                        onChange={(event) => updateRoleDraft({ division: event.target.value })}
+                      >
+                        <MenuItem value="Belum dipetakan">Belum dipetakan</MenuItem>
+                        {[...new Set([...hibro.divisions, roleDraft.division])]
+                          .filter((division) => division && division !== 'Belum dipetakan')
+                          .map((division) => (
+                            <MenuItem key={division} value={division}>
+                              {division}
+                            </MenuItem>
+                          ))}
+                      </TextField>
+                    </Grid>
+                  )}
+                </Grid>
+                <Divider />
+                <Typography variant="subtitle2">Parameter perhitungan</Typography>
+                <Grid container spacing={2.5}>
+                  {roleDraft.method === 'ratio' ? (
+                    <>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth
+                          type="number"
+                          label="Standar rasio"
+                          helperText="Jumlah santri per petugas."
+                          value={roleDraft.studentsPerStaff ?? ''}
+                          onChange={(event) =>
+                            updateRoleDraft({
+                              studentsPerStaff: parseEditableNumber(event.target.value),
+                            })
+                          }
+                          slotProps={{ htmlInput: { min: 0.01, step: 'any' } }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          select
+                          fullWidth
+                          label="Kelompok santri"
+                          value={roleDraft.genderGroup ?? ''}
+                          onChange={(event) => updateRoleDraft({ genderGroup: event.target.value })}
+                        >
+                          <MenuItem value="">Semua</MenuItem>
+                          <MenuItem value="ikhwan">Ikhwan</MenuItem>
+                          <MenuItem value="akhwat">Akhwat</MenuItem>
+                        </TextField>
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth
+                          type="number"
+                          label="Proyeksi jumlah santri"
+                          helperText="Kosongkan jika belum ada proyeksi."
+                          slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                          value={roleDraft.populationByMonth?.[monthValue] ?? ''}
+                          onChange={(event) =>
+                            updateRoleDraft({
+                              populationByMonth: {
+                                ...roleDraft.populationByMonth,
+                                [monthValue]: parseEditableNumber(event.target.value),
+                              },
+                            })
+                          }
+                        />
+                      </Grid>
+                    </>
+                  ) : null}
+                  {roleDraft.method === 'structural' ? (
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        type="number"
+                        label="Jumlah formasi"
+                        value={roleDraft.formation ?? ''}
+                        onChange={(event) =>
+                          updateRoleDraft({
+                            formation: parseEditableNumber(event.target.value),
+                          })
+                        }
+                        slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                      />
+                    </Grid>
+                  ) : null}
+                  {hibro.loaded && ['ratio', 'structural'].includes(roleDraft.method) && (
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        label="Tanggal layanan"
+                        placeholder="1, 2, 3"
+                        value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
+                        error={invalidCoverageDays}
+                        helperText={`Masukkan tanggal 1–${lastDay}, dipisahkan koma. Cakupan memakai alokasi penuh yang tercatat.`}
+                        onChange={(event) =>
+                          updateRoleDraft({
+                            coverageDaysByMonth: {
+                              ...roleDraft.coverageDaysByMonth,
+                              [monthValue]: event.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </Grid>
+                  )}
+                  {!hibro.loaded && (
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        type="number"
+                        label="Koreksi manual tersedia"
+                        value={roleDraft.manualAdjust ?? ''}
+                        onChange={(event) =>
+                          updateRoleDraft({
+                            manualAdjust: parseEditableNumber(event.target.value),
+                          })
+                        }
+                        slotProps={{ htmlInput: { min: -99, step: 1 } }}
+                      />
+                    </Grid>
+                  )}
+                  {roleDraft.method === 'workload' && (
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        type="number"
+                        label="Hari efektif bulan ini"
+                        slotProps={{ htmlInput: { min: 0, max: lastDay, step: 1 } }}
+                        value={roleDraft.daysByMonth?.[monthValue] ?? ''}
+                        onChange={(event) =>
+                          updateRoleDraft({
+                            daysByMonth: {
+                              ...roleDraft.daysByMonth,
+                              [monthValue]: parseEditableNumber(event.target.value),
+                            },
+                          })
+                        }
+                      />
+                    </Grid>
+                  )}
+                </Grid>
+                {roleDraft.method === 'workload' && (
+                  <StaffingWorkloadFields
+                    role={roleDraft}
+                    demo={!hibro.loaded}
+                    onChange={updateRoleDraft}
+                    year={year}
+                  />
+                )}
+              </Stack>
+            )}
+
+            {!roleDraft && roleCandidates.length > 0 && (
+              <Stack spacing={1.5}>
+                <Divider />
+                <Typography variant="subtitle2">Kandidat terkait</Typography>
+                <Stack spacing={0.75}>
+                  {roleCandidates.map((candidate) => (
+                    <Stack
+                      key={candidate.id}
+                      direction="row"
+                      spacing={1}
+                      flexWrap="wrap"
+                      useFlexGap
+                      alignItems="center"
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 1,
+                        px: 1.5,
+                        py: 0.75,
+                        minWidth: 0,
+                      }}
+                    >
+                      <Typography variant="body2" sx={{ minWidth: 0, wordBreak: 'break-word' }}>
+                        {candidate.name}
+                      </Typography>
+                      <Chip size="small" label={stageLabel(candidate.stage)} />
+                      <Chip
+                        size="small"
+                        color={candidate.employeeId ? 'success' : 'default'}
+                        label={candidate.employeeId ? 'pegawai' : 'seleksi'}
+                      />
+                      <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
+                        {candidate.startMonth
+                          ? `Mulai ${academicMonthLabel(year, candidate.startMonth, candidateUsesAcademicSchedule(candidate))}`
+                          : 'Jadwal belum ada'}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              </Stack>
+            )}
+          </Stack>
+        ) : (
+          <Typography color="text.secondary">Pilih baris peran untuk melihat rincian.</Typography>
+        )}
+      </StaffingFormDialog>
+
+      {allocationOpen && detailRow && detailRole?.canManage && !sourceUnavailable && (
         <StaffingAllocationForm
-          period={`${year}-${String(monthValue).padStart(2, '0')}`}
+          key={`${detailRole.key}-${calendarYear}-${monthValue}`}
+          period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
+          context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           employees={employeesForRole(detailRole)}
           onClose={() => setAllocationOpen(false)}
           onSave={(data) =>
@@ -1627,46 +1775,42 @@ export default function StaffingMap() {
         />
       )}
 
-      <Dialog
-        open={returnDialog.open}
-        onClose={() => setReturnDialog({ open: false, planId: null, reason: '' })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>Kembalikan usulan</DialogTitle>
-        <DialogContent dividers>
+      {returnDialog.open && plans.some((plan) => plan.id === returnDialog.planId) && (
+        <StaffingFormDialog
+          title="Kembalikan usulan"
+          titleId="staffing-return-title"
+          onClose={() => setReturnDialog({ open: false, planId: null, reason: '' })}
+          submitLabel="Kembalikan"
+          disabled={!returnDialog.reason.trim() || sourceUnavailable || hibro.loading}
+          saving={writing}
+          error={
+            returnError ? 'Usulan gagal dikembalikan. Periksa status usulan dan coba lagi.' : ''
+          }
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!returnDialog.reason.trim() || writing) return;
+            setReturnError(false);
+            if (await setPlanStatus(returnDialog.planId, 'returned', returnDialog.reason.trim())) {
+              setReturnDialog({ open: false, planId: null, reason: '' });
+            } else setReturnError(true);
+          }}
+        >
           <TextField
             autoFocus
             fullWidth
             multiline
-            minRows={2}
-            label="Alasan pengembalian (wajib)"
+            minRows={3}
+            required
+            disabled={writing}
+            label="Alasan pengembalian"
             value={returnDialog.reason}
             onChange={(event) =>
               setReturnDialog((prev) => ({ ...prev, reason: event.target.value }))
             }
-            sx={{ mt: 0.5 }}
+            slotProps={{ htmlInput: { maxLength: 4000 } }}
           />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setReturnDialog({ open: false, planId: null, reason: '' })}>
-            Batal
-          </Button>
-          <Button
-            variant="contained"
-            disabled={!returnDialog.reason.trim()}
-            onClick={async () => {
-              if (
-                await setPlanStatus(returnDialog.planId, 'returned', returnDialog.reason.trim())
-              ) {
-                setReturnDialog({ open: false, planId: null, reason: '' });
-              }
-            }}
-          >
-            Kembalikan
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </StaffingFormDialog>
+      )}
 
       {planDialog && (!editingPlan || editingPlan.year === year) && (
         <RequirementPlanDialog
@@ -1679,20 +1823,23 @@ export default function StaffingMap() {
           defaultRoleKey={planDialog.roleKey}
           referenceMonth={planDialog.fromNeeds ? monthValue : undefined}
           year={year}
+          academicYear={academicYear}
         />
       )}
 
-      <CandidateDialog
-        open={candidateDialog.open}
-        onClose={() => setCandidateDialog({ open: false, roleKey: null })}
-        onSubmit={submitCandidate}
-        rows={manageableRows}
-        plans={plans}
-        operational={hibro.loaded}
-        defaultRoleKey={candidateDialog.roleKey}
-        defaultMonth={monthValue}
-        year={filter.year}
-      />
+      {candidateDialog.open && (
+        <CandidateDialog
+          key={year}
+          onClose={() => setCandidateDialog({ open: false, roleKey: null })}
+          onSubmit={submitCandidate}
+          rows={manageableRows}
+          plans={plans}
+          operational={hibro.loaded}
+          defaultRoleKey={candidateDialog.roleKey}
+          year={year}
+          academicYear={academicYear}
+        />
+      )}
     </DashboardContent>
   );
 }

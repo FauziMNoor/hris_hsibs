@@ -7,12 +7,13 @@
  * Semua kebutuhan dihitung mesin `calc/manpower.js` (rasio / beban kerja /
  * posisi struktural), bukan angka statis.
  *
- * Horizon skenario = 12 bulan dalam tahun terpilih. Periode lintas tahun
- * (indeks tahun×12+bulan) menyusul saat horizon diperluas.
+ * Horizon perencanaan Juli–Juni. Nilai bulan tetap nomor bulan kalender.
  */
 
 import { EXAMPLE_MANPOWER_POLICY } from './calc/policy-examples.js';
-import { projectMonthly, requiredByRatio } from './calc/manpower.js';
+import { projectMonthly, requiredByRatio, academicMonthIndex } from './calc/manpower.js';
+
+export { academicMonthIndex };
 
 export const MONTH_LABELS = [
   'Jan',
@@ -31,10 +32,25 @@ export const MONTH_LABELS = [
 
 const MONTH_COUNT = 12;
 
+export const ACADEMIC_MONTHS = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+export const academicCalendarYear = (year, month) => Number(year) + (month < 7 ? 1 : 0);
+export const academicMonthLabel = (year, month, academic = true) =>
+  MONTH_LABELS[month - 1]
+    ? `${MONTH_LABELS[month - 1]} ${academic ? academicCalendarYear(year, month) : year}`
+    : '—';
+
 export const BASIS_LABELS = {
   ratio: 'Rasio santri',
   workload: 'Beban kerja',
   structural: 'Posisi struktural',
+};
+
+export const PLAN_LABELS = {
+  draft: 'Draf',
+  submitted: 'Diajukan',
+  reviewed: 'Ditinjau',
+  approved: 'Disetujui',
+  returned: 'Dikembalikan',
 };
 
 /** Populasi santri CONTOH (template) — diganti data HIBRO saat dimuat. */
@@ -358,8 +374,12 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
   for (const plan of plans) {
     if (plan.roleKey !== roleKey || plan.status !== 'approved') continue;
     const { startMonth, endMonth, interval } = plan.schedule;
-    if (month < plan.effectiveMonth || month < startMonth || month > endMonth) continue;
-    if ((month - startMonth) % interval !== 0) continue;
+    const position = plan.schedule.academic ? academicMonthIndex : Number;
+    const current = position(month);
+    const start = position(startMonth);
+    if (current < position(plan.effectiveMonth) || current < start || current > position(endMonth))
+      continue;
+    if ((current - start) % interval !== 0) continue;
 
     const linked = candidates.filter(
       (candidate) => candidate.planId === plan.id && candidate.roleKey === roleKey
@@ -370,7 +390,7 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
         !candidate.employeeId &&
         candidate.stage === 'accepted' &&
         Number.isInteger(candidate.startMonth) &&
-        candidate.startMonth <= month
+        position(candidate.startMonth) <= current
     );
     const covered = eligible.slice(0, Math.max(0, plan.tambahan - converted));
     total += covered.length;
@@ -450,7 +470,9 @@ export function computeRoleRow(role, month, context = {}) {
       ? new Set(assignments.map((item) => item.employee_id)).size
       : null;
     if (['ratio', 'structural'].includes(role.method) && need !== null) {
-      const lastDay = new Date(Date.UTC(role.year, month, 0)).getUTCDate();
+      const lastDay = new Date(
+        Date.UTC(academicCalendarYear(role.year, month), month, 0)
+      ).getUTCDate();
       const input = role.coverageDaysByMonth?.[month]?.trim();
       const days = input ? [...new Set(input.split(',').map((part) => Number(part.trim())))] : [];
       if (days.length && days.every((day) => Number.isInteger(day) && day >= 1 && day <= lastDay)) {

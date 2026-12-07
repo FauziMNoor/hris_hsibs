@@ -1,122 +1,117 @@
 import { useState } from 'react';
 
-import Stack from '@mui/material/Stack';
-import Alert from '@mui/material/Alert';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
+import Typography from '@mui/material/Typography';
 
-import { MONTH_LABELS } from 'src/lib/hris/staffing-scenario';
+import { MONTH_LABELS, ACADEMIC_MONTHS, academicMonthLabel } from 'src/lib/hris/staffing-scenario';
 
 import { CANDIDATE_STAGES } from './candidate-dialog';
+import StaffingFormDialog from './staffing-form-dialog';
 
-export default function CandidateUpdateDialog({ candidate, linking, employees, onClose, onSave }) {
+export default function CandidateUpdateDialog({
+  candidate,
+  linking,
+  employees,
+  academic,
+  onClose,
+  onSave,
+}) {
   const [stage, setStage] = useState(candidate.stage);
   const [startMonth, setStartMonth] = useState(candidate.startMonth ?? '');
   const [employeeId, setEmployeeId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const selectedEmployee = employees.find((item) => item.id === employeeId);
+  const months = academic ? ACADEMIC_MONTHS : MONTH_LABELS.map((_, index) => index + 1);
 
   const submit = async (event) => {
     event.preventDefault();
-    if (saving || (linking && !employeeId)) return;
+    if (saving || (linking && !selectedEmployee)) return;
+    setError(false);
     setSaving(true);
-    const saved = await onSave(
-      linking ? { employeeId } : { stage, startMonth: startMonth || null }
-    );
-    if (saved) onClose();
-    else {
-      setSaving(false);
+    try {
+      const saved = await onSave(
+        linking
+          ? { employeeId: selectedEmployee.id }
+          : { stage, startMonth: startMonth ? Number(startMonth) : null }
+      );
+      if (saved) onClose();
+      else setError(true);
+    } catch {
       setError(true);
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <Dialog
-      open
-      onClose={saving ? undefined : onClose}
-      maxWidth="sm"
-      fullWidth
-      scroll="paper"
-      aria-labelledby="candidate-update-title"
-      slotProps={{ paper: { component: 'form', onSubmit: submit } }}
+    <StaffingFormDialog
+      title={linking ? 'Tautkan ke pegawai HIBRO' : 'Ubah kandidat'}
+      titleId="candidate-update-title"
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel={linking ? 'Tautkan' : 'Simpan'}
+      disabled={linking && !selectedEmployee}
+      saving={saving}
+      error={error ? 'Perubahan gagal disimpan.' : ''}
     >
-      <DialogTitle id="candidate-update-title">
-        {linking ? 'Tautkan ke pegawai HIBRO' : 'Ubah kandidat'}
-      </DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
-          {linking ? (
-            <TextField
-              select
-              fullWidth
-              label="Pegawai HIBRO"
-              value={employeeId}
-              onChange={(event) => setEmployeeId(event.target.value)}
-              disabled={!employees.length}
-              helperText={
-                !employees.length
-                  ? 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
-                  : undefined
-              }
-            >
-              {employees.map((employee) => (
-                <MenuItem key={employee.id} value={employee.id}>
-                  {employee.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          ) : (
-            <>
-              <TextField
-                select
-                fullWidth
-                label="Tahap"
-                value={stage}
-                onChange={(event) => setStage(event.target.value)}
-              >
-                {CANDIDATE_STAGES.map((item) => (
-                  <MenuItem key={item.value} value={item.value}>
-                    {item.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                fullWidth
-                label="Bulan mulai"
-                value={startMonth}
-                onChange={(event) => setStartMonth(event.target.value)}
-              >
-                <MenuItem value="">Belum ditetapkan</MenuItem>
-                {MONTH_LABELS.map((label, index) => (
-                  <MenuItem key={label} value={index + 1}>
-                    {label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </>
-          )}
-          {error && <Alert severity="error">Perubahan gagal disimpan.</Alert>}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button variant="outlined" disabled={saving} onClick={onClose}>
-          Batal
-        </Button>
-        <Button
-          type="submit"
-          variant="contained"
-          loading={saving}
-          disabled={linking && !employeeId}
+      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+        {candidate.name} · {candidate.role} · {candidate.campus}
+      </Typography>
+      {linking ? (
+        <TextField
+          select
+          fullWidth
+          label="Pegawai HIBRO"
+          required
+          value={selectedEmployee?.id ?? ''}
+          onChange={(event) => setEmployeeId(event.target.value)}
+          disabled={saving || !employees.length}
+          helperText={
+            !employees.length ? 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.' : undefined
+          }
         >
-          {linking ? 'Tautkan' : 'Simpan'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+          {employees.map((employee) => (
+            <MenuItem key={employee.id} value={employee.id}>
+              {employee.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : (
+        <>
+          <TextField
+            select
+            fullWidth
+            label="Tahap seleksi"
+            required
+            disabled={saving}
+            value={stage}
+            onChange={(event) => setStage(event.target.value)}
+          >
+            {CANDIDATE_STAGES.map((item) => (
+              <MenuItem key={item.value} value={item.value}>
+                {item.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            fullWidth
+            label="Rencana bulan mulai"
+            disabled={saving}
+            value={startMonth}
+            onChange={(event) => setStartMonth(event.target.value)}
+          >
+            <MenuItem value="">Belum ditetapkan</MenuItem>
+            {months.map((month) => (
+              <MenuItem key={month} value={month}>
+                {academicMonthLabel(candidate.year, month, academic)}
+              </MenuItem>
+            ))}
+          </TextField>
+        </>
+      )}
+    </StaffingFormDialog>
   );
 }
