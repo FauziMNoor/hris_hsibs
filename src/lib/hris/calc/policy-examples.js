@@ -79,3 +79,32 @@ export const EXAMPLE_MANPOWER_POLICY = Object.freeze({
     'Operator/New': 0.3,
   }),
 });
+
+/**
+ * Durasi satu JP (menit) — CONTOH untuk pengujian mesin. Nilai resmi dibaca
+ * dari `akademik_setting_jp.durasi_menit` per tahun ajaran/cabang (D16),
+ * bukan dari konstanta ini.
+ */
+export const EXAMPLE_JP_DURATION_MINUTES = 40;
+
+/**
+ * Lead time rekrut (bulan). Sesuai keputusan D19 (7 Des 2026): 3 bulan.
+ * Angka ini tetap parameter aplikasi, bukan konstanta mesin.
+ */
+export const EXAMPLE_LEAD_TIME_MONTHS = 3;
+
+/**
+ * CONTOH konfigurasi minimum petugas per shift (D14: konsep shift dibangun,
+ * jumlah shift/jam/minimum petugas diinput di aplikasi). Tiga shift: 2/1/1.
+ */
+export const EXAMPLE_SHIFT_MIN_STAFF_PER_SHIFT = Object.freeze([2, 1, 1]);
+
+/**
+ * CONTOH parameter komponen anggaran (D22 memutuskan cakupan komponen; nominal
+ * tarif di bawah belum ditetapkan resmi dan wajib diisi ulang di aplikasi).
+ */
+export const EXAMPLE_BUDGET_POLICY = Object.freeze({
+  thr: Object.freeze({ month: 3, rate: 1 }),
+  bpjs: Object.freeze({ employerRate: 0.1, basis: 'pokok' }),
+  recruitmentCostPerHire: 1_000_000,
+});

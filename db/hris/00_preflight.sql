@@ -6,10 +6,14 @@
 -- Tidak ada DDL/DML dan tidak menyentuh data HIBRO.
 --
 -- Periksa semua status `MISSING`/`PERIKSA` sebelum integrasi Supabase.
--- Pemeriksaan ini melengkapi Q1–Q14; tidak membuktikan cakupan atau izin akses.
+-- Pemeriksaan ini melengkapi Q1–Q15; tidak membuktikan cakupan atau izin akses.
 -- ============================================================================
 
 select current_setting('server_version_num')::integer >= 150000 as hris_supported_version;
+select to_regprocedure('auth.uid()') is not null as hris_auth_uid_available;
+select to_regprocedure('auth.jwt()') is not null
+   and to_regclass('auth.mfa_factors') is not null
+   and has_table_privilege(to_regclass('auth.mfa_factors'), 'SELECT') as hris_mfa_available;
 
 -- A. Tabel sumber untuk integrasi harus ada.
 select
@@ -66,7 +70,7 @@ from (values
   ('akademik_jadwal','cabang_id'), ('akademik_jadwal','tahun_ajaran_id'),
   ('akademik_setting_jp','durasi_menit'), ('akademik_setting_jp','tahun_ajaran_id'),
   ('akademik_kalender','tanggal_mulai'), ('akademik_kalender','tanggal_selesai'),
-  ('akademik_kalender','is_libur'),
+   ('akademik_kalender','tipe'), ('akademik_kalender','is_hari_efektif'),
   ('penugasan_musyrif','kepegawaian_id'), ('penugasan_musyrif','asrama_id'),
   ('users_hibro','id'), ('users_hibro','kepegawaian_id'), ('users_hibro','is_active')
 ) as v(table_name, column_name)

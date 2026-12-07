@@ -1,5 +1,7 @@
-import { Outlet } from 'react-router';
 import { lazy, Suspense } from 'react';
+import { Navigate } from 'react-router';
+
+import { paths } from 'src/routes/paths';
 
 import { AuthSplitLayout } from 'src/layouts/auth-split';
 
@@ -7,56 +9,23 @@ import { SplashScreen } from 'src/components/loading-screen';
 
 import { GuestGuard } from 'src/auth/guard';
 
-// ----------------------------------------------------------------------
-
-/** **************************************
- * Jwt
- *************************************** */
-const Jwt = {
-  SignInPage: lazy(() => import('src/pages/auth/jwt/sign-in')),
-  SignUpPage: lazy(() => import('src/pages/auth/jwt/sign-up')),
-};
-
-const authJwt = {
-  path: 'jwt',
-  children: [
-    {
-      path: 'sign-in',
-      element: (
-        <GuestGuard>
-          <AuthSplitLayout
-            slotProps={{
-              section: { title: 'Hi, Welcome back' },
-            }}
-          >
-            <Jwt.SignInPage />
-          </AuthSplitLayout>
-        </GuestGuard>
-      ),
-    },
-    {
-      path: 'sign-up',
-      element: (
-        <GuestGuard>
-          <AuthSplitLayout>
-            <Jwt.SignUpPage />
-          </AuthSplitLayout>
-        </GuestGuard>
-      ),
-    },
-  ],
-};
-
-// ----------------------------------------------------------------------
+const SignInPage = lazy(() => import('src/pages/auth/supabase/sign-in'));
 
 export const authRoutes = [
   {
-    path: 'auth',
+    path: 'auth/supabase/sign-in',
     element: (
       <Suspense fallback={<SplashScreen />}>
-        <Outlet />
+        <GuestGuard>
+          <AuthSplitLayout slotProps={{ section: { title: 'HRIS, Selamat Datang' } }}>
+            <SignInPage />
+          </AuthSplitLayout>
+        </GuestGuard>
       </Suspense>
     ),
-    children: [authJwt],
+  },
+  {
+    path: 'auth/jwt/sign-in',
+    element: <Navigate to={paths.auth.supabase.signIn} replace />,
   },
 ];

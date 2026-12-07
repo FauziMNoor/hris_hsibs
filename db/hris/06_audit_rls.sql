@@ -36,6 +36,8 @@ begin
     when tg_op = 'DELETE' then 'delete'
     when v_after->>'status' = 'approved'
       and v_before->>'status' is distinct from 'approved' then 'approve'
+    when v_after->>'status' = 'rejected'
+      and v_before->>'status' is distinct from 'rejected' then 'reject'
     else 'update'
   end;
 
@@ -57,7 +59,8 @@ begin
     'hris_access_grants', 'hris_policy_versions', 'hris_job_evaluations',
     'hris_grade_ranges', 'hris_wage_calculations', 'hris_wage_decisions',
     'hris_planning_scenarios', 'hris_population_snapshots', 'hris_population_forecasts',
-    'hris_staffing_rules', 'hris_workload_items', 'hris_shifts', 'hris_shift_assignments',
+    'hris_staffing_rules', 'hris_workload_items', 'hris_teacher_monthly_workloads',
+    'hris_shifts', 'hris_shift_assignments',
     'hris_employee_capacity',
     'hris_allocations', 'hris_staffing_results', 'hris_budget_lines'
   ] loop

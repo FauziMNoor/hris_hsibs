@@ -18,7 +18,8 @@ Legenda prioritas:
 | **P1** | Menghalangi mesin hitung lanjutan / angka resmi |
 | **P2** | Menghalangi UI, alur persetujuan, atau anggaran |
 
-Status per 7 Des 2026: **belum ada yang dijawab kecuali yang ditandai.**
+Status per 7 Des 2026: **D1–D25 sudah dijawab** (lihat tabel ringkasan §5).
+D25 (sumber beban guru setelah temuan Q9) dijawab **B — input manual di HRIS**.
 
 ---
 
@@ -51,12 +52,13 @@ Ini bukan pilihan kebijakan, tetapi tetap dibutuhkan:
 
 | Kode | Aksi | Status |
 |---|---|---|
-| A1 | Jalankan `verifikasi-schema/VERIFIKASI-SQL.sql` Q1–Q14 di Supabase SQL Editor, satu blok per Run, lalu tempel hasilnya | belum |
-| A2 | Tentukan siapa yang menjalankan A1 dan kapan | belum |
+| A1 | Jalankan `verifikasi-schema/VERIFIKASI-SQL.sql` Q1–Q14 di Supabase SQL Editor, satu blok per Run, lalu tempel hasilnya | **selesai & tercatat** (Q1–Q7 + Q8–Q14, 7 Des 2026) |
+| A2 | Tentukan siapa yang menjalankan A1 dan kapan | pengguna sendiri, 7 Des 2026 |
 | A3 | Konfirmasi bahwa `D:\hibro` dan `D:\okr_hsibs` tidak boleh diubah (sudah disepakati) | disepakati |
 | A4 | Isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` di `.env` (saat ini kosong); jangan commit kunci | belum |
 | A5 | Setelah D2=A: ekspos schema `hris` di Supabase API settings | belum |
-| A6 | Konfirmasi daftar `cabang` di HIBRO = Kab. Sukabumi, Kota Bekasi, Kab. Purworejo (dasar UMK D5) | belum |
+| A6 | Konfirmasi daftar `cabang` di HIBRO = Kab. Sukabumi, Kota Bekasi, Kab. Purworejo (dasar UMK D5) | **terkonfirmasi Q8**: HSI Boarding School Purworejo (133 santri), Bekasi (58), Sukabumi (61) |
+| A7 | Jalankan blok **Q15** (`VERIFIKASI-SQL.sql`): hitung `akademik_kalender.is_hari_efektif` dan jenjang pendidikan tertinggi per pegawai | **selesai & tercatat** (7 Des 2026): `is_hari_efektif` hanya 4; libur via `tipe='libur'` 24; tertinggi S1 20/SMA 10/S2 2 |
 
 ---
 
@@ -195,6 +197,13 @@ S1 10%. Jenjang lain belum dipetakan dan mesin mengembalikan `incomplete`.
 **Jawaban:** A — SMA/SMK 0%, D3 5%, S1 10%; jenjang lain berstatus belum
 dapat dihitung sampai dipetakan (7 Des 2026).
 
+Catatan hasil verifikasi (Q6+Q15, 7 Des 2026): **jenjang TERTINGGI per
+pegawai hanya SMA (10), S1 (20), S2 (2)** — SD/SMP muncul hanya sebagai
+jenjang menengah, dan **40 dari 72 pegawai tidak punya baris pendidikan
+sama sekali**. Kebutuhan nyata: nilai untuk **S2** dan kebijakan bagi
+pegawai tanpa pendidikan tercatat (perlakuan default atau wajib dilengkapi
+sebelum penetapan).
+
 ### D9. Pegawai dengan lebih dari satu jabatan
 
 **Mengapa:** workbook hanya memakai satu jabatan per baris. Penetapan upah
@@ -232,7 +241,10 @@ ditinjau (7 Des 2026).
 
 **Jawaban:** A — Direktur menetapkan, admin upah yang ditunjuk menyiapkan
 draft (7 Des 2026). Nama/jabatan admin upah belum diisi; perlu dilengkapi
-sebelum alur penetapan dibuat.
+sebelum alur penetapan dibuat. Catatan Q1/Q10: **role `direktur_pendidikan`
+sah di schema HIBRO tetapi belum dipakai satu user pun** — akun Direktur bisa
+dibuat dengan role itu di HIBRO (urusan HIBRO) atau dipetakan lewat mandat
+HRIS; yang pasti kewenangan upah tidak bergantung pada nilai role.
 
 ---
 
@@ -327,7 +339,11 @@ per tahun ajaran/cabang.
 - **D. Tunda.**
 
 **Jawaban:** C — kalender HIBRO untuk guru, input manual untuk non-guru
-(7 Des 2026).
+(7 Des 2026). Catatan Q9+Q15: kolom `is_libur` tidak dipakai, tetapi
+kalender menyimpan **24 entri `tipe='libur'`** (rentang 2026-06-29 s.d.
+2027-07-10, dapat scoped per kelas/rombel) → libur bisa diturunkan dari
+`tipe`; `is_hari_efektif` praktis tak terpakai (4 baris). Jalur input manual
+tetap default sampai aturan derivasi libur diuji terhadap data.
 
 ### D18. Dasar pengelompokan (pooling)
 
@@ -376,6 +392,28 @@ per bulan (7 Des 2026).
 
 **Jawaban:** A — penugasan HIBRO + alokasi manual HRIS; pegawai multi-unit
 dihitung sekali dengan pembagian proporsional (7 Des 2026).
+
+### D25. Sumber beban guru ketika `akademik_jadwal.guru_id` kosong semua
+
+**Mengapa:** Q9 (7 Des 2026) menemukan 18.311 baris `akademik_jadwal` tanpa
+satu pun `guru_id` terisi. D12/D13 memutuskan kebutuhan guru dihitung dari
+beban JP, tetapi atribusi beban **per guru** tidak bisa diambil dari jadwal;
+hanya beban **per rombel** yang tersedia.
+
+- **A. Beban per rombel saja** — kebutuhan guru agregat: total jam seluruh
+  rombel dibanding kapasitas total guru; tanpa rincian per guru/rombel.
+- **B. Input beban guru manual di HRIS** — TU/Kepegawaian mengisi jam mengajar
+  per guru per bulan (data milik HRIS, bukan HIBRO).
+- **C. Usulkan pengisian `guru_id` ke pemilik HIBRO** — HRIS tetap read-only;
+  butuh persetujuan dan perubahan di sisi HIBRO.
+- **D. Kombinasi (jelaskan, mis. A sekarang + C sebagai usulan jangka panjang):**
+- **E. Tunda.**
+
+**Jawaban:** B — input beban guru manual di HRIS (7 Des 2026). Jam mengajar
+per guru per bulan menjadi **data milik HRIS** (isian TU/Kepegawaian,
+tersimpan berversi per skenario), bukan data HIBRO. Beban per rombel hasil
+`akademik_jadwal` tetap bisa dipakai sebagai pembanding/validasi, tetapi bukan
+sumber kebutuhan resmi selama `guru_id` kosong.
 
 ---
 
@@ -440,3 +478,4 @@ rekrut (7 Des 2026).
 | D22 | Komponen anggaran | C — pokok + tunjangan + THR + BPJS + rekrut | 7 Des 2026 |
 | D23 | Tarif lowongan | A — midpoint grade (asumsi) | 7 Des 2026 |
 | D24 | Prorata | A — hari kalender | 7 Des 2026 |
+| D25 | Sumber beban guru (jadwal tanpa guru_id) | B — input manual di HRIS | 7 Des 2026 |

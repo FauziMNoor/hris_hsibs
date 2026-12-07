@@ -64,9 +64,9 @@ Bangun HRIS untuk pondok/sekolah Islam HSIBoardingSchool yang:
 
 ## 4. Arsitektur integrasi
 
-- **Auth:** akun HIBRO. Join otoritatif `auth.uid() → users_hibro.id →
-  kepegawaian_id`. Role efektif dari RPC `get_user_role_keys` (sudah
-  terverifikasi ada). Jangan memakai kecocokan email sebagai dasar kewenangan.
+- **Auth:** akun Supabase HIBRO. Mandat HRIS terikat langsung ke `auth.uid()`.
+  Tautan `users_hibro.id → kepegawaian_id` dan role efektif
+  (`get_user_role_keys`) hanya untuk konteks HIBRO, bukan sumber izin HRIS.
 - **Database:** rekomendasi proyek Supabase HIBRO yang sama, schema `hris`
   (pola OKR memakai schema `okr`). Penempatan disetujui di schema `hris`;
   prefix `hris_` tetap wajib.
@@ -117,21 +117,35 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 - [x] Blueprint integrasi + entitas + API logis + matriks akses.
 - [x] Verifikasi **struktur** schema HIBRO live (23 tabel, 26 relasi).
 - [x] Temuan: schema live menyimpang dari file migrasi HIBRO; ada kebocoran anon.
-- [ ] Verifikasi **isi/constraint/RLS** HIBRO — butuh pengguna menjalankan
-      `docs/analisis-excel/verifikasi-schema/VERIFIKASI-SQL.sql` (Q1–Q14).
-- [ ] Keputusan bisnis (rasio, kapasitas, JP, shift, parameter upah, lead time).
-- [x] Draf DDL `hris_*` + RLS tertutup + seed contoh (`db/hris/`).
-- [ ] Validasi di Supabase setelah Q1–Q14 dan implementasi RPC berscope.
+- [x] Verifikasi **isi/constraint/RLS** HIBRO — Q1–Q15 lengkap, tercatat di
+      `VERIFIKASI-SCHEMA.md` §9 (7 Des 2026).
+- [ ] Keputusan bisnis lanjutan: rasio layanan non-guru dan angka resmi
+      parameter aplikasi (D1–D25 sudah dijawab di `LEMBAR-KEPUTUSAN.md`,
+      sebagian berlabel sementara/CONTOH).
+- [x] Draf DDL `hris_*` dengan RLS tertutup, jam mengajar manual, mandat
+      berbasis `auth.uid()`, dan seed contoh (`db/hris/`).
+- [x] RPC tahap awal rilis upah pokok: cek mandat, master pegawai per cabang,
+      rekomendasi, usulan, tinjauan, dan penetapan (`db/hris/08_wage_rpc.sql`).
+- [x] UI upah pokok terhubung ke RPC: login akun HIBRO, pemilihan cabang,
+      pengajuan, pengembalian, penetapan, revisi, dan riwayat keputusan.
+- [x] RPC dan UI input jam mengajar efektif guru per skenario/cabang/bulan
+      (D25, `db/hris/09_teacher_workload_rpc.sql`).
+- [ ] Validasi Auth, MFA, dan PostgREST di Supabase uji dengan akun dan
+      kebijakan uji sebelum rilis produksi.
 - [x] Mesin hitung murni upah + manpower dasar + 25 unit test baseline Excel
       (`src/lib/hris/calc/`, `tests/hris/`, lihat `MESIN-HITUNG.md`).
-- [ ] Mesin hitung gap vs kapasitas eksisting, konversi JP, proyeksi populasi,
-      dan anggaran upah — menunggu keputusan parameter.
-- [ ] UI TU/Kepegawaian, alur draft → review → penetapan.
+- [x] Mesin hitung tahap 2: proyeksi populasi, konversi JP, coverage shift
+      asrama, gap vs kapasitas eksisting, anggaran upah + 42 uji spesifikasi
+      (total 67 uji). Parameter memakai CONTOH (D4); hasil resmi menunggu
+      parameter resmi + data live.
+- [ ] Konfigurasi kebijakan/mandat, tunjangan, serta integrasi perhitungan
+      manpower dan anggaran.
 
 ## 7. Langkah berikutnya (kerjakan berurutan)
 
-1. Minta/temukan hasil Q1–Q14; catat ke `VERIFIKASI-SCHEMA.md`
-   (bagian "hasil SQL"), lalu perbarui blueprint bila ada koreksi.
+1. ~~Minta/temukan hasil Q1–Q14; catat ke `VERIFIKASI-SCHEMA.md`
+   (bagian "hasil SQL"), lalu perbarui blueprint bila ada koreksi.~~
+   **Selesai 7 Des 2026** — Q1–Q14 tercatat; blueprint dikoreksi.
 2. ~~Kunci keputusan skema.~~ Dipilih `hris.hris_*`; dicatat di blueprint.
 3. Susun DDL bertahap: enum & master kebijakan → evaluasi jabatan/grade →
    kalkulasi & keputusan upah → skenario manpower → hasil & gap → anggaran →
@@ -139,9 +153,11 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 4. Seed parameter **contoh** yang jelas berlabel contoh; jangan mengaktifkan
    sebagai kebijakan resmi.
 5. ~~Implementasi mesin hitung murni (tanpa UI) + uji terhadap baseline Excel dan
-   skenario pooling/pembulatan.~~ **Sebagian selesai**: upah + manpower dasar
-   (25 uji). Lanjutkan gap, konversi JP, proyeksi populasi, dan anggaran setelah
-   parameter kebijakan tersedia.
+   skenario pooling/pembulatan.~~ **Selesai dua tahap**: upah + manpower dasar
+   (25 uji paritas Excel) dan populasi/JP/shift/gap/anggaran (42 uji
+   spesifikasi). Sisa: pemetaan kalender HIBRO → minggu efektif per kelas,
+   agregat data live, dan konfirmasi konvensi slot JP inklusif (menunggu
+   hasil Q8–Q14).
 6. Bangun UI dan alur persetujuan sesuai matriks akses.
 
 Jangan melompat ke UI sebelum DDL, mesin hitung, dan keputusan bisnis minimum
@@ -155,8 +171,8 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
   `status` + `status_kepegawaian`, `tanggal_awal_masuk`, `tmt_pengangkatan`,
   `sumber_gaji` (sumber dana, bukan nominal), `atasan_langsung_id`, `user_id`.
   Tidak ada tanggal keluar.
-- `kepegawaian_kontrak`: satu-satunya tempat nominal upah lama
-  (`gaji_kontrak`, `tunjangan`); isi belum diverifikasi.
+- `kepegawaian_kontrak`: **KOSONG (0 baris, Q7)** — tidak ada baseline upah
+  lama; `gaji_kontrak`/`tunjangan` tak terisi mana pun.
 - `kepegawaian_pendidikan_formal`: hanya `jenjang`, `nama_lembaga`, `tahun_lulus`.
 - `rombel`: `id, rombel, kelas (teks), cabang_id, status` — **tanpa** tahun
   ajaran/kelas_id/kapasitas; jangan dijadikan dimensi historis.
@@ -164,14 +180,64 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
 - `kesiswaan`: punya `tahun_ajaran_id`, `tanggal_keluar`; **tidak ada tanggal
   masuk**.
 - `kesiswaan_history`: unik per siswa+tahun ajaran; bukan mutasi bulanan.
-- `penugasan_musyrif`: `tingkat_kelas` (bukan `kelas_id`), tanpa shift/jam.
+- `penugasan_musyrif`: `tingkat_kelas` (bukan `kelas_id`), tanpa shift/jam;
+  **satu penugasan aktif per musyrif per TA** (partial unique index, Q2).
 - `akademik_jadwal`: FK `guru_id → kepegawaian` terkonfirmasi; `jp_mulai`,
-  `jp_selesai`, `minggu_ke`, `semester_id`.
-- `akademik_setting_jp`: `durasi_menit`, `jam_mulai`, `jam_selesai`; tanpa `jp_ke`.
-- `absensi_pegawai`: harian (`tanggal`, `status`), tanpa jam masuk/keluar.
-- `users_hibro`: `role` teks + `kepegawaian_id`; `user_roles` memakai `role_id`
-  tanpa FK yang dikenali → pakai RPC `get_user_role_keys`.
+  `jp_selesai`, `minggu_ke`, `semester_id`; punya `cabang_id`.
+- `akademik_setting_jp`: `durasi_menit` (default 45, unique TA+cabang+jam_mulai).
+- `akademik_kalender`: punya **`is_hari_efektif`** (NOT NULL default false)
+  di samping `is_libur` — pemakaiannya belum dihitung (Q15).
+- `absensi_pegawai`: **punya `jenis_absen` (masuk/pulang) + `waktu_absen` +
+  GPS** (koreksi atas dugaan "harian tanpa jam"); tetap bukan dasar
+  kapasitas mengajar.
+- `users_hibro`: `role` teks (CHECK berisi `direktur_pendidikan`, belum
+  dipakai user mana pun) + `kepegawaian_id` (UNIQUE → 1 akun per pegawai);
+  `user_roles.role_id` **tanpa FK** (dibuktikan Q2) → pakai RPC
+  `get_user_role_keys`. **RLS `users_hibro` MATI (Q4)** → anon bisa baca+tulis.
 - RPC `get_user_role_keys` dan `get_setting_jp_publik` ada dan berjalan.
+
+### Fakta data/constraint/RLS hasil Q1–Q7 (7 Des 2026) — sumber: `VERIFIKASI-SCHEMA.md` §9
+
+- `kepegawaian`: 72 pegawai (active 56, resigned 16); `tanggal_awal_masuk`
+  null 0 → masa kerja bisa dihitung semua (D7); pendidikan formal hanya
+  32/72 (jenjang SD/SMP/SMA/S1/S2; D3 tidak ada) → pemetaan D8 perlu
+  diperluas; 2 pegawai tanpa `jabatan_id`; 7 tanpa akun login.
+- **`kepegawaian_kontrak` kosong** — penetapan upah resmi mulai dari nol.
+- **Keamanan HIBRO (laporkan ke pemilik, jangan dibetulkan dari HRIS):**
+  RLS `users_hibro` mati + grant anon penuh (baca+tulis); banyak policy
+  `using=true` untuk `authenticated` (kepegawaian, kontrak, pendidikan,
+  jabatan, rombel, kelas, asrama, cabang, tahun_ajaran, kalender) → semua
+  user ter-login (termasuk santri/wali) bisa baca/ubah; policy anon
+  `kesiswaan` status=aktif disengaja ("perizinan").
+- Q15: 4 entri kalender bertanda efektif; jenjang tertinggi SMA 10, S1 20,
+  S2 2. Ada 40 pegawai tanpa riwayat pendidikan.
+
+### Fakta data hasil Q8–Q14 (7 Des 2026) — sumber: `VERIFIKASI-SCHEMA.md` §9
+
+- `akademik_jadwal`: 18.311 baris, **semuanya `guru_id` NULL** → jam mengajar
+  per guru = **input manual di HRIS** (D25 = B); beban per rombel dari jadwal
+  hanya pembanding/validasi.
+- `kesiswaan`: `tanggal_keluar` **tidak pernah terisi** (0/252) meski ada
+  status keluar/alumni/pindah; `tahun_ajaran_id` null pada 137/204 santri
+  aktif → tautan TA aktif via `kesiswaan_history` (coverage TA aktif penuh,
+  kelas konsisten, 9 santri beda asrama vs history).
+- `akademik_kalender`: `is_libur` tidak bernilai true pada 167 baris, tetapi
+  Q15 menemukan 24 entri `tipe='libur'`. Gunakan pencocokan tanggal dan
+  cakupan per pertemuan bila kelak dipakai sebagai pembanding (D17).
+- `akademik_setting_jp`: `durasi_menit` bervariasi **15..300** per kategori →
+  aturan pemilihan durasi per slot harus didefinisikan.
+- `users_hibro` 557: tidak ada role `direktur`; 4 user punya >1 role; hanya
+  65 tertaut `kepegawaian_id`. Tabel `roles (role_key)` + `role_permissions`
+  ada (Q11).
+- Nominal upah lama hanya di `kepegawaian_kontrak` + view `v_kontrak_aktif`
+  (Q12); tidak ada tabel payroll lain.
+- Tabel relevan baru (Q13, struktur belum diverifikasi): `pengajuan_cuti`,
+  `kepegawaian_jabatan`, `wali_kelas`, `struktur_organisasi`,
+  `penugasan_kepala_asrama`, `halaqah_musyrif_tahfidz`.
+- 3 cabang terkonfirmasi: Purworejo (133 santri), Bekasi (58), Sukabumi (61)
+  → pemetaan UMK D5/A6 sah.
+- `v_penugasan_musyrif` mengekspos `no_hp`/`email` musyrif — sumber kebocoran
+  anon; perbaikan tetap milik HIBRO.
 
 ## 9. Peta dokumen (di `docs/analisis-excel/`)
 
@@ -181,8 +247,11 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
 | `KEPUTUSAN-BISNIS.md` | Prinsip disetujui + kebijakan yang belum ditetapkan |
 | `PEMETAAN-AWAL-HIBRO.md` | Pemetaan sumber HIBRO + koreksi hasil verifikasi |
 | `BLUEPRINT-INTEGRASI-HRIS.md` | **Rancangan utama**: sumber, entitas, API, akses, hitung, anggaran |
-| `verifikasi-schema/VERIFIKASI-SCHEMA.md` | Hasil probe struktur live + gap data |
-| `verifikasi-schema/VERIFIKASI-SQL.sql` | Q1–Q14 untuk dijalankan pengguna |
+| `verifikasi-schema/VERIFIKASI-SCHEMA.md` | Hasil probe struktur live + gap data + hasil SQL Q1–Q14 |
+| `verifikasi-schema/VERIFIKASI-SQL.sql` | Q1–Q15 untuk dijalankan pengguna |
+| `verifikasi-schema/hasil_q1-q7.md` | Bukti mentah hasil Q1–Q7 (7 Des 2026) |
+| `verifikasi-schema/hasil-sql-q8-q14.md` | Bukti mentah hasil Q8–Q14 (7 Des 2026) |
+| `verifikasi-schema/hasil-sql-q15.md` | Bukti mentah hasil Q15 (7 Des 2026) |
 | `verifikasi-schema/*.json` | Bukti probe mentah |
 | `MESIN-HITUNG.md` | Mesin hitung murni upah/manpower, paritas Excel, divergensi fail-closed |
 

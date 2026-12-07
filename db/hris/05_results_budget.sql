@@ -132,7 +132,7 @@ comment on table hris.hris_budget_lines is
   'Biaya per pegawai/lowongan per bulan. Orang dibayar sekali walau multi-unit. Komponen belum ditetapkan masuk missing_components dan status incomplete, bukan nol.';
 
 comment on column hris.hris_budget_lines.source is
-  'official_decision = keputusan Direktur; contract_baseline = kontrak HIBRO setelah komponen dikonfirmasi; vacancy_assumption = tarif asumsi lowongan (mis. midpoint).';
+  'official_decision = keputusan Direktur; contract_baseline hanya bila data kontrak tersedia dan terverifikasi (Q7: kosong); vacancy_assumption = tarif asumsi lowongan (mis. midpoint).';
 
 create trigger hris_trg_budget_lines_touch
   before update on hris.hris_budget_lines

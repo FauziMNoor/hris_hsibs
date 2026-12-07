@@ -175,7 +175,36 @@ create index hris_idx_workload_items_scenario
   on hris.hris_workload_items (scenario_id, service_key);
 
 comment on table hris.hris_workload_items is
-  'Beban kerja: volume x durasi x frekuensi dalam satuan konsisten. Guru: JP dikonversi via akademik_setting_jp.durasi_menit.';
+  'Beban aktivitas: volume x durasi x frekuensi dalam satuan konsisten. Jam per guru dari input manual disimpan di hris_teacher_monthly_workloads.';
+
+-- D25: TU mencatat total jam mengajar per guru, cabang, dan bulan.
+create table hris.hris_teacher_monthly_workloads (
+  id            uuid constraint hris_teacher_monthly_workloads_pkey primary key default gen_random_uuid(),
+  scenario_id   uuid not null,
+  pegawai_id    uuid not null,
+  cabang_id     uuid not null,
+  period_month  date not null,
+  teaching_hours numeric(10,2) not null,
+  note          text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  constraint hris_teacher_monthly_workloads_month_check
+    check (isfinite(period_month) and extract(day from period_month) = 1),
+  constraint hris_teacher_monthly_workloads_hours_check
+    check (teaching_hours >= 0 and teaching_hours <> 'NaN'::numeric),
+  constraint hris_teacher_monthly_workloads_cell_key
+    unique (scenario_id, period_month, cabang_id, pegawai_id),
+  constraint hris_teacher_monthly_workloads_scenario_fkey
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict
+);
+alter table hris.hris_teacher_monthly_workloads enable row level security;
+
+create trigger hris_trg_teacher_monthly_workloads_touch
+  before update on hris.hris_teacher_monthly_workloads
+  for each row execute function hris.hris_set_updated_at();
+
+comment on table hris.hris_teacher_monthly_workloads is
+  'D25: jam mengajar efektif dalam jam 60 menit, diinput manual per guru/cabang/bulan/skenario. Baris belum ada berarti belum diisi; nol eksplisit diizinkan. Jadwal rombel HIBRO hanya pembanding.';
 
 -- ---------------------------------------------------------------------------
 -- Shift (khususnya asrama)

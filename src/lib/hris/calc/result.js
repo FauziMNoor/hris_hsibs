@@ -34,6 +34,26 @@ export function fail(status, code, message, extra = {}) {
 }
 
 /**
+ * Hasil parsial: nilai sudah terhitung sebagian, tetapi ada input yang belum
+ * tersedia (`incompleteReasons`) atau tidak sah (`invalidReasons`).
+ * Pemanggil hanya boleh memakai `value` sebagai angka final bila status `ok`;
+ * selain itu `value` adalah potongan hasil dan alasannya ada di `reasons`.
+ *
+ * @param {object} value hasil parsial
+ * @param {Array<{code: string, message: string}>} [invalidReasons]
+ * @param {Array<{code: string, message: string}>} [incompleteReasons]
+ */
+export function partial(value, invalidReasons = [], incompleteReasons = []) {
+  const reasons = [...invalidReasons, ...incompleteReasons];
+  if (reasons.length === 0) return ok(value);
+  return {
+    status: invalidReasons.length > 0 ? INVALID : INCOMPLETE,
+    value,
+    reasons,
+  };
+}
+
+/**
  * @param {{status: string}} result
  */
 export function isOk(result) {

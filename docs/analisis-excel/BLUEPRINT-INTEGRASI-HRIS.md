@@ -1,12 +1,12 @@
 # Blueprint integrasi HRIS pondok
 
-Tanggal pemetaan: 6 Desember 2026.
-Status: rancangan untuk pembahasan, belum berupa migrasi atau implementasi.
-Struktur schema live sudah diverifikasi read-only lewat PostgREST
-([laporan](verifikasi-schema/VERIFIKASI-SCHEMA.md)); tipe, constraint, RLS dan
-kelengkapan isi masih menunggu `verifikasi-schema/VERIFIKASI-SQL.sql`.
-**Schema live menyimpang dari file SQL lokal** — jangan memakai migrasi HIBRO
-sebagai acuan field tanpa mengujinya ke database.
+Tanggal pemetaan: 6 Desember 2026; dikoreksi 7 Desember 2026 setelah hasil
+verifikasi Q1–Q14 lengkap.
+Status: rancangan siap dikunci — struktur diverifikasi lewat PostgREST, tipe/
+constraint/RLS/grant dan isi data lewat SQL Editor
+([laporan](verifikasi-schema/VERIFIKASI-SCHEMA.md) §9). **Schema live
+menyimpang dari file SQL lokal** — jangan memakai migrasi HIBRO sebagai acuan
+field tanpa mengujinya ke database.
 
 ## 1. Sasaran dan kepemilikan
 
@@ -26,22 +26,25 @@ Path HIBRO di bawah relatif terhadap `D:\hibro`.
 
 | Data | Sumber/field yang ditemukan | Pemakaian HRIS dan batasan |
 |---|---|---|
-| Pegawai | `kepegawaian.id`, status, jabatan_id, tanggal_awal_masuk, tmt_pengangkatan | ID pegawai sebagai penghubung; tanggal acuan masa kerja masih keputusan kebijakan |
+| Pegawai | `kepegawaian.id`, status (CHECK active/inactive/resigned), jabatan_id, tanggal_awal_masuk, tmt_pengangkatan | ID pegawai sebagai penghubung; D7 memakai `tanggal_awal_masuk` (Q6: null 0, aman untuk semua 72 pegawai); `npwp`+rekening bank tersedia untuk payroll |
 | Jabatan | `jabatan(id, jabatan, kode_jabatan)`; kepegawaian masih menyimpan teks jabatan | Gunakan ID, tandai teks lama yang belum terpetakan; jabatan bukan grade |
 | Unit pegawai | `kepegawaian_cabang(kepegawaian_id,cabang_id,is_primary)`; `kepegawaian_bidang(kepegawaian_id,bidang_id,is_primary,is_kepala)` | Keanggotaan multi-unit bukan bukti kapasitas penuh di setiap unit |
-| Pendidikan | `kepegawaian_pendidikan_formal` (jenjang, nama_lembaga, tahun_lulus) dan `kepegawaian_pendidikan_informal` (nama_lembaga, tahun), FK kepegawaian_id | Live **tidak menyimpan jurusan/IPK**; normalisasi jenjang eksplisit, nilai kosong tidak otomatis SMA |
-| Kontrak/upah lama | Definisi `kepegawaian_kontrak`: tanggal_mulai, tanggal_selesai, jenis_kontrak, status, gaji_kontrak, tunjangan | Kandidat baseline, perlu cek penerapan, isi dan arti nominal/periode; bukan langsung upah resmi HRIS |
-| Siswa aktif | `kesiswaan.id, kelas_id, rombel_id, asrama_id, cabang_id, tahun_ajaran_id, status, tanggal_keluar` | Hitung ID unik dalam cakupan; status aktif siswa memakai `aktif`, pegawai di UI memakai `active`. **Tidak ada tanggal masuk** → baseline bulanan perlu proksi `created_at` atau snapshot HRIS |
-| Riwayat siswa | `kesiswaan_history`: kesiswaan_id, tahun_ajaran_id, kelas_id, rombel_id, asrama_id, cabang_id, status | Unik per siswa+tahun ajaran (terkonfirmasi); belum merupakan riwayat mutasi bulanan |
-| Kelas/rombel | `kelas(id,nama_kelas,cabang_id,status)`; `rombel(id,rombel,kelas,cabang_id,status)` | `rombel` **tanpa** `tahun_ajaran_id`, `kelas_id`, `kapasitas`; `kelas` tanpa `tingkat` (diurai dari nama). Jangan jadikan rombel dimensi historis |
-| Asrama | `asrama.id, asrama, kapasitas`; migrasi menambah cabang_id | Asrama independen dari kelas; kapasitas tempat santri bukan rasio musyrif |
-| Tahun ajaran | `tahun_ajaran.id, tahun_ajaran, status, is_archived` | ID periode akademik berbeda dari bulan kalender; perlu pemetaan tanggal |
-| Guru-mapel | `akademik_guru_mapel`: kepegawaian_id, mata_pelajaran_id, tahun_ajaran_id, rombel_id, is_active | Penugasan guru-mapel bukan jumlah jam; baris beberapa rombel tidak berarti beberapa orang |
-| Jadwal guru | `akademik_jadwal`: guru_id, mata_pelajaran_id, rombel_id, tahun_ajaran_id, minggu_ke, hari_ke, jp_mulai, jp_selesai, semester_id, is_active | FK `guru_id → kepegawaian` **terkonfirmasi**; slot tanpa guru tetap menjadi beban belum terisi |
-| Sesi/kalender | `akademik_setting_jp`: tahun_ajaran_id, cabang_id, kategori_id, jam_mulai, jam_selesai, **durasi_menit**; `akademik_kalender`: tanggal_mulai/selesai, `kelas_ids`, `is_libur_nasional` | Tidak ada `jp_ke`/`tipe`; nomor JP diurutkan dari jam. `durasi_menit` menjadi dasar konversi JP→menit |
-| Musyrif | `v_penugasan_musyrif`; `penugasan_musyrif`: kepegawaian_id, **tingkat_kelas**, asrama_id, cabang_id, tahun_ajaran_id, status | Live **tanpa `kelas_id`, shift, atau jam** → coverage shift harus data baru HRIS/perluasan HIBRO |
-| Absensi pegawai | `absensi_pegawai`: kepegawaian_id, tanggal, status | Harian tanpa jam masuk/keluar → bukan bukti kapasitas jam |
-| Identitas login | `users_hibro.id` dihubungkan ke auth user; `kepegawaian_id`, role; RPC `get_user_role_keys` | Role utama+tambahan untuk kelayakan masuk; mandat dan scope HRIS tetap diperiksa server |
+| Pendidikan | `kepegawaian_pendidikan_formal` (jenjang, nama_lembaga, tahun_lulus) dan `kepegawaian_pendidikan_informal` (nama_lembaga, tahun), FK kepegawaian_id | Live **tidak menyimpan jurusan/IPK**; normalisasi jenjang eksplisit, nilai kosong tidak otomatis SMA. **Q6: hanya 32/72 pegawai punya baris pendidikan**; jenjang nyata mencakup SD/SMP/SMA/S1/S2 (D3 tidak ada) → pemetaan D8 belum mencukupi data nyata; 40 pegawai tanpa pendidikan → skala upah berstatus belum dapat dihitung sampai kebijakan diisi |
+| Kontrak/upah lama | `kepegawaian_kontrak`: tanggal_mulai, tanggal_selesai, jenis_kontrak (CHECK tetap/kontrak/honorer/magang/probation), status (CHECK draft/aktif/…/dibatalkan), gaji_kontrak, tunjangan; view `v_kontrak_aktif` | **Q7: tabel KOSONG (0 baris)** — tidak ada baseline upah lama; penetapan resmi HRIS mulai dari nol (skala rekomendasi → keputusan Direktur). Q12 memastikan tidak ada tabel payroll lain; pola status kontraknya jadi referensi siklus versi |
+| Siswa aktif | `kesiswaan.id, kelas_id, rombel_id, asrama_id, cabang_id, tahun_ajaran_id, status, tanggal_keluar` | Hitung ID unik dalam cakupan; status aktif siswa memakai `aktif`. **Q8: `tanggal_keluar` tidak pernah terisi (0/252)** meski ada status keluar/alumni/pindah, dan `tahun_ajaran_id` null pada 137/204 aktif → tautan TA aktif wajib lewat `kesiswaan_history`; tidak ada tanggal masuk (`created_at` = jejak import 2026). Baseline bulanan hanya bisa dari snapshot HRIS + asumsi (D20) |
+| Riwayat siswa | `kesiswaan_history`: kesiswaan_id, tahun_ajaran_id, kelas_id, rombel_id, asrama_id, cabang_id, status | Q8: 527 baris / 252 siswa unik; TA aktif 2026/2027 = 211 baris; 0 aktif tanpa history TA aktif; kelas konsisten 100%; **9 santri aktif beda asrama vs history** → dilaporkan sebagai kualitas data. Bukan riwayat mutasi bulanan |
+| Kelas/rombel | `kelas(id,nama_kelas,cabang_id,status)`; `rombel(id,rombel,kelas,cabang_id,status)` | `rombel` **tanpa** `tahun_ajaran_id`, `kelas_id`, `kapasitas`; Q8: `nama_kelas` hanya tingkat ("10"/"11"/"12"). Jangan jadikan rombel/kelas dimensi historis |
+| Asrama | `asrama.id, asrama, kapasitas`; migrasi menambah cabang_id | Asrama independen dari kelas; kapasitas tempat santri bukan rasio musyrif. Q8: 20 asrama berisi santri aktif; Q9: Imam Muslim & Abu Hatim punya musyrif tanpa santri |
+| Tahun ajaran | `tahun_ajaran.id, tahun_ajaran, status, is_archived` | ID periode akademik berbeda dari bulan kalender; perlu pemetaan tanggal. TA aktif live = 2026/2027 |
+| Guru-mapel | `akademik_guru_mapel`: kepegawaian_id, mata_pelajaran_id, tahun_ajaran_id, rombel_id, is_active | Q9: 106 baris, 30 guru, 18 rombel; TA aktif 51 baris. Penugasan guru-mapel bukan jumlah jam; baris beberapa rombel tidak berarti beberapa orang |
+| Jadwal guru | `akademik_jadwal`: guru_id, mata_pelajaran_id, rombel_id, tahun_ajaran_id, minggu_ke, hari_ke, jp_mulai, jp_selesai, semester_id, is_active | FK `guru_id → kepegawaian` ada, tetapi **Q9: 18.311/18.311 baris `guru_id` NULL** → beban JP per guru belum bisa dihitung dari jadwal. **D25 = B: jam mengajar per guru = input manual di HRIS** (data milik HRIS); beban per rombel dari jadwal hanya pembanding/validasi |
+| Sesi/kalender | `akademik_setting_jp`: tahun_ajaran_id, cabang_id, kategori_id, jam_mulai, jam_selesai, **durasi_menit** (unique TA+cabang+jam_mulai); `akademik_kalender`: tanggal_mulai/selesai, `kelas_ids`, `tipe`, `is_libur`, `is_hari_efektif` | Q9: durasi 15–300 menit; pemetaan ke slot belum divalidasi. Q15: 24 entri `tipe='libur'` dan 4 entri ditandai efektif. Gunakan tanggal dan scope per pertemuan bila kalender dijadikan pembanding (D17). |
+| Musyrif | `v_penugasan_musyrif`; `penugasan_musyrif`: kepegawaian_id, **tingkat_kelas**, asrama_id, cabang_id, tahun_ajaran_id, status | Live **tanpa `kelas_id`, shift, atau jam** → coverage shift harus data baru HRIS. Q2: **partial unique (pegawai, TA) WHERE active** → satu penugasan aktif per musyrif per TA. Q9: 28 baris / 22 musyrif; 4 penugasan tanpa asrama |
+| Cuti pegawai | `pengajuan_cuti` (pegawai_id) — ditemukan Q13 | Kandidat sumber jam cuti untuk ketersediaan kapasitas (input `leaveHours` di mesin gap); struktur/isinya belum diverifikasi |
+| Riwayat jabatan | `kepegawaian_jabatan` (kepegawaian_id) — ditemukan Q13 | Relevan untuk multi-jabatan (D9); struktur/isinya belum diverifikasi |
+| Definisi role | `roles (id, role_key, …)`, `role_permissions`, `user_roles` — ditemukan Q11 | Tabel definisi role ada (koreksi atas probe struktur). Q10: 4 user punya >1 role; **tidak ada role `direktur`** → persona Direktur dipetakan via mandat HRIS (D11), bukan role HIBRO |
+| Absensi pegawai | `absensi_pegawai`: kepegawaian_id, tanggal, `jenis_absen` (masuk/pulang), `waktu_absen`, status, GPS/foto | Q1 (koreksi): jam absen **ada** (bukan sekadar status harian); tetap bukan bukti kapasitas mengajar — kapasitas dari kebijakan HRIS + jadwal/alokasi |
+| Identitas login | `auth.uid()`; tautan profil `users_hibro.id → kepegawaian_id` (UNIQUE); role HIBRO untuk konteks profil | Q10: 65/557 user tertaut pegawai. Q4: RLS `users_hibro` mati. Kelayakan akses, mandat, dan scope HRIS diperiksa dari data HRIS sendiri — lihat §3. |
 
 ### Rujukan source
 
@@ -79,8 +82,9 @@ produksi. HRIS hanya membaca kode/SQL/API mereka; tidak ada perubahan file,
 migrasi, DDL/DML, atau policy di sana tanpa persetujuan pengguna.
 
 - Auth memakai akun HIBRO; tidak membuat direktori akun pegawai baru.
-- Join otoritatif: auth.uid() → users_hibro.id → kepegawaian_id. Pencocokan email
-  pada provider OKR adalah fallback profil, bukan dasar kewenangan upah HRIS.
+- Identitas autentikasi berasal dari `auth.uid()`. Untuk profil, tautkan
+  `users_hibro.id → kepegawaian_id`. Izin HRIS hanya berasal dari mandat
+  internal yang terikat langsung pada `auth.uid()`.
 - Akun bersama tidak otomatis berarti sesi login lintas domain; alur login,
   redirect dan penyimpanan sesi HRIS perlu disiapkan.
 - Baca master melalui proyeksi field minimum dengan RLS; sensus dapat berupa
@@ -93,13 +97,28 @@ migrasi, DDL/DML, atau policy di sana tanpa persetujuan pengguna.
 - Helper akses OKR bersifat fail-open saat data gagal dibaca. Untuk nominal dan
   penetapan HRIS, kegagalan memverifikasi izin berarti akses belum terverifikasi.
   Metadata role di browser bukan sumber otorisasi server.
-- **Temuan 6 Des 2026:** role anon saat ini dapat membaca 557 baris `users_hibro`
-  (email, no. HP) dan 204 baris `kesiswaan` (NIK, alamat) di HIBRO. HRIS tidak
-  boleh memakai pola grant/policy yang sama. Perbaikan policy HIBRO perlu
-  persetujuan pemilik aplikasi; rincian di
-  [`verifikasi-schema/VERIFIKASI-SCHEMA.md`](verifikasi-schema/VERIFIKASI-SCHEMA.md).
-- `user_roles.role_id` tidak memiliki FK yang dikenali; role efektif sebaiknya
-  diambil dari RPC `get_user_role_keys`, bukan join tabel role.
+- **Temuan 6 Des 2026 (probe):** role anon dapat membaca 557 baris `users_hibro`
+  (email, no. HP) dan 204 baris `kesiswaan` (NIK, alamat) di HIBRO. **Temuan
+  7 Des 2026 (Q4/Q5) memperburuk:** `users_hibro` **RLS-nya mati** dan
+  grant `anon` mencakup INSERT/UPDATE/DELETE → anon dapat **menulis**
+  `users_hibro` (termasuk mengubah `role`/`kepegawaian_id`/`is_active`).
+  Selain itu banyak policy HIBRO memakai `using=true` untuk `authenticated`
+  (kepegawaian, `kepegawaian_kontrak`, pendidikan, jabatan, rombel, kelas,
+  asrama, cabang, tahun_ajaran, kalender) → **semua akun ter-login — termasuk
+  akun santri/wali — dapat membaca/mengubah** tabel-tabel itu. Perbaikan di
+  sisi HIBRO bukan wewenang HRIS (cukup dilaporkan ke pemilik); namun konsekuensi
+  desainnya wajib: HRIS tidak boleh memercayai integritas data
+  `users_hibro`/`kepegawaian` sebagai dasar otorisasi — mandat dan scope HRIS
+  diperiksa di tabel `hris_*` sendiri yang RLS-nya aktif sejak awal, dan
+  nominal upah tidak pernah disimpan di tabel ber-policy longgar.
+  Rincian di
+  [`verifikasi-schema/VERIFIKASI-SCHEMA.md`](verifikasi-schema/VERIFIKASI-SCHEMA.md) §9.
+- `user_roles.role_id`: **Q2 membuktikan tidak ada FK** ke tabel mana pun
+  (meski tabel `roles` ada — Q11), dan `kepegawaian.user_id` /
+  `users_hibro.id` adalah jalur ganda ke `auth.users` dengan
+  `users_hibro.kepegawaian_id` UNIQUE. Jika perlu menampilkan role efektif
+  HIBRO, gunakan RPC `get_user_role_keys`. Role `direktur_pendidikan`
+  diizinkan oleh CHECK; Q10 tidak menemukan akun dengan role utama tersebut.
 
 ### Matriks kewenangan yang dirancang
 
@@ -148,6 +167,7 @@ pada tabel HIBRO. Keberadaan dan cakupan referensi master diperiksa lewat RPC.
 | `hris_staffing_rules` | rasio, minimum coverage, kompetensi, satuan beban, aturan pooling, periode berlaku |
 | `hris_shifts` / `hris_shift_assignments` | jam dan minimum petugas per shift, penugasan per tanggal dan skenario |
 | `hris_workload_items` | aktivitas, volume, durasi/satuan, frekuensi, kalender, kelompok kompatibilitas |
+| `hris_teacher_monthly_workloads` | jam mengajar manual per guru, cabang, bulan, dan skenario; perubahan tercatat di audit |
 | `hris_employee_capacity` / `hris_allocations` | pegawai_id, periode, kapasitas tersedia, alokasi unit/tugas/shift |
 | `hris_staffing_results` | kebutuhan eksak, orang/FTE, tersedia teralokasi, gap, bulan kebutuhan, jejak input |
 | `hris_budget_lines` | pegawai/lowongan, bulan, sumber nominal, komponen biaya, alokasi unit dan asumsi |
@@ -176,7 +196,14 @@ Ketentuan model:
    - Rasio: `ceil(populasi / rasio_santri_per_petugas)` dalam kelompok yang tepat.
    - Beban: `sum(volume × durasi × frekuensi_efektif)` dalam jam yang konsisten.
    - Guru: JP dikonversi dengan durasi sesi; kalender menentukan pertemuan
-     efektif. Jadwal belum terisi bukan bukti kebutuhan nol.
+     efektif. **Temuan Q9:** jadwal ada (18.311 baris) tetapi `guru_id` kosong
+     semua → **D25 = B: jam mengajar per guru diinput manual di HRIS** (data
+     milik HRIS, berversi per skenario); beban per rombel dari jadwal hanya
+     pembanding/validasi. Q15 menemukan 24 entri `tipe='libur'`; untuk
+     pembandingan jadwal, cocokkan tanggal dan scope setiap pertemuan,
+     tanpa menghapus satu minggu penuh hanya karena satu hari libur.
+     Jam mengajar manual sudah berupa total efektif bulanan. Jadwal/input
+     yang belum terisi bukan bukti kebutuhan nol.
    - Asrama: minimum orang yang hadir bersamaan per shift merupakan kendala
      tambahan. Total jam bulanan tidak membuktikan cakupan semua shift.
 4. Pool beban hanya bila pegawai kompatibel dalam kompetensi, lokasi dan waktu.
@@ -249,33 +276,36 @@ yang memang kosong. RPC tetap memeriksa scope walaupun UI telah memfilternya.
 
 ## 8. Verifikasi berikutnya sebelum migrasi
 
-Struktur live sudah diperiksa (tabel, kolom, relasi) — lihat
-[`verifikasi-schema/VERIFIKASI-SCHEMA.md`](verifikasi-schema/VERIFIKASI-SCHEMA.md).
-Sisa verifikasi memerlukan SQL Editor:
+~~Struktur, tipe/constraint/RLS/grant, dan isi data (Q1–Q15)~~ **selesai
+semua** — lihat
+[`verifikasi-schema/VERIFIKASI-SCHEMA.md`](verifikasi-schema/VERIFIKASI-SCHEMA.md) §9.
+Sisa verifikasi kecil dan aksi:
 
-1. ~~Inventaris kolom, FK, view, grants/RLS dan fungsi aktif~~ **struktur selesai**;
-   sisa: tipe/constraint/index/policy (Q1–Q5, Q14).
-2. Hitung agregat kelengkapan: tautan auth–pegawai, jabatan_id, unit, pendidikan,
-   dua tanggal masa kerja, siswa tanpa kelas/asrama dan penugasan tanpa periode
-   (Q6, Q8–Q10).
-3. Periksa apakah tabel kontrak diterapkan dan nominalnya terisi; konfirmasi
-   periodisitas/komponen, bukan langsung menyalin sebagai gaji resmi (Q7, Q12).
-4. Verifikasi cakupan histori siswa dan tanggal mutasi; tentukan tanggal sensus
-   pertama yang dapat dipercaya serta kebutuhan snapshot berikutnya (Q8).
-5. Periksa jadwal, durasi sesi, kalender, kontrak dan ketersediaan lintas unit
-   (Q9).
-6. Cocokkan hasil agregat dengan laporan operasional HIBRO; uji otorisasi
+1. Q15 sudah tercatat. Validasi cakupan entri libur sebelum memakai kalender
+   untuk pembandingan jadwal; tarif pendidikan tetap keputusan kebijakan.
+2. Probe kecil untuk tabel baru yang relevan (Q13) bila dipakai:
+   `pengajuan_cuti`, `kepegawaian_jabatan`, `wali_kelas`, `struktur_organisasi`
+   (struktur kolomnya belum diverifikasi).
+3. Cocokkan hasil agregat dengan laporan operasional HIBRO; uji otorisasi
    lintas cabang, pencabutan mandat, akses nominal dan penetapan lewat API.
+4. Laporkan temuan keamanan HIBRO (§3) ke pemilik aplikasi untuk ditindak;
+   HRIS tidak mengubah HIBRO.
 
 ### Parameter operasional yang masih dibutuhkan
 
+- ~~Sumber beban guru~~ **D25 = B**: jam mengajar per guru diinput manual di
+  HRIS (data milik HRIS); `akademik_jadwal` per rombel hanya pembanding.
+- Pemetaan pendidikan (D8): dari 32 pegawai yang punya riwayat, jenjang
+  tertinggi adalah SMA (10), S1 (20), S2 (2). Tarif S2 dan perlakuan 40 pegawai
+  tanpa riwayat pendidikan masih perlu ditetapkan.
 - Rasio layanan selain guru dan jadwal/minimum petugas asrama per shift.
-- Parameter resmi kapasitas dan upah, pemetaan cabang ke UMK, serta tanggal berlaku.
-- Identitas dan cakupan mandat admin upah.
+- Parameter resmi kapasitas dan upah, serta tanggal berlaku (pemetaan cabang→UMK
+  sudah terkonfirmasi lewat Q8: 3 cabang).
+- Identitas dan cakupan mandat admin upah + akun yang menjadi "Direktur"
+  (role `direktur_pendidikan` sah di schema tapi belum dipakai siapa pun — Q1/Q10).
 
 Keputusan yang sudah diambil tercatat di [Lembar Keputusan](LEMBAR-KEPUTUSAN.md).
-Untuk layanan guru tahap awal, gunakan beban JP dan kalender akademik; cara
-memetakan slot JP perlu diverifikasi karena `akademik_setting_jp` pada probe
-belum menunjukkan kolom nomor JP atau cabang.
+Untuk layanan guru, jam mengajar per guru diinput manual (D25); kalender
+menjadi kandidat sumber pembandingan jadwal setelah pemetaan divalidasi.
 
 Angka contoh Excel tidak mengisi keputusan-keputusan ini secara otomatis.

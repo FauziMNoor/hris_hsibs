@@ -5,14 +5,22 @@ Rincian di bawah memberi konteks rancangan awal.
 
 - **Fondasi:** proyek Supabase HIBRO, schema `hris`, upah sebagai rilis pertama.
   Angka contoh boleh dipakai untuk pengembangan dalam versi berlabel CONTOH.
-- **Upah:** UMK per cabang (pemetaan masih perlu dikonfirmasi); jarak/lebar
-  20%/40% sementara; tahun penuh sejak tanggal awal masuk; SMA/SMK 0%, D3 5%,
-  S1 10%. Pakai satu jabatan dasar. Gaji di atas rentang ditandai untuk ditinjau.
-  Direktur menetapkan dan admin upah yang ditunjuk menyiapkan draft.
-- **Manpower:** guru lebih dulu, dari beban JP dengan durasi dan kalender HIBRO.
-  Layanan non-guru memakai isian hari efektif. Pooling FT/PT, cabang dan
-  kompetensi; horizon 12 bulan, lead time 3 bulan. Shift asrama didukung;
-  jam dan minimum petugas diisi saat konfigurasi. Kapasitas saat ini sementara.
+- **Upah:** UMK per cabang (pemetaan cabang terkonfirmasi Q8: Purworejo,
+  Bekasi, Sukabumi); jarak/lebar 20%/40% sementara; tahun penuh sejak
+  `tanggal_awal_masuk` (100% terisi — Q6); SMA/SMK 0%, D3 5%, S1 10% —
+  jenjang tertinggi S2 belum dipetakan dan 40/72 pegawai tidak punya
+  pendidikan tercatat. Pakai satu jabatan dasar
+  (2 pegawai tanpa `jabatan_id` perlu dilengkapi). Gaji di atas rentang
+  ditandai untuk ditinjau. Direktur menetapkan dan admin upah yang ditunjuk
+  menyiapkan draft. **`kepegawaian_kontrak` kosong (Q7) → tidak ada baseline
+  upah lama; penetapan pertama mulai dari nol.**
+- **Manpower:** guru lebih dulu; **jam mengajar per guru = input manual di
+  HRIS** (D25, karena `guru_id` pada jadwal HIBRO kosong semua). Jadwal,
+  durasi JP, dan 24 entri bertipe libur dari HIBRO bisa menjadi pembanding
+  setelah pemetaan divalidasi. Layanan non-guru memakai isian hari
+  efektif. Pooling FT/PT, cabang dan kompetensi; horizon 12 bulan, lead time
+  3 bulan. Shift asrama didukung; jam dan minimum petugas diisi saat
+  konfigurasi. Kapasitas saat ini sementara.
 - **Proyeksi dan anggaran:** snapshot HIBRO + asumsi manual; gap dari
   penugasan HIBRO + alokasi HRIS, tanpa menghitung ganda tenaga lintas unit.
   Anggaran mencakup pokok, tunjangan, THR, iuran pemberi kerja, dan biaya rekrut.

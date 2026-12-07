@@ -490,3 +490,37 @@ WHERE n.nspname = 'public'
     'rekap_absensi_ujian', 'salin_ujian'
   )
 ORDER BY 1, 2;
+
+
+-- ============================================================================
+-- Q15. LANJUTAN KECIL setelah hasil Q1-Q14 (ditambahkan 7 Des 2026)
+-- (a) Kalender ternyata punya is_hari_efektif: hitung pemakaiannya.
+-- (b) Jenjang pendidikan TERTINGGI per pegawai: dasar pemetaan D8.
+-- ============================================================================
+SELECT 'kalender' AS bagian, 'is_hari_efektif=true' AS item, count(*)::text AS nilai
+FROM public.akademik_kalender WHERE is_hari_efektif
+UNION ALL
+SELECT 'kalender', 'is_hari_efektif=false', count(*)::text
+FROM public.akademik_kalender WHERE NOT is_hari_efektif
+UNION ALL
+SELECT 'kalender', 'tipe=' || COALESCE(tipe, '(null)') || ' / efektif=' || is_hari_efektif::text, count(*)::text
+FROM public.akademik_kalender GROUP BY tipe, is_hari_efektif
+UNION ALL
+SELECT 'kalender', 'rentang tanggal', min(tanggal_mulai)::text || ' .. ' || max(COALESCE(tanggal_selesai, tanggal_mulai))::text
+FROM public.akademik_kalender
+UNION ALL
+SELECT 'pendidikan', 'pegawai punya baris pendidikan', count(DISTINCT kepegawaian_id)::text
+FROM public.kepegawaian_pendidikan_formal
+UNION ALL
+SELECT 'pendidikan', 'jenjang tertinggi=' || COALESCE(jenjang, '(null)'), count(*)::text
+FROM (
+  SELECT DISTINCT ON (kepegawaian_id) kepegawaian_id, jenjang
+  FROM public.kepegawaian_pendidikan_formal
+  ORDER BY kepegawaian_id,
+    CASE jenjang
+      WHEN 'SD' THEN 1 WHEN 'SMP' THEN 2 WHEN 'SMA' THEN 3 WHEN 'SMK' THEN 3
+      WHEN 'D1' THEN 4 WHEN 'D2' THEN 4 WHEN 'D3' THEN 5 WHEN 'D4' THEN 5
+      WHEN 'S1' THEN 6 WHEN 'S2' THEN 7 WHEN 'S3' THEN 8 ELSE 0
+    END DESC, tahun_lulus DESC NULLS LAST, id
+) t
+GROUP BY jenjang;

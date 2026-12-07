@@ -22,7 +22,7 @@
     "re:build-npm": "npm run clean && npm install && npm run build"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "packageManager": "yarn@1.22.22",
   "dependencies": {
@@ -41,6 +41,7 @@
     "@mui/x-data-grid": "^7.28.2",
     "@mui/x-date-pickers": "^7.28.2",
     "@mui/x-tree-view": "^7.28.1",
+    "@supabase/supabase-js": "^2.120.0",
     "autosuggest-highlight": "^3.3.4",
     "axios": "^1.8.4",
     "dayjs": "^1.11.13",

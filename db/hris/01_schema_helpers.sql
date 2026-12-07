@@ -90,22 +90,6 @@ comment on table hris.hris_access_grants is
 -- ---------------------------------------------------------------------------
 -- Helper
 -- ---------------------------------------------------------------------------
-create function hris.hris_current_employee_id()
-returns uuid
-language sql
-stable
-security definer
-set search_path = pg_catalog, pg_temp
-as $$
-  select u.kepegawaian_id
-  from public.users_hibro u
-  where u.id = auth.uid() and u.is_active is true
-  limit 1;
-$$;
-
-comment on function hris.hris_current_employee_id() is
-  'Join otoritatif auth.uid() -> users_hibro.id -> kepegawaian_id. Bukan pencocokan email.';
-
 create function hris.hris_has_permission(
   p_permission text,
   p_cabang_id uuid default null
@@ -126,12 +110,11 @@ as $$
       and g.valid_from <= current_date
       and (g.valid_to is null or g.valid_to >= current_date)
       and (g.cabang_id is null or g.cabang_id = p_cabang_id)
-      and hris.hris_current_employee_id() is not null
   );
 $$;
 
 comment on function hris.hris_has_permission(text, uuid) is
-  'Fail-closed: grant global (cabang_id NULL) berlaku untuk semua cabang; grant cabang hanya untuk cabang itu.';
+  'Otorisasi memakai auth.uid() dan mandat HRIS aktif. Role, status, dan relasi pegawai HIBRO bukan sumber izin. Grant cabang hanya berlaku untuk cabang itu.';
 
 create function hris.hris_require_permission(
   p_permission text,
