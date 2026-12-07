@@ -5,6 +5,7 @@ import { isActiveLink, isExternalLink } from 'minimal-shared/utils';
 import { usePathname } from 'src/routes/hooks';
 
 import { NavItem } from './nav-item';
+import { isNavSubtreeActive } from '../utils';
 import { navSectionClasses } from '../styles';
 import { NavUl, NavLi, NavCollapse } from '../components';
 
@@ -14,7 +15,9 @@ export function NavList({ data, depth, render, slotProps, checkPermissions, enab
   const pathname = usePathname();
   const navItemRef = useRef(null);
 
-  const isActive = isActiveLink(pathname, data.path, !!data.children);
+  const isActive = data.children
+    ? isNavSubtreeActive(pathname, data)
+    : isActiveLink(pathname, data.path, false);
 
   const { value: open, onFalse: onClose, onToggle } = useBoolean(isActive);
 
@@ -71,8 +74,8 @@ export function NavList({ data, depth, render, slotProps, checkPermissions, enab
       </NavCollapse>
     );
 
-  // Hidden item by role
-  if (data.allowedRoles && checkPermissions && checkPermissions(data.allowedRoles)) {
+  // Hidden item by role or permission
+  if (checkPermissions && checkPermissions(data.allowedRoles, data.permissionKey, data.permissionKeys)) {
     return null;
   }
 

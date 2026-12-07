@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perencanaan Pegawai · HSIBS</title>
+<style>
+:root{--navy:#102a43;--ink:#193247;--muted:#75879a;--line:#e5ebf0;--bg:#f4f7f9;--white:#fff;--teal:#087f78;--teal-soft:#e7f5f2;--amber:#a96508;--amber-soft:#fff4df;--red:#b83c45;--red-soft:#fff0f0;--blue:#4464cb;--shadow:0 12px 32px #102a4310}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}button,select,input{font:inherit}button{cursor:pointer}.layout{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr)}aside{background:#102a43;color:#d8e4ed;padding:25px 16px;display:flex;flex-direction:column;gap:28px}.brand{display:flex;gap:12px;align-items:center;padding:3px 7px 16px;border-bottom:1px solid #ffffff20}.mark{width:38px;height:38px;border-radius:12px;background:#e4b860;color:#102a43;display:grid;place-items:center;font-weight:800;font-size:14px}.brand b{display:block;color:white;font-size:14px}.brand small{color:#aabaca;font-size:11px}.navlabel{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#859caf;padding:0 10px;margin:0 0 8px}.nav{display:grid;gap:4px}.nav a{color:#c5d3de;text-decoration:none;padding:10px;border-radius:8px;display:flex;gap:12px;align-items:center;font-size:13px}.nav a.active{background:#ffffff17;color:#fff;font-weight:600}.ico{width:19px;text-align:center;color:#9bb0c0}.asidefoot{margin-top:auto;border-top:1px solid #ffffff20;padding:16px 8px 0;color:#aabaca;font-size:11px}main{min-width:0}.topbar{height:70px;background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 34px}.crumb{color:#8292a1;font-size:12px}.crumb b{color:var(--ink);font-weight:600}.user{display:flex;align-items:center;gap:10px;font-size:12px}.avatar{width:32px;height:32px;border-radius:50%;background:#e9f0ee;color:var(--teal);display:grid;place-items:center;font-weight:700}.content{max-width:1450px;margin:auto;padding:30px 34px 48px}.title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:24px}.eyebrow{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.title-row h1{font-size:25px;letter-spacing:-.03em;margin:4px 0 5px;color:var(--navy)}.sub{margin:0;color:var(--muted);font-size:13px}.actions{display:flex;gap:9px;align-items:center}.btn{border:1px solid var(--line);background:white;border-radius:8px;padding:9px 13px;color:#315064;font-size:12px;font-weight:600}.btn.primary{background:var(--teal);color:white;border-color:var(--teal)}.filters{display:flex;gap:10px;align-items:center;background:white;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:17px;box-shadow:var(--shadow)}.filters label{font-size:11px;color:var(--muted);margin:0 2px 0 7px}.filters select{border:0;background:#f6f8fa;padding:8px 30px 8px 10px;border-radius:6px;color:var(--ink);min-width:132px;font-size:12px;outline:none}.filters .period{margin-left:auto;color:var(--muted);font-size:11px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:17px}.card{background:white;border:1px solid var(--line);border-radius:10px;padding:17px 18px;box-shadow:var(--shadow);min-height:112px}.cardtop{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px}.cardicon{width:28px;height:28px;border-radius:8px;background:#f0f4f6;display:grid;place-items:center;color:var(--teal)}.value{font-size:27px;line-height:1.2;color:var(--navy);font-weight:700;margin:9px 0 3px;letter-spacing:-.04em}.value span{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}.delta{font-size:10px;color:var(--muted)}.delta.alert{color:var(--red)}.delta.good{color:var(--teal)}.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,.8fr);gap:15px;margin-bottom:17px}.panel{background:white;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);min-width:0}.panelhead{padding:16px 19px 13px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.panelhead h2{margin:0;color:var(--navy);font-size:14px}.panelhead p{margin:3px 0 0;font-size:11px;color:var(--muted)}.linkbtn{border:0;background:none;color:var(--teal);font-weight:600;font-size:11px}.chartwrap{padding:18px 19px 15px}.chart{height:154px;display:flex;align-items:end;gap:12px;padding:0 6px 23px;border-bottom:1px solid var(--line);position:relative}.chart:before,.chart:after{content:"";position:absolute;left:0;right:0;border-top:1px dashed #e9eef2}.chart:before{top:35%}.chart:after{top:68%}.month{flex:1;height:100%;display:flex;align-items:end;justify-content:center;gap:4px;position:relative;z-index:1}.bar{width:min(18px,40%);border-radius:4px 4px 0 0;background:#6bb9ae;min-height:3px}.bar.need{background:#d8e2e8}.bar.current{background:#12877d}.month span{position:absolute;top:calc(100% + 8px);font-size:10px;color:#81909c}.legend{display:flex;gap:17px;color:var(--muted);font-size:10px;margin-top:13px}.dot{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:5px}.method{padding:15px 17px}.method h3{font-size:12px;margin:0 0 10px;color:var(--navy)}.methodrow{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #edf1f4}.methodrow:last-of-type{border-bottom:0}.stepnum{background:#e9f5f2;color:var(--teal);width:22px;height:22px;flex:none;border-radius:7px;display:grid;place-items:center;font-weight:700;font-size:10px}.methodrow b{font-size:11px;display:block}.methodrow small{display:block;color:var(--muted);font-size:10px;margin-top:2px}.note{font-size:10px;color:#8b6a30;background:var(--amber-soft);border-radius:7px;padding:9px 10px;margin-top:10px}.tablepanel{margin-top:0}.tabletools{display:flex;align-items:center;gap:8px}.search{border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:11px;width:175px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px}th{text-align:left;padding:11px 14px;font-size:10px;text-transform:uppercase;letter-spacing:.055em;color:#83919d;background:#fafbfc;font-weight:650;border-bottom:1px solid var(--line)}td{padding:12px 14px;border-bottom:1px solid #edf1f4;font-size:11px;vertical-align:middle}tr:last-child td{border-bottom:0}tbody tr{cursor:pointer}tbody tr:hover{background:#f9fbfc}.role{font-weight:650;color:#203b50;font-size:12px}.muted{color:var(--muted);font-size:10px}.num{font-variant-numeric:tabular-nums;font-weight:600}.pill{font-size:10px;border-radius:20px;padding:4px 8px;display:inline-block;font-weight:650}.pill.gap{background:var(--red-soft);color:var(--red)}.pill.ok{background:var(--teal-soft);color:var(--teal)}.pill.warn{background:var(--amber-soft);color:var(--amber)}.ratio{color:#576d7f;font-variant-numeric:tabular-nums}.student{display:flex;align-items:center;gap:7px}.student strong{font-size:11px}.detail{position:fixed;inset:0;background:#102a4350;display:none;align-items:center;justify-content:center;padding:20px;z-index:5}.detail.open{display:flex}.modal{background:white;border-radius:14px;width:min(540px,100%);box-shadow:0 24px 70px #102a4340;overflow:hidden}.modalhead{padding:20px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}.modalhead h2{font-size:17px;color:var(--navy);margin:0}.close{border:0;background:#f1f4f6;width:28px;height:28px;border-radius:7px}.modalbody{padding:20px 22px}.modalbody p{color:var(--muted);font-size:12px;margin:0 0 17px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{border:1px solid var(--line);border-radius:8px;padding:12px}.stat small{display:block;color:var(--muted);font-size:10px}.stat b{display:block;color:var(--navy);font-size:18px;margin-top:4px}.modalfoot{padding:13px 22px;background:#fafbfc;display:flex;justify-content:flex-end;gap:8px}.footnote{font-size:10px;color:#8b6a30;padding:13px 18px;border-top:1px solid var(--line);background:#fffaf0}
+@media(max-width:1000px){.layout{grid-template-columns:205px minmax(0,1fr)}.content{padding:24px 20px}.topbar{padding:0 20px}.cards{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:700px){.layout{display:block}aside{display:none}.topbar{height:58px;padding:0 15px}.content{padding:20px 14px}.title-row{display:block}.actions{margin-top:14px}.filters{flex-wrap:wrap}.filters .period{width:100%;margin:5px 0 0}.filters select{flex:1;min-width:120px}.cards{gap:9px}.card{padding:13px;min-height:101px}.value{font-size:24px}.panelhead{padding:14px}.search{width:125px}.title-row h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand"><div class="mark">HSI</div><div><b>HSI Boarding School</b><small>Human Resource System</small></div></div>
+  <div><div class="navlabel">Menu HRIS</div><nav class="nav">
+   <a href="#"><span class="ico">◫</span>Dashboard</a><a href="#"><span class="ico">♙</span>Data Pegawai</a><a href="#"><span class="ico">▤</span>Kontrak & Penugasan</a><a class="active" href="#"><span class="ico">◷</span>Perencanaan Pegawai</a><a href="#"><span class="ico">＋</span>Rekrutmen</a><a href="#"><span class="ico">▦</span>Absensi & Cuti</a><a href="#"><span class="ico">⚙</span>Pengaturan</a>
+  </nav></div>
+  <div class="asidefoot">HSIBS · Modul Perencanaan<br>Data contoh untuk pratinjau</div>
+</aside>
+<main>
+ <header class="topbar"><div class="crumb">HRIS <span> / </span> Perencanaan & Pemetaan Pegawai <span> / </span> <b>Ringkasan</b></div><div class="user"><div class="avatar">FM</div><span>Fauzi M. Noor</span></div></header>
+ <div class="content">
+  <div class="title-row"><div><div class="eyebrow">Perencanaan tenaga kerja</div><h1>Pemetaan Pegawai</h1><p class="sub">Bandingkan kebutuhan tenaga, kapasitas pegawai, dan rasio pembinaan santri.</p></div><div class="actions"><button class="btn" id="exportBtn">↓ &nbsp;Unduh laporan</button><button class="btn primary" id="newBtn">＋ &nbsp;Ajukan kebutuhan</button></div></div>
+  <section class="filters">
+   <label for="year">Tahun</label><select id="year"><option>2027</option><option>2026</option></select>
+   <label for="month">Bulan</label><select id="month"><option value="0">Januari</option><option value="1">Februari</option><option value="2">Maret</option><option value="3">April</option><option value="4">Mei</option><option value="5">Juni</option><option value="6" selected>Juli</option><option value="7">Agustus</option><option value="8">September</option><option value="9">Oktober</option><option value="10">November</option><option value="11">Desember</option></select>
+   <label for="campus">Kampus</label><select id="campus"><option>Semua kampus</option><option>Purworejo</option><option>Bekasi</option><option>Sukabumi</option></select>
+   <label for="division">Divisi</label><select id="division"><option>Semua divisi</option><option>Pendidikan</option><option>Kesiswaan</option><option>Pengasuhan</option><option>TU & Kepegawaian</option></select>
+   <div class="period">Periode rencana <b>2027</b></div>
+  </section>
+  <section class="cards">
+   <div class="card"><div class="cardtop">Kebutuhan pegawai <span class="cardicon">♙</span></div><div class="value" id="needKpi">54 <span>orang</span></div><div class="delta">Untuk semua peran dan kampus terpilih</div></div>
+   <div class="card"><div class="cardtop">Pegawai tersedia <span class="cardicon">✓</span></div><div class="value" id="availableKpi">47 <span>orang</span></div><div class="delta">Dihitung dari penugasan aktif</div></div>
+   <div class="card"><div class="cardtop">Kekurangan <span class="cardicon">!</span></div><div class="value" id="gapKpi">7 <span>orang</span></div><div class="delta alert">3 peran membutuhkan tindak lanjut</div></div>
+   <div class="card"><div class="cardtop">Santri terlayani <span class="cardicon">⌂</span></div><div class="value" id="studentKpi">286 <span>santri</span></div><div class="delta">Rasio pengasuhan gabungan 1 : 24</div></div>
+  </section>
+  <section class="grid">
+   <div class="panel"><div class="panelhead"><div><h2>Perubahan kebutuhan pegawai</h2><p>Kebutuhan dan pegawai tersedia per bulan</p></div><button class="linkbtn">2027 · 12 bulan ⌄</button></div>
+    <div class="chartwrap"><div class="chart" id="chart"></div><div class="legend"><span><i class="dot" style="background:#d8e2e8"></i>Kebutuhan</span><span><i class="dot" style="background:#12877d"></i>Tersedia</span></div></div>
+   </div>
+   <div class="panel"><div class="panelhead"><div><h2>Dasar pemetaan</h2><p>Peran dihitung sesuai kebutuhan tugasnya</p></div></div>
+    <div class="method">
+     <div class="methodrow"><div class="stepnum">1</div><div><b>Rasio santri</b><small>Musyrif/ah dihitung dari santri dan standar rasio yang disetujui.</small></div></div>
+     <div class="methodrow"><div class="stepnum">2</div><div><b>Beban kerja</b><small>Wakasis, Wakakur, guru, TU dan peran lain dari jam tugas.</small></div></div>
+     <div class="methodrow"><div class="stepnum">3</div><div><b>Kapasitas tersedia</b><small>Pegawai aktif, kompetensi, kampus dan masa penugasan.</small></div></div>
+     <div class="note">Rasio di prototipe adalah data simulasi. Admin HRIS menetapkan nilai resmi HSIBS.</div>
+    </div>
+   </div>
+  </section>
+  <section class="panel tablepanel">
+   <div class="panelhead"><div><h2>Kebutuhan berdasarkan peran</h2><p>Klik satu baris untuk melihat rincian perhitungan</p></div><div class="tabletools"><input class="search" id="search" placeholder="⌕  Cari peran atau kampus"><button class="btn">Atur kolom</button></div></div>
+   <div class="tablewrap"><table><thead><tr><th>Kampus</th><th>Peran / Jabatan</th><th>Dasar hitung</th><th>Santri</th><th>Standar rasio</th><th>Butuh</th><th>Tersedia</th><th>Selisih</th><th>Status</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  </section>
+ </div>
+<section class="content" id="upah" hidden>
+<div class="title-row"><div><h1>Struktur &amp; Skala Upah</h1><p class="sub">Simulasi berdasarkan panduan pengisian. Parameter dan nominal adalah contoh.</p></div></div>
+<div class="panel"><div class="panelhead"><h2>Parameter struktur upah</h2></div>
+<div class="filters" id="payParams" style="flex-wrap:wrap;margin:0"></div></div>
+<div class="panel tablepanel" style="margin-top:16px"><div class="panelhead"><h2>Rentang upah per golongan</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Golongan</th><th>Skor</th><th>Minimum</th><th>Tengah</th><th>Maksimum</th></tr></thead><tbody id="payBands"></tbody></table></div></div>
+<div class="panel" style="margin-top:16px"><div class="panelhead"><h2>Evaluasi jabatan dan posisi gaji</h2></div>
+<div class="filters" id="payInputs" style="flex-wrap:wrap;margin:0"></div><div style="padding:16px" id="payResult" aria-live="polite"></div></div>
+<div class="panel" style="margin-top:16px"><div class="panelhead"><h2>Pemeriksaan gaji pokok terhadap UMK simulasi</h2><button type="button" class="btn" id="payAdd">Tambah pegawai</button></div>
+<p style="padding:0 16px">Daftar gaji aktual untuk memeriksa selisih terhadap UMK simulasi. Proyeksi anggaran memakai jumlah pegawai per golongan pada tabel berikutnya.</p>
+<div class="tablewrap"><table><thead><tr><th>Kode</th><th>Golongan</th><th>Gaji pokok aktual</th><th>Proyeksi nilai tengah</th><th>Selisih terhadap UMK</th><th></th></tr></thead><tbody id="payRoster"></tbody></table></div>
+<div style="padding:16px" id="payTotals" aria-live="polite"></div></div>
+<div class="panel" style="margin-top:16px"><div class="panelhead"><h2>Simulasi anggaran gaji per golongan</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Golongan</th><th>Jumlah pegawai</th><th>Nilai tengah lama</th><th>Nilai tengah baru</th><th>Total bulanan lama</th><th>Total bulanan baru</th></tr></thead><tbody id="payBudget"></tbody></table></div>
+<div style="padding:16px" id="payBudgetTotal" aria-live="polite"></div></div>
+</section></main>
+</div>
+<div class="detail" id="detail"><div class="modal"><div class="modalhead"><div><div class="eyebrow">Rincian kebutuhan</div><h2 id="modalTitle">Rincian Peran</h2></div><button class="close" id="close">×</button></div><div class="modalbody"><p id="modalDesc"></p><div class="stats" id="modalStats"></div></div><div class="footnote">Angka rasio dan kapasitas pada layar ini merupakan simulasi untuk menunjukkan rancangan. Standar final diatur HSIBS.</div><div class="modalfoot"><button class="btn" id="close2">Tutup</button><button class="btn primary" id="newFromModal">Buat tindak lanjut</button></div></div></div>
+<script>
+const rows=[
+ {campus:"Purworejo",division:"Pengasuhan",role:"Musyrif Ikhwan",basis:"Rasio santri",students:96,ratio:12,need:8,available:7,method:"Rasio santri aktif ÷ standar rasio pembinaan",note:"Santri ikhwan dalam cakupan pengasuhan kampus."},
+ {campus:"Purworejo",division:"Pengasuhan",role:"Musyrifah Akhwat",basis:"Rasio santri",students:48,ratio:12,need:4,available:4,method:"Rasio santri aktif ÷ standar rasio pembinaan",note:"Santri akhwat dalam cakupan pengasuhan kampus."},
+ {campus:"Purworejo",division:"Pendidikan",role:"Wakil Kepala Sekolah bidang Kesiswaan",basis:"Beban tugas",students:144,ratio:null,need:1,available:1,method:"Penetapan struktur dan lingkup tanggung jawab",note:"Jabatan struktural. Usulan kebutuhan mengikuti struktur organisasi yang berlaku."},
+ {campus:"Purworejo",division:"Pendidikan",role:"Wakil Kepala Sekolah bidang Kurikulum",basis:"Beban tugas",students:144,ratio:null,need:1,available:0,method:"Penetapan struktur dan lingkup tanggung jawab",note:"Jabatan struktural. Kebutuhan belum terisi pada simulasi ini."},
+ {campus:"Purworejo",division:"Pendidikan",role:"Guru Mata Pelajaran",basis:"Beban kerja",students:144,ratio:null,need:12,available:10,method:"Total jam mengajar dan tugas ÷ kapasitas jam efektif",note:"Komposisi guru nantinya dapat dirinci per mata pelajaran."},
+ {campus:"Bekasi",division:"Pendidikan",role:"Musyrif Ikhwan",basis:"Rasio santri",students:24,ratio:12,need:2,available:2,method:"Rasio santri aktif ÷ standar rasio pembinaan",note:"Santri dalam cakupan pengasuhan kampus."},
+ {campus:"Bekasi",division:"TU & Kepegawaian",role:"Staf Administrasi PKBM",basis:"Beban kerja",students:24,ratio:null,need:2,available:1,method:"Total jam layanan dan administrasi ÷ kapasitas efektif",note:"Pemetaan mempertimbangkan jam layanan dan tugas administratif."},
+ {campus:"Sukabumi",division:"Pengasuhan",role:"Musyrif Ikhwan",basis:"Rasio santri",students:70,ratio:14,need:5,available:4,method:"Rasio santri aktif ÷ standar rasio pembinaan",note:"Rasio simulasi disesuaikan sementara untuk contoh tampilan."},
+ {campus:"Sukabumi",division:"Pengasuhan",role:"Musyrifah Akhwat",basis:"Rasio santri",students:20,ratio:10,need:2,available:2,method:"Rasio santri aktif ÷ standar rasio pembinaan",note:"Rasio simulasi disesuaikan sementara untuk contoh tampilan."},
+ {campus:"Sukabumi",division:"Pendidikan",role:"Wakil Kepala Sekolah bidang Kurikulum",basis:"Beban tugas",students:90,ratio:null,need:1,available:1,method:"Penetapan struktur dan lingkup tanggung jawab",note:"Jabatan struktural mengikuti struktur organisasi kampus."},
+ {campus:"Sukabumi",division:"Pendidikan",role:"Guru Mata Pelajaran",basis:"Beban kerja",students:90,ratio:null,need:8,available:7,method:"Total jam mengajar dan tugas ÷ kapasitas efektif",note:"Kebutuhan akhir dapat dirinci per mata pelajaran."},
+ {campus:"Sukabumi",division:"TU & Kepegawaian",role:"Staf Administrasi PKBM",basis:"Beban kerja",students:90,ratio:null,need:2,available:2,method:"Total jam layanan dan administrasi ÷ kapasitas efektif",note:"Kapasitas ditentukan dari jam layanan dan tugas."}
+];
+const months=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+function renderChart(){let i=+document.getElementById('month').value;document.getElementById('chart').innerHTML=months.map((m,j)=>{let n=49+Math.round(3*Math.sin(j*.7)+j*.45),a=n-(j===6?7:(j%4===1?3:2));return '<div class="month"><i class="bar need" style="height:'+n*1.7+'px"></i><i class="bar current" style="height:'+a*1.7+'px"></i><span>'+m+'</span></div>'}).join('')}
+function render(){const campus=document.getElementById('campus').value,div=document.getElementById('division').value,search=document.getElementById('search').value.toLowerCase();let list=rows.filter(r=>(campus==="Semua kampus"||r.campus===campus)&&(div==="Semua divisi"||r.division===div)&&(!search||(r.role+" "+r.campus).toLowerCase().includes(search)));document.getElementById('tbody').innerHTML=list.map(r=>{let gap=Math.max(0,r.need-r.available),status=gap?"Perlu tindak lanjut":"Terpenuhi";return '<tr data-role="'+rows.indexOf(r)+'"><td>'+r.campus+'</td><td><div class="role">'+r.role+'</div><div class="muted">'+r.division+'</div></td><td>'+r.basis+'</td><td><div class="student"><strong>'+r.students+'</strong><span class="muted">santri</span></div></td><td class="ratio">'+(r.ratio?'1 : '+r.ratio:'—')+'</td><td class="num">'+r.need+'</td><td class="num">'+r.available+'</td><td class="num" style="color:'+(gap?'var(--red)':'var(--teal)')+'">'+gap+'</td><td><span class="pill '+(gap?'gap':'ok')+'">'+status+'</span></td></tr>'}).join('');document.querySelectorAll('#tbody tr').forEach(tr=>tr.onclick=()=>openDetail(rows[+tr.dataset.role]));let totalNeed=list.reduce((s,r)=>s+r.need,0),totalHave=list.reduce((s,r)=>s+r.available,0),students=list.filter(r=>r.ratio).reduce((s,r)=>s+r.students,0),care=list.filter(r=>r.ratio).reduce((s,r)=>s+r.available,0);document.getElementById('needKpi').innerHTML=totalNeed+' <span>orang</span>';document.getElementById('availableKpi').innerHTML=totalHave+' <span>orang</span>';document.getElementById('gapKpi').innerHTML+='' ;document.getElementById('gapKpi').innerHTML=Math.max(totalNeed-totalHave,0)+' <span>orang</span>';document.getElementById('studentKpi').innerHTML=students+' <span>santri</span>';let ratioText=care?Math.round(students/care):0;document.querySelector('#studentKpi').parentElement.querySelector('.delta').textContent='Rasio pengasuhan gabungan 1 : '+ratioText}
+function openDetail(r){document.getElementById('modalTitle').textContent=r.role+' · '+r.campus;document.getElementById('modalDesc').textContent=r.note;document.getElementById('modalStats').innerHTML='<div class="stat"><small>Dasar hitung</small><b style="font-size:13px">'+r.basis+'</b></div><div class="stat"><small>Metode</small><b style="font-size:12px">'+r.method+'</b></div><div class="stat"><small>Santri dalam cakupan</small><b>'+r.students+' santri</b></div><div class="stat"><small>Standar rasio</small><b>'+(r.ratio?'1 : '+r.ratio:'Tidak memakai rasio')+'</b></div><div class="stat"><small>Kebutuhan</small><b>'+r.need+' orang</b></div><div class="stat"><small>Tersedia / kekurangan</small><b>'+r.available+' / '+Math.max(0,r.need-r.available)+'</b></div>';document.getElementById('detail').classList.add('open')}
+document.getElementById('month').onchange=renderChart;document.getElementById('campus').onchange=render;document.getElementById('division').onchange=render;document.getElementById('search').oninput=render;document.getElementById('close').onclick=()=>document.getElementById('detail').classList.remove('open');document.getElementById('close2').onclick=()=>document.getElementById('detail').classList.remove('open');document.getElementById('detail').onclick=e=>{if(e.target.id==='detail')e.currentTarget.classList.remove('open')};document.getElementById('newBtn').onclick=()=>alert('Form pengajuan kebutuhan akan dibuka di sini.');document.getElementById('newFromModal').onclick=()=>alert('Tindak lanjut akan dibuat dari rincian peran ini.');document.getElementById('exportBtn').onclick=()=>alert('Unduh laporan akan tersedia di aplikasi HRIS.');render();renderChart();
+</script>
+
+<script>
+const pay = document.getElementById('upah');
+const planning = document.querySelector('main .content');
+const planningLink = Array.from(document.querySelectorAll('.nav a')).find(link => link.textContent.includes('Perencanaan Pegawai'));
+const payLink = document.createElement('a');
+payLink.href = '#struktur-upah';
+payLink.textContent = 'Struktur & Skala Upah';
+planningLink.after(payLink);
+function showPay(open) {
+  planning.hidden = open;
+  pay.hidden = !open;
+  payLink.classList.toggle('active', open);
+  planningLink.classList.toggle('active', !open);
+  document.querySelector('.crumb b').textContent = open ? 'Struktur & Skala Upah' : 'Ringkasan';
+}
+payLink.onclick = event => { event.preventDefault(); showPay(true); };
+planningLink.onclick = event => { event.preventDefault(); showPay(false); };
+const factors = ['Pendidikan','Pengalaman','Tanggung jawab','Kompleksitas','Kondisi kerja'];
+function numberField(id,label,value,min,max) {
+  return '<label>'+label+' <input style="width:100px" type="number" id="'+id+'" value="'+value+'" min="'+min+'" max="'+max+'" required></label>';
+}
+document.getElementById('payParams').innerHTML = [
+  numberField('base','UMK dasar',5000000,1,1e9),numberField('next','UMK simulasi',5325000,1,1e9),
+  numberField('step','Jarak golongan (%)',20,0,100),numberField('spread','Lebar rentang (%)',40,0,100),
+  numberField('tenureRate','Kenaikan per tahun (%)',4,0,100), ...['SMA','D3','S1'].map((level,i)=>numberField('edu'+level,'Tambahan '+level+' (%)',[0,5,10][i],0,100))
+].join('');
+document.getElementById('payInputs').innerHTML = '<label>Jabatan <select>'+Array.from(new Set(rows.map(row=>row.role))).map(role=>'<option>'+role+'</option>').join('')+'</select></label>'+
+  factors.map((name,i)=>numberField('w'+i,'Bobot '+name+' (%)',[20,20,25,20,15][i],0,100)+numberField('l'+i,'Level '+name,3,1,5)).join('')+
+  numberField('years','Masa kerja (tahun)',2,0,100)+ '<label>Pendidikan pegawai <select id="payEducation"><option>SMA</option><option>D3</option><option>S1</option></select></label>' +numberField('currentPay','Gaji pokok',4200000,0,1e9);
+const roster = document.getElementById('payRoster');
+function addPayRow(code, grade, salary) {
+  const row = roster.insertRow();
+  row.innerHTML = '<td><input aria-label="Kode pegawai" size="8"></td><td><select aria-label="Golongan">'+['I','II','III','IV','V'].map(g=>'<option>'+g+'</option>').join('')+'</select></td><td><input type="number" min="0" required aria-label="Gaji pokok"></td><td></td><td></td><td><button type="button" class="btn">Hapus</button></td>';
+  row.cells[0].firstChild.value = code;
+  row.cells[1].firstChild.selectedIndex = grade;
+  row.cells[2].firstChild.value = salary;
+  row.querySelector('button').onclick = () => { row.remove(); calculatePay(); };
+}
+addPayRow('P-01',0,3200000);
+addPayRow('P-02',2,4500000);
+addPayRow('P-03',3,6200000);
+document.getElementById('payAdd').onclick = () => { addPayRow('',0,0); calculatePay(); };
+const payGrades = ['I','II','III','IV','V'];
+const budget = document.getElementById('payBudget');
+budget.innerHTML = payGrades.map((grade,i)=>'<tr><td>'+grade+'</td><td>'+
+  numberField('payCount'+i,'Pegawai golongan '+grade,[70,30,12,6,2][i],0,100000)+
+  '</td><td></td><td></td><td></td><td></td></tr>').join('');
+function payBands(base, step, spread) {
+  let min = base;
+  return payGrades.map(()=>{
+    const max = Math.round(min*(1+spread));
+    const band = {min,max,mid:Math.round((min+max)/2)};
+    min = Math.round(min*(1+step));
+    return band;
+  });
+}
+const rupiah = new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0});
+function calculatePay() {
+  const result = document.getElementById('payResult');
+  const body = document.getElementById('payBands');
+  const totals = document.getElementById('payTotals');
+  const budgetTotal = document.getElementById('payBudgetTotal');
+  budgetTotal.textContent = '';
+  for (const row of budget.rows) for (const cell of Array.from(row.cells).slice(2)) cell.textContent = '';
+  totals.textContent = '';
+  for (const row of roster.rows) { row.cells[3].textContent = ''; row.cells[4].textContent = ''; }
+  if ([...pay.querySelectorAll('input')].some(input=>!input.validity.valid)) {
+    body.innerHTML = '';
+    result.textContent = 'Lengkapi input dan periksa batas nilainya.';
+    return;
+  }
+  const n = id => document.getElementById(id).valueAsNumber;
+  const limits = [180,260,340,420,500];
+  const grades = ['I','II','III','IV','V'];
+  const oldBands = payBands(n('base'), n('step')/100, n('spread')/100);
+  const newBands = payBands(n('next'), n('step')/100, n('spread')/100);
+  body.innerHTML = oldBands.map((band,i)=>'<tr><td>'+grades[i]+'</td><td>'+(i ? limits[i-1]+1 : 100)+'–'+limits[i]+'</td>'+
+    [band.min,band.mid,band.max].map(v=>'<td>'+rupiah.format(v)+'</td>').join('')+'</tr>').join('');
+  let actualTotal = 0, gapTotal = 0, below = 0;
+  for (const row of roster.rows) {
+    const salary = row.cells[2].firstChild.valueAsNumber;
+    const grade = row.cells[1].firstChild.selectedIndex;
+    const gap = Math.max(0,n('next')-salary);
+    row.cells[3].textContent = rupiah.format(newBands[grade].mid);
+    row.cells[4].textContent = rupiah.format(gap);
+    actualTotal += salary;
+    gapTotal += gap;
+    below += Number(gap > 0);
+  }
+  totals.textContent = roster.rows.length+' pegawai · Total gaji pokok tercatat '+rupiah.format(actualTotal)+' · '+below+' di bawah UMK simulasi · Total selisih '+rupiah.format(gapTotal);
+  let oldTotal = 0, newTotal = 0, countTotal = 0;
+  for (const [i,row] of Array.from(budget.rows).entries()) {
+    const count = n('payCount'+i);
+    const oldSub = count*oldBands[i].mid, newSub = count*newBands[i].mid;
+    [oldBands[i].mid,newBands[i].mid,oldSub,newSub].forEach((value,j)=>row.cells[j+2].textContent=rupiah.format(value));
+    oldTotal += oldSub;
+    newTotal += newSub;
+    countTotal += count;
+  }
+  budgetTotal.textContent = countTotal+' pegawai · Bulanan '+rupiah.format(oldTotal)+' → '+rupiah.format(newTotal)+
+    ' · Selisih bulanan '+rupiah.format(newTotal-oldTotal)+' · Tahunan '+rupiah.format(oldTotal*12)+' → '+rupiah.format(newTotal*12);
+  const weights = factors.map((_, i)=>n('w'+i));
+  const total = weights.reduce((a,b)=>a+b,0);
+  if(total!==100){result.textContent='Total bobot '+total+'%. Isi hingga 100% untuk menghitung golongan.';return;}
+  const score = Math.round(weights.reduce((sum,w,i)=>sum+w*n('l'+i),0));
+  const index = limits.findIndex(limit=>score<=limit);
+  const band = oldBands[index];
+  const target = Math.min(band.max,Math.round(band.min*(1+(n('years')*n('tenureRate')+n('edu'+document.getElementById('payEducation').value))/100)));
+  const status = n('currentPay')<target?'Di bawah skala':n('currentPay')>band.max?'Di atas rentang':'Sesuai';
+  result.textContent = 'Skor '+score+' · Golongan '+grades[index]+' · Skala pembanding '+rupiah.format(target)+' · '+status+
+    ' · Perubahan UMK simulasi '+((n('next')-n('base'))/n('base')*100).toFixed(2)+'% · Selisih gaji pokok terhadap UMK simulasi '+rupiah.format(Math.max(0,n('next')-n('currentPay')));
+}
+pay.addEventListener('input',calculatePay);
+pay.addEventListener('change',calculatePay);
+calculatePay();
+</script></body></html>

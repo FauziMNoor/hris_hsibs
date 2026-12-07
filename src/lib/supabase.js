@@ -11,8 +11,13 @@ export async function hrisRpc(name, args) {
 
   const { data, error } = await supabase.schema('hris').rpc(name, args);
   if (error) {
+    if (error.code === 'PGRST106' || error.code === 'PGRST202') {
+      throw new Error(
+        'API database HRIS belum tersedia di Supabase yang terhubung.'
+      );
+    }
     if (error.code === '42501') throw new Error('Mandat HRIS tidak mengizinkan tindakan ini.');
-    if (error.message.startsWith('hris:')) throw new Error(error.message.slice(6));
+    if (error.message?.startsWith('hris:')) throw new Error(error.message.slice(6));
     throw new Error('Layanan HRIS gagal merespons. Coba lagi atau hubungi pengelola.');
   }
   return data;

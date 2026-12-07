@@ -45,17 +45,24 @@ export function NavSectionHorizontal({
         {...other}
       >
         <NavUl sx={{ flexDirection: 'row', gap: 'var(--nav-item-gap)' }}>
-          {data.map((group) => (
-            <Group
-              key={group.subheader ?? group.items[0].title}
-              render={render}
-              cssVars={cssVars}
-              items={group.items}
-              slotProps={slotProps}
-              checkPermissions={checkPermissions}
-              enabledRootRedirect={enabledRootRedirect}
-            />
-          ))}
+          {data.map((group) => {
+            // Check if group should be hidden based on allowedRoles or permissionKey
+            if (checkPermissions && checkPermissions(group.allowedRoles, group.permissionKey)) {
+              return null;
+            }
+
+            return (
+              <Group
+                key={group.subheader ?? group.items[0].title}
+                render={render}
+                cssVars={cssVars}
+                items={group.items}
+                slotProps={slotProps}
+                checkPermissions={checkPermissions}
+                enabledRootRedirect={enabledRootRedirect}
+              />
+            );
+          })}
         </NavUl>
       </Nav>
     </Scrollbar>

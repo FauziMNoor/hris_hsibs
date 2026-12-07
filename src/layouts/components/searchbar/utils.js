@@ -26,6 +26,28 @@ export function flattenNavSections(navSections) {
 
 // ----------------------------------------------------------------------
 
+// Saring data navigasi dengan aturan yang sama dengan NavSection (port dari HIBRO):
+// - section: checkPermissions(allowedRoles, permissionKey)
+// - item/children: checkPermissions(allowedRoles, permissionKey, permissionKeys)
+// Dipakai untuk live search (⌘K) agar hanya menu yang boleh diakses user.
+export function filterNavSectionsByPermissions(navSections, checkPermissions) {
+  if (!checkPermissions || !Array.isArray(navSections)) return navSections ?? [];
+
+  const filterItems = (items) =>
+    items
+      .filter(
+        (item) => !checkPermissions(item.allowedRoles, item.permissionKey, item.permissionKeys)
+      )
+      .map((item) => (item.children ? { ...item, children: filterItems(item.children) } : item));
+
+  return navSections
+    .filter((section) => !checkPermissions(section.allowedRoles, section.permissionKey))
+    .map((section) => ({ ...section, items: filterItems(section.items ?? []) }))
+    .filter((section) => section.items.length > 0);
+}
+
+// ----------------------------------------------------------------------
+
 export function applyFilter({ inputData, query }) {
   if (!query) return inputData;
 

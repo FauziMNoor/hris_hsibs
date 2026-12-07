@@ -191,6 +191,20 @@ export function activityRequirement(activity, policy, options = {}) {
   const adjustedHours = baseHours / factor;
   const bufferedHours = useBuffer ? adjustedHours * (1 + policy.bufferRate) : adjustedHours;
 
+  if (bufferedHours === 0 && options.allowZeroWithoutCapacity) {
+    return ok({
+      name: activity.name,
+      workType,
+      poolKey: activity.poolKey ?? workType,
+      baseHours,
+      adjustedHours,
+      bufferedHours,
+      capacityHours: null,
+      exactStaff: 0,
+      headcount: 0,
+    });
+  }
+
   const capacity = capacityForWorkType(
     workType,
     policy,
@@ -244,7 +258,7 @@ function normalizeMonths(months) {
  *   pools?: Array<{key: string, workType: 'FT'|'PT'}>
  * }} input
  */
-export function projectMonthly({ activities, policy, months, pools }) {
+export function projectMonthly({ activities, policy, months, pools, allowZeroWithoutCapacity = false }) {
   const monthList = normalizeMonths(months);
   const reasons = [];
 
@@ -259,7 +273,7 @@ export function projectMonthly({ activities, policy, months, pools }) {
   };
 
   const invalidMonth = monthList.find((month) => !Number.isFinite(month.days) || month.days <= 0);
-  if (invalidMonth) {
+  if (invalidMonth && !allowZeroWithoutCapacity) {
     pushReason({
       code: 'HARI_KERJA_TIDAK_VALID',
       message: `Hari kerja ${invalidMonth.label} harus > 0.`,
@@ -282,7 +296,11 @@ export function projectMonthly({ activities, policy, months, pools }) {
     }
 
     const requirement = activityRequirement(activity, policy, {
-      effectiveDaysPerMonth: policy?.effectiveDaysPerMonth,
+      effectiveDaysPerMonth: policy?.effectiveDaysPerMonth ??
+        (allowZeroWithoutCapacity
+          ? monthList.find((month) => activityActiveInMonth(activity, month.month) && month.days > 0)?.days
+          : undefined),
+      allowZeroWithoutCapacity,
     });
     if (requirement.status !== 'ok') {
       requirement.reasons.forEach((reason) => pushReason({ ...reason, activity: activity.name }));
@@ -322,6 +340,10 @@ export function projectMonthly({ activities, policy, months, pools }) {
 
     for (const pool of poolList) {
       const hours = hoursByPool.get(pool.key);
+      if (hours === 0 && allowZeroWithoutCapacity) {
+        headcountByPool[pool.key] = 0;
+        continue;
+      }
       const capacity = capacityForWorkType(pool.workType, policy, month.days);
 
       if (capacity.status !== 'ok') {

@@ -13,7 +13,8 @@ export function GuestGuard({ children }) {
   if (loading) return <SplashScreen />;
   if (authenticated) {
     const returnTo = searchParams.get('returnTo');
-    const destination = returnTo === paths.dashboard.manpower ? returnTo : paths.dashboard.root;
+    const allowed = [paths.dashboard.wageScale, paths.dashboard.staffingMap];
+    const destination = allowed.includes(returnTo) ? returnTo : paths.dashboard.root;
     return <Navigate to={destination} replace />;
   }
   return children;

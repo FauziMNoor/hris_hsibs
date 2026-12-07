@@ -1,6 +1,43 @@
 -- D25: input manual jam guru dalam skenario/cabang yang diizinkan.
 begin;
 
+-- Sebagian instalasi fondasi sudah punya tabel ini dari migrasi 04.
+-- Pertahankan baris yang ada; instalasi fondasi lain membuat tabelnya di sini.
+create table if not exists hris.hris_teacher_monthly_workloads (
+  id            uuid constraint hris_teacher_monthly_workloads_pkey primary key default gen_random_uuid(),
+  scenario_id   uuid not null,
+  pegawai_id    uuid not null,
+  cabang_id     uuid not null,
+  period_month  date not null,
+  teaching_hours numeric(10,2) not null,
+  note          text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  constraint hris_teacher_monthly_workloads_month_check
+    check (isfinite(period_month) and extract(day from period_month) = 1),
+  constraint hris_teacher_monthly_workloads_hours_check
+    check (teaching_hours >= 0 and teaching_hours <> 'NaN'::numeric),
+  constraint hris_teacher_monthly_workloads_cell_key
+    unique (scenario_id, period_month, cabang_id, pegawai_id),
+  constraint hris_teacher_monthly_workloads_scenario_fkey
+    foreign key (scenario_id) references hris.hris_planning_scenarios(id) on delete restrict
+);
+
+alter table hris.hris_teacher_monthly_workloads enable row level security;
+alter table hris.hris_teacher_monthly_workloads add column if not exists employee_name_snapshot text;
+revoke all on hris.hris_teacher_monthly_workloads from public, anon, authenticated;
+
+create or replace trigger hris_trg_teacher_monthly_workloads_touch
+  before update on hris.hris_teacher_monthly_workloads
+  for each row execute function hris.hris_set_updated_at();
+
+create or replace trigger hris_trg_audit
+  after insert or update or delete on hris.hris_teacher_monthly_workloads
+  for each row execute function hris.hris_log_audit_event();
+
+comment on table hris.hris_teacher_monthly_workloads is
+  'D25: jam mengajar efektif dalam jam 60 menit, diinput manual per guru/cabang/bulan/skenario. Baris belum ada berarti belum diisi; nol eksplisit diizinkan.';
+
 create function hris.hris_get_manpower_branches()
 returns table (cabang_id uuid, nama_cabang text, can_manage boolean)
 language sql stable security definer
@@ -109,8 +146,6 @@ begin
   order by 2 nulls last, 1;
 end;
 $$;
-
-alter table hris.hris_teacher_monthly_workloads add column employee_name_snapshot text;
 
 create function hris.hris_save_teacher_workload(
   p_cabang_id uuid, p_scenario_id uuid, p_month date, p_pegawai_id uuid,

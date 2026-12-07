@@ -2,76 +2,60 @@ import { paths } from 'src/routes/paths';
 
 import { CONFIG } from 'src/global-config';
 
-import { Label } from 'src/components/label';
 import { SvgColor } from 'src/components/svg-color';
 
 // ----------------------------------------------------------------------
+// Config navigasi HRIS (mengikuti pola nav-config HIBRO).
+//
+// allowedRoles = role HIBRO yang eligible memakai modul HRIS
+// (prinsip disetujui: Direktur, superadmin, kepsek, admin).
+// Penyaringan ini hanya UX — otorisasi yang sah tetap mandat
+// berbasis auth.uid() di RPC (fail-closed), bukan role HIBRO.
+//
+// Role keys mengikuti nilai users_hibro.role:
+// direktur_pendidikan | super_admin | kepala_sekolah | admin
+// ----------------------------------------------------------------------
+
+const HRIS_ELIGIBLE_ROLES = ['direktur_pendidikan', 'super_admin', 'kepala_sekolah', 'admin'];
 
 const icon = (name) => <SvgColor src={`${CONFIG.assetsDir}/assets/icons/navbar/${name}.svg`} />;
 
-const ICONS = {
-  job: icon('ic-job'),
-  blog: icon('ic-blog'),
-  chat: icon('ic-chat'),
-  mail: icon('ic-mail'),
-  user: icon('ic-user'),
-  file: icon('ic-file'),
-  lock: icon('ic-lock'),
-  tour: icon('ic-tour'),
-  order: icon('ic-order'),
-  label: icon('ic-label'),
-  blank: icon('ic-blank'),
-  kanban: icon('ic-kanban'),
-  folder: icon('ic-folder'),
-  course: icon('ic-course'),
-  banking: icon('ic-banking'),
-  booking: icon('ic-booking'),
-  invoice: icon('ic-invoice'),
-  product: icon('ic-product'),
-  calendar: icon('ic-calendar'),
-  disabled: icon('ic-disabled'),
-  external: icon('ic-external'),
-  menuItem: icon('ic-menu-item'),
-  ecommerce: icon('ic-ecommerce'),
-  analytics: icon('ic-analytics'),
-  dashboard: icon('ic-dashboard'),
-  parameter: icon('ic-parameter'),
-};
-
-// ----------------------------------------------------------------------
-
 export const navData = [
-  /**
-   * Overview
-   */
   {
     subheader: 'Overview',
+    allowedRoles: HRIS_ELIGIBLE_ROLES,
+    items: [{ title: 'Dasbor', path: paths.dashboard.root, icon: icon('ic-dashboard') }],
+  },
+  {
+    subheader: 'Upah',
+    allowedRoles: HRIS_ELIGIBLE_ROLES,
     items: [
       {
-        title: 'One',
-        path: paths.dashboard.root,
-        icon: ICONS.dashboard,
-        info: <Label>v{CONFIG.appVersion}</Label>,
+        title: 'Struktur & Skala Upah',
+        path: paths.dashboard.wageScale,
+        icon: icon('ic-banking'),
       },
-      { title: 'Two', path: paths.dashboard.two, icon: ICONS.ecommerce },
-      { title: 'Three', path: paths.dashboard.three, icon: ICONS.analytics },
     ],
   },
-  /**
-   * Management
-   */
   {
-    subheader: 'Management',
+    subheader: 'Tenaga kerja',
+    allowedRoles: HRIS_ELIGIBLE_ROLES,
     items: [
       {
-        title: 'Group',
-        path: paths.dashboard.group.root,
-        icon: ICONS.user,
-        children: [
-          { title: 'Four', path: paths.dashboard.group.root },
-          { title: 'Five', path: paths.dashboard.group.five },
-          { title: 'Six', path: paths.dashboard.group.six },
-        ],
+        title: 'Man Power Planning',
+        path: paths.dashboard.staffingMap,
+        icon: icon('ic-user'),
+      },
+    ],
+  },
+  {
+    subheader: 'Pengaturan',
+    allowedRoles: HRIS_ELIGIBLE_ROLES,
+    items: [
+      {
+        title: 'Pengaturan Mandat',
+        path: paths.dashboard.staffingAccess,
+        icon: icon('ic-lock'),
       },
     ],
   },

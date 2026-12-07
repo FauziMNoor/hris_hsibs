@@ -35,6 +35,7 @@ export function NavVertical({
 
       <Scrollbar fillContent>
         <NavSectionVertical
+          aria-label="Navigasi HRIS"
           data={data}
           cssVars={cssVars}
           checkPermissions={checkPermissions}
@@ -81,16 +82,18 @@ export function NavVertical({
       sx={sx}
       {...other}
     >
-      <NavToggleButton
-        isNavMini={isNavMini}
-        onClick={onToggleNav}
-        sx={[
-          (theme) => ({
-            display: 'none',
-            [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
-          }),
-        ]}
-      />
+      {onToggleNav && (
+        <NavToggleButton
+          isNavMini={isNavMini}
+          onClick={onToggleNav}
+          sx={[
+            (theme) => ({
+              display: 'none',
+              [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
+            }),
+          ]}
+        />
+      )}
       {isNavMini ? renderNavMini() : renderNavVertical()}
     </NavRoot>
   );

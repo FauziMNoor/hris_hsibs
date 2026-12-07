@@ -59,7 +59,7 @@ begin
     'hris_access_grants', 'hris_policy_versions', 'hris_job_evaluations',
     'hris_grade_ranges', 'hris_wage_calculations', 'hris_wage_decisions',
     'hris_planning_scenarios', 'hris_population_snapshots', 'hris_population_forecasts',
-    'hris_staffing_rules', 'hris_workload_items', 'hris_teacher_monthly_workloads',
+    'hris_staffing_rules', 'hris_workload_items',
     'hris_shifts', 'hris_shift_assignments',
     'hris_employee_capacity',
     'hris_allocations', 'hris_staffing_results', 'hris_budget_lines'

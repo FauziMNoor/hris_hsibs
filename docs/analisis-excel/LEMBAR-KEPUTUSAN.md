@@ -390,8 +390,12 @@ per bulan (7 Des 2026).
 - **C. Tunda; tampilkan kebutuhan total tanpa gap.**
 - Apakah pegawai multi-unit dihitung sekali dengan pembagian proporsional? ya/tidak
 
-**Jawaban:** A — penugasan HIBRO + alokasi manual HRIS; pegawai multi-unit
+**Jawaban awal:** A — penugasan HIBRO + alokasi manual HRIS; pegawai multi-unit
 dihitung sekali dengan pembagian proporsional (7 Des 2026).
+
+**Klarifikasi pengguna:** gunakan beban, kapasitas dan alokasi rencana yang
+diisi di HRIS untuk menghitung gap. HIBRO menjadi referensi master saja.
+Pembagian proporsional pegawai multi-unit tetap berlaku.
 
 ### D25. Sumber beban guru ketika `akademik_jadwal.guru_id` kosong semua
 
@@ -474,7 +478,7 @@ rekrut (7 Des 2026).
 | D18 | Pooling | C — FT/PT + cabang + kompetensi | 7 Des 2026 |
 | D19 | Horizon & lead time | 12 bulan, lead time 3 bulan | 7 Des 2026 |
 | D20 | Proyeksi populasi | A — snapshot + asumsi manual | 7 Des 2026 |
-| D21 | Gap eksisting | A — penugasan HIBRO + alokasi manual, multi-unit proporsional | 7 Des 2026 |
+| D21 | Gap eksisting | Input perencanaan HRIS, multi-unit proporsional | 7 Des 2026 |
 | D22 | Komponen anggaran | C — pokok + tunjangan + THR + BPJS + rekrut | 7 Des 2026 |
 | D23 | Tarif lowongan | A — midpoint grade (asumsi) | 7 Des 2026 |
 | D24 | Prorata | A — hari kalender | 7 Des 2026 |

@@ -4,9 +4,12 @@ import Button from '@mui/material/Button';
 
 import { useRouter } from 'src/routes/hooks';
 
-import { useAuthContext } from 'src/auth/hooks';
-import { signOut } from 'src/auth/context/jwt/action';
+import { supabase } from 'src/lib/supabase';
 
+import { useAuthContext } from 'src/auth/hooks';
+
+// ----------------------------------------------------------------------
+// Sign-out untuk sesi Supabase HIBRO (HRIS tidak punya server auth sendiri).
 // ----------------------------------------------------------------------
 
 export function SignOutButton({ onClose, sx, ...other }) {
@@ -16,7 +19,9 @@ export function SignOutButton({ onClose, sx, ...other }) {
 
   const handleLogout = useCallback(async () => {
     try {
-      await signOut();
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+
       await checkUserSession?.();
 
       onClose?.();
@@ -36,7 +41,7 @@ export function SignOutButton({ onClose, sx, ...other }) {
       sx={sx}
       {...other}
     >
-      Logout
+      Keluar
     </Button>
   );
 }

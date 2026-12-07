@@ -6,6 +6,16 @@ gap vs kapasitas eksisting, dan anggaran upah, teruji terhadap spesifikasi
 (model baru HRIS, bukan baseline Excel). Belum terhubung ke HIBRO/Supabase;
 semua data (snapshot, jadwal, penugasan, alokasi) diberikan pemanggil.
 
+Catatan 7 Des 2026: `gap.js` sudah dipakai `/dashboard/manpower` untuk
+menampilkan proyeksi bulanan + gap + perkiraan mulai rekrut. Parameter D15/D19
+disimpan pada skenario, alokasi FTE per guru per bulan disimpan ke
+`hris_employee_capacity`/`hris_allocations`, dan hasil per bulan disimpan ke
+`hris_staffing_results` lewat `hris_save_teacher_projection` dalam satu
+transaksi (`10_manpower_projection_rpc.sql`). Mesin tetap murni. Database
+memeriksa jam tercatat terhadap sumbernya dan menandai hasil berbasis jam
+tercatat sebagai basi saat sumber berubah. Beban, kapasitas, dan alokasi
+adalah input perencanaan HRIS.
+
 Berkas:
 
 | Berkas | Isi |

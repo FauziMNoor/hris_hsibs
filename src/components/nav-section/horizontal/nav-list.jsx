@@ -8,6 +8,7 @@ import { popoverClasses } from '@mui/material/Popover';
 import { usePathname } from 'src/routes/hooks';
 
 import { NavItem } from './nav-item';
+import { isNavSubtreeActive } from '../utils';
 import { navSectionClasses } from '../styles';
 import { NavUl, NavLi, NavDropdown, NavDropdownPaper } from '../components';
 
@@ -26,7 +27,9 @@ export function NavList({
 
   const pathname = usePathname();
 
-  const isActive = isActiveLink(pathname, data.path, !!data.children);
+  const isActive = data.children
+    ? isNavSubtreeActive(pathname, data)
+    : isActiveLink(pathname, data.path, false);
 
   const { open, onOpen, onClose, anchorEl, elementRef: navItemRef } = usePopoverHover();
 
@@ -121,8 +124,8 @@ export function NavList({
       </NavDropdown>
     );
 
-  // Hidden item by role
-  if (data.allowedRoles && checkPermissions && checkPermissions(data.allowedRoles)) {
+  // Hidden item by role or permission
+  if (checkPermissions && checkPermissions(data.allowedRoles, data.permissionKey, data.permissionKeys)) {
     return null;
   }
 

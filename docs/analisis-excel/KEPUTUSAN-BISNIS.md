@@ -3,6 +3,12 @@
 Status: keputusan D1–D24 dicatat di [Lembar Keputusan](LEMBAR-KEPUTUSAN.md).
 Rincian di bawah memberi konteks rancangan awal.
 
+**Batas produk:** pemetaan pegawai, rencana kapasitas dan alokasi, rencana
+upah, serta proyeksi anggaran dikelola di HRIS. HIBRO tetap menyediakan
+master sebagai referensi baca. Perencanaan tidak mengambil cuti, absensi,
+jadwal atau upah berjalan dari HIBRO. Persetujuan Direktur mengesahkan
+rencana upah di HRIS dan tidak menjalankan payroll.
+
 - **Fondasi:** proyek Supabase HIBRO, schema `hris`, upah sebagai rilis pertama.
   Angka contoh boleh dipakai untuk pengembangan dalam versi berlabel CONTOH.
 - **Upah:** UMK per cabang (pemetaan cabang terkonfirmasi Q8: Purworejo,
@@ -15,14 +21,12 @@ Rincian di bawah memberi konteks rancangan awal.
   menyiapkan draft. **`kepegawaian_kontrak` kosong (Q7) → tidak ada baseline
   upah lama; penetapan pertama mulai dari nol.**
 - **Manpower:** guru lebih dulu; **jam mengajar per guru = input manual di
-  HRIS** (D25, karena `guru_id` pada jadwal HIBRO kosong semua). Jadwal,
-  durasi JP, dan 24 entri bertipe libur dari HIBRO bisa menjadi pembanding
-  setelah pemetaan divalidasi. Layanan non-guru memakai isian hari
+  HRIS** (D25). Layanan non-guru memakai isian hari
   efektif. Pooling FT/PT, cabang dan kompetensi; horizon 12 bulan, lead time
   3 bulan. Shift asrama didukung; jam dan minimum petugas diisi saat
   konfigurasi. Kapasitas saat ini sementara.
-- **Proyeksi dan anggaran:** snapshot HIBRO + asumsi manual; gap dari
-  penugasan HIBRO + alokasi HRIS, tanpa menghitung ganda tenaga lintas unit.
+- **Proyeksi dan anggaran:** snapshot master dan asumsi HRIS; gap dari beban
+  dan alokasi yang direncanakan di HRIS, tanpa menghitung ganda tenaga lintas unit.
   Anggaran mencakup pokok, tunjangan, THR, iuran pemberi kerja, dan biaya rekrut.
   Lowongan memakai midpoint sebagai asumsi, dan prorata memakai hari kalender.
 

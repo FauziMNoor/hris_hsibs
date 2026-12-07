@@ -16,12 +16,63 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `01_schema_helpers.sql` | Schema `hris`, enum, mandat akses, helper izin | Preflight lolos |
 | `02_policy_job_grade.sql` | Kebijakan berversi, evaluasi jabatan, rentang grade | 01 |
 | `03_wage.sql` | Rekomendasi upah + penetapan resmi + larangan periode tumpang tindih | 02 |
-| `04_manpower.sql` | Skenario, populasi, aturan, jam mengajar manual per bulan, beban kerja, shift, kapasitas, alokasi | 02 |
+| `04_manpower.sql` | Skenario, populasi, aturan, beban kerja, shift, kapasitas, alokasi | 02 |
 | `05_results_budget.sql` | Hasil kebutuhan/gap + anggaran per baris | 04 |
 | `06_audit_rls.sql` | Audit internal dan pencabutan akses langsung ke schema | 01–05 |
 | `07_seed_contoh.sql` | Dua kebijakan contoh berstatus draft | 06; opsional, untuk pengembangan |
 | `08_wage_rpc.sql` | RPC akses, master pegawai, rekomendasi, pengajuan, dan penetapan upah pokok | 06 |
-| `09_teacher_workload_rpc.sql` | RPC daftar dan pembuatan skenario, input jam mengajar efektif bulanan | 08 |
+| `09_teacher_workload_rpc.sql` | Tabel dan RPC jam mengajar efektif bulanan; RPC daftar dan pembuatan skenario | 08 |
+| `10_manpower_projection_rpc.sql` | RPC parameter proyeksi, kapasitas/alokasi FTE guru, penyimpanan dan pembacaan hasil gap | 09 |
+| `11_staffing_workflow.sql` | Pemetaan pegawai, usulan lintas pengguna, kandidat, alokasi harian | 01–06 dan helper sesi dari 08 |
+| `12_staffing_access_settings.sql` | Pengaturan mandat Perencanaan Pegawai lewat UI | 01–06 dan helper sesi dari 08 |
+| `13_staffing_access_employees.sql` | Pemilihan akun login dari daftar pegawai HIBRO | 12 |
+
+### Perencanaan & Pemetaan Pegawai
+
+`/dashboard/perencanaan-pegawai` memuat master HIBRO baca saja melalui
+`hris_staffing_workspace`. Buka **Muat data HIBRO** untuk beralih dari simulasi
+contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
+
+Untuk proyek uji, gunakan mandat `manpower.manage` bagi penyusun,
+`manpower.review` bagi peninjau, `manpower.approve` bagi penyetuju, dan
+`manpower.read` bagi pembaca; semuanya dapat dibatasi per cabang. Penyusun
+tidak dapat meninjau atau menyetujui usulannya sendiri. Pencatatan alokasi dan
+penautan kandidat juga memerlukan `manpower.manage`. Mutasi diaudit dan
+aplikasi tidak membuat pegawai baru di HIBRO.
+
+#### Aktifkan Pengaturan Mandat
+
+Pasang `11` untuk pemuatan data HIBRO, lalu `12` dan `13` untuk menu **Pengaturan →
+Pengaturan Mandat**. Pastikan `hris` tercantum di *Exposed schemas*. Saat
+pemasangan, operator yang berwenang menetapkan akun pengelola melalui SQL
+Editor **satu kali**. Ganti `UID_AKUN_PENGELOLA` dengan UID yang telah
+diverifikasi di **Authentication → Users**:
+
+```sql
+insert into hris.hris_access_grants (user_id, permission, reason)
+values ('UID_AKUN_PENGELOLA'::uuid, 'access.manage', 'Pengelola mandat HRIS')
+on conflict (user_id, permission, cabang_id, bidang_id) where revoked_at is null
+do nothing;
+```
+
+Masuk sebagai pengelola, buka **Pengaturan Mandat → Tambah mandat**, lalu cari
+nama pegawai aktif yang memiliki akun login HIBRO terhubung. Periksa email yang
+terisi otomatis, lalu konfirmasi izin dan cakupan sebelum menyimpan. Form
+menyarankan cabang utama atau satu-satunya cabang pegawai jika tersedia.
+Pengelola juga dapat mengedit atau mencabut mandat dari halaman yang sama.
+Perubahan tercatat di audit HRIS.
+`access.manage` membuka pengaturan; akses ke data perencanaan tetap mengikuti
+izin yang ditetapkan di halaman tersebut. Mandat upah dan pengelola HRIS tidak
+dapat diubah lewat halaman ini.
+
+Populasi aktif HIBRO hanya menjadi acuan untuk bulan berjalan dalam WIB.
+Untuk bulan lain, masukkan proyeksi. Keanggotaan cabang bukan penugasan
+efektif: catat jam kontrak efektif, alokasi, dan sumber per tanggal di rincian
+jabatan. Alokasi harian lintas cabang/jabatan tidak dapat melampaui jam
+kapasitas pegawai pada tanggal itu. Beban kerja membandingkan jam FT/PT
+secara terpisah; cakupan rasio/formasi memakai tanggal layanan yang diisi.
+Alur ini belum mengambil kalender, kontrak efektif, atau shift secara
+otomatis dari HIBRO. Horizon pada layar satu tahun kalender.
 
 Sebelum penerapan di Supabase, periksa `00_preflight.sql` dan hasil Q1–Q15 dari
 [`VERIFIKASI-SQL.sql`](../../docs/analisis-excel/verifikasi-schema/VERIFIKASI-SQL.sql).
@@ -29,6 +80,11 @@ Keduanya berisi query baca. Bagian D preflight harus mengembalikan nol baris:
 instalasi hanya untuk schema baru. Jika `hris` sudah ada, hentikan instalasi
 dan tinjau isinya. Bagian E menampilkan event trigger global yang perlu diperiksa
 karena dapat dijalankan oleh DDL, termasuk DDL pada schema baru.
+
+Jika fondasi `01`–`06` sudah terpasang, tinjau objek yang ada lalu pasang
+migrasi modul yang belum ada (`08`, `09`, `10`) sesuai urutan. Migrasi `09`
+membuat tabel jam mengajar jika belum ada dan mempertahankan datanya jika
+tabel sudah dibuat oleh versi lama migrasi `04`.
 
 Instalasi `01`–`06` hanya membuat objek di `hris`. Skrip tidak berisi `DROP`,
 `TRUNCATE`, atau perintah penghapusan baris. Seluruh foreign key menunjuk ke
@@ -56,7 +112,7 @@ Prasyarat server: PostgreSQL 15+ karena memakai `NULLS NOT DISTINCT`.
 ## Uji integrasi Supabase
 
 Uji pada proyek Supabase non-produksi dengan master HIBRO tiruan. Jalankan
-preflight dan migrasi 01–06, lalu 08–09. Fungsi upah dan manpower memerlukan akses baca dari
+preflight dan migrasi 01-06, lalu 08-10. Fungsi upah dan manpower memerlukan akses baca dari
 owner migrasi ke `auth.mfa_factors`; akun dengan faktor terverifikasi harus
 memakai sesi `aal2`. Tambahkan `hris` ke *Exposed schemas* pada API Settings
 proyek uji agar Supabase JS dapat memanggil `.schema('hris')`.
@@ -65,7 +121,7 @@ Jalankan aplikasi dengan Node.js 22+ dan isi `VITE_SUPABASE_URL` serta
 `VITE_SUPABASE_ANON_KEY` untuk proyek **uji**. Siapkan akun uji admin dan
 Direktur dengan mandat berbeda, serta satu pegawai, jabatan, dan kebijakan
 uji cabang. Jalankan alur pengajuan, tinjauan, pengembalian, penetapan, dan
-revisi dari `/dashboard`. Uji juga akun tanpa mandat, cabang lain, anon,
+revisi dari `/dashboard/upah`. Uji juga akun tanpa mandat, cabang lain, anon,
 dan akun MFA sebelum/sesudah verifikasi. Uji lokal dengan data tiruan
 terpisah dari validasi Auth, RLS, dan PostgREST proyek Supabase.
 
@@ -75,11 +131,34 @@ Auth merespons HTTP 200 dan login email diaktifkan. PostgREST mengembalikan
 tersedia melalui API untuk role itu. Ini belum membuktikan status instalasi
 schema di database atau hasil login/MFA dengan akun sungguhan.
 
+Setelah login, `/dashboard` menampilkan menu tanpa memanggil RPC HRIS.
+`/dashboard/simulasi-upah` menghitung skala berbasis workbook di browser,
+tanpa menyimpan data. Menu penetapan resmi dan beban guru tetap memerlukan
+API skema `hris`.
+
 Untuk beban guru, buka `/dashboard/manpower`. Mandat `manpower.manage` per
 cabang mengizinkan pembuatan skenario 12 bulan dan input jam efektif di
 skenario draft. Mandat `manpower.read` mengizinkan pembacaan. Jam 0 yang
 sengaja disimpan berbeda dari baris yang belum diisi. Salah cabang, di luar
 horizon, dan perubahan pada skenario non-draft ditolak di server.
+
+Halaman yang sama menampilkan proyeksi kebutuhan bulanan dan gap memakai
+`src/lib/hris/calc/gap.js`. Parameter D15/D19 disimpan pada
+`hris_planning_scenarios.assumptions.manpower`; alokasi FTE per guru per bulan
+disimpan ke `hris_employee_capacity` dan `hris_allocations`; hasil per bulan
+disimpan ke `hris_staffing_results`. RPC `hris_save_teacher_projection`
+(`10_manpower_projection_rpc.sql`) menyimpan semuanya dalam satu transaksi.
+Input FTE 0 tetap tersimpan di skenario. Perubahan jam mengajar menandai
+hasil berbasis jam tercatat sebagai basi.
+Sumber kebutuhan dapat berupa jam yang sudah dicatat, jam manual, atau JP manual
+yang dikonversi memakai durasi JP. Hasil merupakan proyeksi dari beban dan
+kapasitas rencana yang diisi di HRIS, dengan parameter awal berlabel CONTOH.
+Kapasitas per guru disimpan per bulan tanpa `scenario_id`. Skenario yang
+beririsan dapat memakai kapasitas yang sama; penyimpanan menolak asumsi
+berbeda ketika kapasitas tersebut masih dipakai oleh alokasi lain.
+Migrasi dan RPC diuji dengan PostgreSQL lokal (PGlite) dan master tiruan,
+termasuk pembacaan ulang FTE 0, rollback, hasil basi, dan pembatasan akses.
+Validasi melalui PostgREST Supabase dengan akun uji masih diperlukan.
 
 ## Hak akses
 
@@ -164,6 +243,8 @@ lembaga dan `wage.nominal.read` untuk cabang yang ditangani.
 - Angka rasio, UMK, jam, shift, dan bobot yang di-hardcode. Semua parameter.
 - RPC pengelolaan kebijakan/mandat, tunjangan,
   `hris_calculate_staffing_scenario`, dan `hris_get_budget_projection`.
+  Proyeksi guru dihitung dengan mesin JS dan disimpan lewat
+  `hris_save_teacher_projection`.
 - Integrasi `pengajuan_cuti`: Q13 hanya mengidentifikasi tabel. Kapasitas
    tetap diisi manual sampai struktur, isi, dan pemetaan cuti terverifikasi.
 - Validasi cakupan shift per kejadian, pemetaan JP ke sesi kalender, dan

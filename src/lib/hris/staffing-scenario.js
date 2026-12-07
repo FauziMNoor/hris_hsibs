@@ -1,0 +1,697 @@
+/**
+ * Skenario pemetaan pegawai untuk halaman Perencanaan & Pemetaan Pegawai.
+ *
+ * Definisi peran, populasi contoh, dan pola jabatan adalah CONTOH template
+ * (bukan angka resmi). Populasi santri dan jumlah pegawai aktual dimuat
+ * read-only dari HIBRO dan menggantikan nilai contoh saat tersedia.
+ * Semua kebutuhan dihitung mesin `calc/manpower.js` (rasio / beban kerja /
+ * posisi struktural), bukan angka statis.
+ *
+ * Horizon skenario = 12 bulan dalam tahun terpilih. Periode lintas tahun
+ * (indeks tahun×12+bulan) menyusul saat horizon diperluas.
+ */
+
+import { EXAMPLE_MANPOWER_POLICY } from './calc/policy-examples.js';
+import { projectMonthly, requiredByRatio } from './calc/manpower.js';
+
+export const MONTH_LABELS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+const MONTH_COUNT = 12;
+
+export const BASIS_LABELS = {
+  ratio: 'Rasio santri',
+  workload: 'Beban kerja',
+  structural: 'Posisi struktural',
+};
+
+/** Populasi santri CONTOH (template) — diganti data HIBRO saat dimuat. */
+export const EXAMPLE_STUDENT_COUNTS = {
+  purworejo: { name: 'Purworejo', total: 144, ikhwan: 96, akhwat: 48 },
+  bekasi: { name: 'Bekasi', total: 24, ikhwan: 24, akhwat: 0 },
+  sukabumi: { name: 'Sukabumi', total: 90, ikhwan: 70, akhwat: 20 },
+};
+
+/**
+ * Peran CONTOH mengikuti baris template. `studentsPerStaff`, `formation`,
+ * dan jam aktivitas adalah parameter yang dapat diubah pengguna.
+ */
+export const EXAMPLE_STAFFING_ROLES = [
+  {
+    key: 'pwr-musyrif-ikhwan',
+    campus: 'Purworejo',
+    division: 'Pengasuhan',
+    role: 'Musyrif Ikhwan',
+    method: 'ratio',
+    studentsPerStaff: 12,
+    genderGroup: 'ikhwan',
+    staffGender: 'Laki-laki',
+    jabatanPatterns: ['musyrif'],
+    availableExample: 7,
+    methodText: 'Rasio santri aktif ÷ standar rasio pembinaan',
+    note: 'Santri ikhwan dalam cakupan pengasuhan kampus.',
+  },
+  {
+    key: 'pwr-musyrifah',
+    campus: 'Purworejo',
+    division: 'Pengasuhan',
+    role: 'Musyrifah Akhwat',
+    method: 'ratio',
+    studentsPerStaff: 12,
+    genderGroup: 'akhwat',
+    staffGender: 'Perempuan',
+    jabatanPatterns: ['musyrif'],
+    availableExample: 4,
+    methodText: 'Rasio santri aktif ÷ standar rasio pembinaan',
+    note: 'Santri akhwat dalam cakupan pengasuhan kampus.',
+  },
+  {
+    key: 'pwr-wakasis',
+    campus: 'Purworejo',
+    division: 'Pendidikan',
+    role: 'Wakil Kepala Sekolah bidang Kesiswaan',
+    method: 'structural',
+    formation: 1,
+    jabatanPatterns: ['kesiswaan', 'wakasis'],
+    availableExample: 1,
+    methodText: 'Penetapan struktur dan lingkup tanggung jawab',
+    note: 'Jabatan struktural. Usulan mengikuti struktur organisasi yang berlaku.',
+  },
+  {
+    key: 'pwr-wakakur',
+    campus: 'Purworejo',
+    division: 'Pendidikan',
+    role: 'Wakil Kepala Sekolah bidang Kurikulum',
+    method: 'structural',
+    formation: 1,
+    jabatanPatterns: ['kurikulum', 'wakakur'],
+    availableExample: 0,
+    methodText: 'Penetapan struktur dan lingkup tanggung jawab',
+    note: 'Jabatan struktural. Kebutuhan belum terisi pada simulasi ini.',
+  },
+  {
+    key: 'pwr-guru',
+    campus: 'Purworejo',
+    division: 'Pendidikan',
+    role: 'Guru Mata Pelajaran',
+    method: 'workload',
+    activities: [
+      {
+        name: 'Mengajar, persiapan, dan penilaian',
+        workType: 'FT',
+        level: 'Senior/Specialist',
+        hoursPerCycle: 2,
+        frequencyPerMonth: 750,
+        useBuffer: false,
+        startMonth: 1,
+        endMonth: 12,
+      },
+    ],
+    jabatanPatterns: ['guru'],
+    availableExample: 10,
+    methodText: 'Total jam mengajar dan tugas ÷ kapasitas jam efektif',
+    note: 'Komposisi guru dapat dirinci per mata pelajaran.',
+  },
+  {
+    key: 'bk-musyrif-ikhwan',
+    campus: 'Bekasi',
+    division: 'Pengasuhan',
+    role: 'Musyrif Ikhwan',
+    method: 'ratio',
+    studentsPerStaff: 12,
+    genderGroup: 'ikhwan',
+    staffGender: 'Laki-laki',
+    jabatanPatterns: ['musyrif'],
+    availableExample: 2,
+    methodText: 'Rasio santri aktif ÷ standar rasio pembinaan',
+    note: 'Santri dalam cakupan pengasuhan kampus.',
+  },
+  {
+    key: 'bk-admin-pkbm',
+    campus: 'Bekasi',
+    division: 'TU & Kepegawaian',
+    role: 'Staf Administrasi PKBM',
+    method: 'workload',
+    activities: [
+      {
+        name: 'Layanan administrasi dan PKBM',
+        workType: 'PT',
+        level: 'Junior/Supporting',
+        hoursPerCycle: 3,
+        frequencyPerMonth: 25,
+        useBuffer: false,
+        startMonth: 1,
+        endMonth: 12,
+      },
+    ],
+    jabatanPatterns: ['administrasi', 'pkbm'],
+    availableExample: 1,
+    methodText: 'Total jam layanan dan administrasi ÷ kapasitas efektif',
+    note: 'Pemetaan mempertimbangkan jam layanan dan tugas administratif.',
+  },
+  {
+    key: 'sk-musyrif-ikhwan',
+    campus: 'Sukabumi',
+    division: 'Pengasuhan',
+    role: 'Musyrif Ikhwan',
+    method: 'ratio',
+    studentsPerStaff: 14,
+    genderGroup: 'ikhwan',
+    staffGender: 'Laki-laki',
+    jabatanPatterns: ['musyrif'],
+    availableExample: 4,
+    methodText: 'Rasio santri aktif ÷ standar rasio pembinaan',
+    note: 'Rasio simulasi disesuaikan sementara untuk contoh tampilan.',
+  },
+  {
+    key: 'sk-musyrifah',
+    campus: 'Sukabumi',
+    division: 'Pengasuhan',
+    role: 'Musyrifah Akhwat',
+    method: 'ratio',
+    studentsPerStaff: 10,
+    genderGroup: 'akhwat',
+    staffGender: 'Perempuan',
+    jabatanPatterns: ['musyrif'],
+    availableExample: 2,
+    methodText: 'Rasio santri aktif ÷ standar rasio pembinaan',
+    note: 'Rasio simulasi disesuaikan sementara untuk contoh tampilan.',
+  },
+  {
+    key: 'sk-wakakur',
+    campus: 'Sukabumi',
+    division: 'Pendidikan',
+    role: 'Wakil Kepala Sekolah bidang Kurikulum',
+    method: 'structural',
+    formation: 1,
+    jabatanPatterns: ['kurikulum', 'wakakur'],
+    availableExample: 1,
+    methodText: 'Penetapan struktur dan lingkup tanggung jawab',
+    note: 'Jabatan struktural mengikuti struktur organisasi kampus.',
+  },
+  {
+    key: 'sk-guru',
+    campus: 'Sukabumi',
+    division: 'Pendidikan',
+    role: 'Guru Mata Pelajaran',
+    method: 'workload',
+    activities: [
+      {
+        name: 'Mengajar, persiapan, dan penilaian',
+        workType: 'FT',
+        level: 'Senior/Specialist',
+        hoursPerCycle: 2,
+        frequencyPerMonth: 500,
+        useBuffer: false,
+        startMonth: 1,
+        endMonth: 12,
+      },
+    ],
+    jabatanPatterns: ['guru'],
+    availableExample: 7,
+    methodText: 'Total jam mengajar dan tugas ÷ kapasitas jam efektif',
+    note: 'Kebutuhan akhir dapat dirinci per mata pelajaran.',
+  },
+  {
+    key: 'sk-admin-pkbm',
+    campus: 'Sukabumi',
+    division: 'TU & Kepegawaian',
+    role: 'Staf Administrasi PKBM',
+    method: 'workload',
+    activities: [
+      {
+        name: 'Layanan administrasi dan PKBM',
+        workType: 'PT',
+        level: 'Junior/Supporting',
+        hoursPerCycle: 3,
+        frequencyPerMonth: 25,
+        useBuffer: false,
+        startMonth: 1,
+        endMonth: 12,
+      },
+    ],
+    jabatanPatterns: ['administrasi', 'pkbm'],
+    availableExample: 2,
+    methodText: 'Total jam layanan dan administrasi ÷ kapasitas efektif',
+    note: 'Kapasitas ditentukan dari jam layanan dan tugas.',
+  },
+];
+
+export const normalizeKey = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase();
+
+/** Santri dalam cakupan peran: total kampus atau kelompok ikhwan/akhwat. */
+export function studentsInScope(studentCounts, campus, genderGroup) {
+  const entry = studentCounts?.[normalizeKey(campus)];
+  if (!entry) return null;
+  if (!genderGroup) return entry.total ?? null;
+  return entry[genderGroup] ?? null;
+}
+
+/**
+ * Kebutuhan peran per bulan (12 bulan). Selalu mengembalikan `months`
+ * (nilai atau null) supaya UI tetap bisa menampilkan kolom kosong beralasan.
+ */
+export function roleMonthlyNeed(role, { population, policy } = {}) {
+  const activePolicy = policy ?? EXAMPLE_MANPOWER_POLICY;
+  const months = new Array(MONTH_COUNT).fill(null);
+
+  if (role.method === 'ratio') {
+    if (population === null || population === undefined) {
+      return {
+        status: 'incomplete',
+        months,
+        reasons: [
+          {
+            code: 'POPULASI_BELUM_TERSEDIA',
+            message: 'Jumlah santri dalam cakupan belum tersedia.',
+          },
+        ],
+      };
+    }
+    const result = requiredByRatio({ population, studentsPerStaff: role.studentsPerStaff });
+    if (result.status !== 'ok') {
+      return { status: result.status, months, reasons: result.reasons };
+    }
+    return { status: 'ok', months: months.fill(result.value), reasons: [] };
+  }
+
+  if (role.method === 'structural') {
+    if (!Number.isInteger(role.formation) || role.formation < 0) {
+      return {
+        status: 'incomplete',
+        months,
+        reasons: [
+          { code: 'FORMASI_BELUM_DITETAPKAN', message: 'Jumlah formasi posisi belum ditetapkan.' },
+        ],
+      };
+    }
+    return { status: 'ok', months: months.fill(role.formation), reasons: [] };
+  }
+
+  if (role.method === 'workload') {
+    const projection = projectMonthly({
+      activities: role.activities ?? [],
+      policy: activePolicy,
+      months: MONTH_LABELS.map((label, index) => ({
+        month: index + 1,
+        label,
+        days: role.daysByMonth?.[index + 1] ?? activePolicy.effectiveDaysPerMonth,
+      })),
+      allowZeroWithoutCapacity: true,
+    });
+    const monthly = (projection.value?.months ?? []).map((entry) => {
+      const pools = Object.values(entry.headcountByPool ?? {});
+      if (pools.length === 0 || pools.some((value) => value === null || value === undefined)) {
+        return null;
+      }
+      return entry.headcount;
+    });
+    const filled = [];
+    for (let index = 0; index < MONTH_COUNT; index += 1) {
+      filled.push(monthly[index] ?? null);
+    }
+    if (
+      projection.status === 'ok' &&
+      role.activities?.length &&
+      role.activities.every((activity) => activity.name?.trim())
+    ) {
+      return { status: 'ok', months: filled, workload: projection.value.months, reasons: [] };
+    }
+    return {
+      status: 'incomplete',
+      months,
+      reasons: projection.reasons ?? [{ message: 'Isi minimal satu aktivitas beban kerja.' }],
+    };
+  }
+
+  return {
+    status: 'invalid',
+    months,
+    reasons: [{ code: 'METODE_TIDAK_DIKENAL', message: `Metode "${role.method}" tidak dikenal.` }],
+  };
+}
+
+/**
+ * Tambahan terencana pada bulan tertentu: rencana disetujui berlaku sejak
+ * bulan efektifnya. Kandidat yang sudah dikonversi dikeluarkan dari proyeksi
+ * (sudah dihitung sebagai pegawai) agar tidak dihitung dua kali.
+ */
+export function projectedAdditions(roleKey, month, plans = [], candidates = []) {
+  let total = 0;
+  const hours = { FT: 0, PT: 0 };
+
+  for (const plan of plans) {
+    if (plan.roleKey !== roleKey || plan.status !== 'approved') continue;
+    const { startMonth, endMonth, interval } = plan.schedule;
+    if (month < plan.effectiveMonth || month < startMonth || month > endMonth) continue;
+    if ((month - startMonth) % interval !== 0) continue;
+
+    const linked = candidates.filter(
+      (candidate) => candidate.planId === plan.id && candidate.roleKey === roleKey
+    );
+    const converted = linked.filter((candidate) => candidate.employeeId).length;
+    const eligible = linked.filter(
+      (candidate) =>
+        !candidate.employeeId &&
+        candidate.stage === 'accepted' &&
+        Number.isInteger(candidate.startMonth) &&
+        candidate.startMonth <= month
+    );
+    const covered = eligible.slice(0, Math.max(0, plan.tambahan - converted));
+    total += covered.length;
+    for (const candidate of covered) {
+      if (Object.hasOwn(hours, candidate.workType) && Number(candidate.monthlyHours) > 0) {
+        hours[candidate.workType] += Number(candidate.monthlyHours);
+      }
+    }
+  }
+
+  return { total, represented: total, hours };
+}
+
+/**
+ * Baris hasil peran untuk bulan terpilih.
+ *
+ * @param {object} role definisi peran (CONTOH atau hasil edit pengguna)
+ * @param {number} month 1..12
+ * @param {{studentCounts?: object, studentSnapshot?: object, policy?: object, hibro?: {loaded?: boolean, allocations?: Array}, plans?: Array, candidates?: Array}} context
+ */
+export function computeRoleRow(role, month, context = {}) {
+  const snapshot = context.studentSnapshot?.rows?.find(
+    (entry) => entry.branch_id === role.branchId
+  );
+  const snapshotStudents = snapshot ? snapshot[role.genderGroup || 'total'] : null;
+  const exampleStudents = studentsInScope(context.studentCounts, role.campus, role.genderGroup);
+  const populationFor = (period) =>
+    role.populationByMonth?.[period] ??
+    (context.hibro?.loaded
+      ? period === context.studentSnapshot?.month
+        ? snapshotStudents
+        : null
+      : exampleStudents);
+  const students = populationFor(month);
+  const calculationRole = {
+    ...role,
+    activities: role.activities?.map((activity) => ({
+      ...activity,
+      workType: role.workType ?? activity.workType,
+    })),
+  };
+  const policy = { ...context.policy, ...role.policy };
+  const needResult = roleMonthlyNeed(calculationRole, { population: students, policy });
+  if (role.method === 'ratio') {
+    needResult.months = MONTH_LABELS.map((_, index) => {
+      const result = requiredByRatio({
+        population: populationFor(index + 1),
+        studentsPerStaff: role.studentsPerStaff,
+      });
+      return result.status === 'ok' ? result.value : null;
+    });
+  }
+  const need = needResult.months[month - 1] ?? null;
+  const workload = needResult.workload?.[month - 1];
+  const needHours = workload
+    ? Object.values(workload.hours).reduce((sum, value) => sum + value, 0)
+    : null;
+
+  let available;
+  let availableSource;
+  let gapsHours = null;
+  let projectedGapsHours = null;
+  let assignments = [];
+  let availableByMonth = null;
+  let uncoveredDays = null;
+  let coverageGap = null;
+  const projected = projectedAdditions(role.key, month, context.plans, context.candidates);
+  if (context.hibro?.loaded) {
+    const entries = (context.hibro.allocations ?? []).filter(
+      (entry) => entry.cabang_id === role.branchId && entry.jabatan_id === role.jobId
+    );
+    availableByMonth = MONTH_LABELS.map((_, index) =>
+      entries.filter((entry) => Number(entry.work_date.slice(5, 7)) === index + 1)
+    );
+    assignments = availableByMonth[month - 1];
+    available = assignments.length
+      ? new Set(assignments.map((item) => item.employee_id)).size
+      : null;
+    if (['ratio', 'structural'].includes(role.method) && need !== null) {
+      const lastDay = new Date(Date.UTC(role.year, month, 0)).getUTCDate();
+      const input = role.coverageDaysByMonth?.[month]?.trim();
+      const days = input ? [...new Set(input.split(',').map((part) => Number(part.trim())))] : [];
+      if (days.length && days.every((day) => Number.isInteger(day) && day >= 1 && day <= lastDay)) {
+        const gaps = days.map((day) => {
+          const full = assignments.filter(
+            (item) =>
+              Number(item.work_date.slice(8, 10)) === day &&
+              Number(item.allocated_hours) === Number(item.capacity_hours)
+          );
+          return Math.max(0, need - new Set(full.map((item) => item.employee_id)).size);
+        });
+        uncoveredDays = gaps.filter((value) => value > 0).length;
+        coverageGap = Math.max(...gaps);
+      }
+    }
+    if (assignments.length && workload) {
+      const gaps = Object.entries(workload.hours).map(([type, required]) => {
+        const allocated = assignments
+          .filter((item) => item.work_type === type)
+          .reduce((total, item) => total + Number(item.allocated_hours), 0);
+        return { type, gap: Math.max(0, required - allocated) };
+      });
+      gapsHours = gaps.reduce((sum, entry) => sum + entry.gap, 0);
+      projectedGapsHours = gaps.reduce(
+        (sum, entry) => sum + Math.max(0, entry.gap - projected.hours[entry.type]),
+        0
+      );
+    }
+    availableSource = assignments.length ? 'alokasi-hris' : 'belum-terverifikasi';
+  } else {
+    available = Math.max(0, (role.availableExample ?? 0) + (role.manualAdjust ?? 0));
+    availableSource = 'contoh';
+  }
+
+  const gap = context.hibro?.loaded
+    ? coverageGap
+    : need === null || available === null
+      ? null
+      : Math.max(0, need - available);
+  const projectedGap =
+    gap === null || context.hibro?.loaded ? null : Math.max(0, gap - projected.total);
+
+  let status = 'ok';
+  let statusLabel = 'Terpenuhi';
+  if (need === null || (gap === null && gapsHours === null)) {
+    status = 'incomplete';
+    statusLabel = 'Parameter belum lengkap';
+  } else if ((gap > 0 && projectedGap === 0) || (gapsHours > 0 && projectedGapsHours === 0)) {
+    status = 'covered';
+    statusLabel = 'Tertutup proyeksi';
+  } else if (gap > 0 || gapsHours > 0) {
+    status = 'gap';
+    statusLabel = 'Perlu tindak lanjut';
+  }
+
+  return {
+    key: role.key,
+    campus: role.campus,
+    division: role.division,
+    role: role.role,
+    method: role.method,
+    parameters: {
+      studentsPerStaff: role.studentsPerStaff,
+      formation: role.formation,
+      activities: calculationRole.activities,
+      policy: role.policy,
+      daysByMonth: role.daysByMonth,
+      coverageDaysByMonth: role.coverageDaysByMonth,
+      populationByMonth: role.populationByMonth,
+      genderGroup: role.genderGroup,
+      version: 'staffing-v1',
+    },
+    basisLabel: BASIS_LABELS[role.method] ?? role.method,
+    methodText: role.methodText ?? '',
+    note: role.note ?? '',
+    students,
+    ratio: role.studentsPerStaff ?? null,
+    genderGroup: role.genderGroup ?? '',
+    formation: role.formation ?? null,
+    need,
+    needByMonth: needResult.months,
+    available,
+    availableByMonth,
+    assignments,
+    availableSource,
+    gap,
+    uncoveredDays,
+    gapsHours,
+    projectedGapsHours,
+    needHours,
+    projected,
+    projectedGap,
+    status,
+    statusLabel,
+    reasons:
+      gap === null && gapsHours === null && context.hibro?.loaded
+        ? [...needResult.reasons, { message: 'Cakupan penugasan efektif belum terverifikasi.' }]
+        : needResult.reasons,
+  };
+}
+
+/** Seri bulanan kebutuhan vs tersedia untuk grafik 12 bulan. */
+export function monthlySeries(rows) {
+  const need = MONTH_LABELS.map((label, index) =>
+    sumKnown(rows.map((row) => row.needByMonth[index]))
+  );
+  const available = MONTH_LABELS.map((_, index) =>
+    rows.some((row) => row.availableByMonth)
+      ? uniqueEmployees(rows.flatMap((row) => row.availableByMonth?.[index] ?? []))
+      : sumKnown(rows.map((row) => row.available))
+  );
+  return { labels: MONTH_LABELS, need, available };
+}
+
+function uniqueEmployees(assignments) {
+  return assignments.length ? new Set(assignments.map((item) => item.employee_id)).size : null;
+}
+
+function sumKnown(values) {
+  return values.some((value) => value === null)
+    ? null
+    : values.reduce((sum, value) => sum + value, 0);
+}
+
+/** KPI ringkasan baris dalam cakupan filter. */
+export function summarizeRows(rows) {
+  const need = sumKnown(rows.map((row) => row.need));
+  const available = rows.some((row) => row.availableByMonth)
+    ? uniqueEmployees(rows.flatMap((row) => row.assignments))
+    : sumKnown(rows.map((row) => row.available));
+  const gap = sumKnown(rows.map((row) => row.gap));
+  const projectedGap = sumKnown(rows.map((row) => row.projectedGap));
+  const hourRows = rows.filter((row) => row.method === 'workload' && row.availableByMonth);
+  const gapHours = hourRows.length ? sumKnown(hourRows.map((row) => row.gapsHours)) : null;
+  const projectedGapHours = hourRows.length
+    ? sumKnown(hourRows.map((row) => row.projectedGapsHours))
+    : null;
+  const followUps = rows.filter((row) => row.status === 'gap').length;
+  const incomplete = rows.filter((row) => row.status === 'incomplete').length;
+
+  const ratioRows = rows.filter((row) => row.method === 'ratio');
+  const byCampus = new Map();
+  for (const row of ratioRows) {
+    const groups = byCampus.get(row.campus) ?? new Map();
+    const group = row.genderGroup;
+    const known = groups.has(group);
+    groups.set(group, !known || groups.get(group) === row.students ? row.students : null);
+    byCampus.set(row.campus, groups);
+  }
+  const students = sumKnown(
+    Array.from(byCampus.values(), (groups) =>
+      groups.has('') ? groups.get('') : sumKnown([...groups.values()])
+    )
+  );
+  const careAvailable = ratioRows.some((row) => row.availableByMonth)
+    ? null
+    : sumKnown(ratioRows.map((row) => row.available));
+  const ratioCombined = careAvailable > 0 ? Math.round(students / careAvailable) : null;
+
+  return {
+    count: rows.length,
+    need,
+    available,
+    gap,
+    projectedGap,
+    gapHours,
+    projectedGapHours,
+    followUps,
+    incomplete,
+    students,
+    ratioCombined,
+  };
+}
+
+/** CSV laporan memakai data terfilter yang sama dengan layar. */
+export function buildRowsCsv(rows, meta = {}) {
+  const quote = (value) => {
+    const text = String(value ?? '');
+    const literal =
+      typeof value === 'string' && /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text) ? `'${text}` : text;
+    return `"${literal.replace(/"/g, '""')}"`;
+  };
+  const ratioText = (row) => {
+    if (row.ratio) return `1 : ${row.ratio}`;
+    if (row.formation !== null && row.formation !== undefined) return `formasi ${row.formation}`;
+    return '';
+  };
+
+  const lines = [
+    ['Laporan Pemetaan Pegawai'],
+    ['Tahun', meta.year ?? ''],
+    ['Bulan acuan', meta.monthLabel ?? ''],
+    ['Kampus', meta.campus ?? 'Semua kampus'],
+    ['Divisi', meta.division ?? 'Semua divisi'],
+    ['Jabatan', meta.job || 'Semua jabatan'],
+    ['Versi formula', 'staffing-v1'],
+    ['Tanggal ekspor', meta.exportedAt ?? ''],
+    [
+      'Sumber pegawai tersedia',
+      meta.availableSource === 'hibro'
+        ? 'kapasitas efektif belum terverifikasi'
+        : 'contoh template (pegawai HIBRO belum dimuat)',
+    ],
+    [],
+    [
+      'Kampus',
+      'Bidang',
+      'Peran/Jabatan',
+      'Dasar hitung',
+      'Santri',
+      'Standar rasio',
+      'Butuh',
+      'Tersedia',
+      'Selisih',
+      'Tambahan proyeksi',
+      'Kekurangan proyeksi',
+      'Kebutuhan (jam)',
+      'Kekurangan aktual (jam)',
+      'Kekurangan proyeksi (jam)',
+      'Status',
+      'Catatan',
+    ],
+    ...rows.map((row) => [
+      row.campus,
+      row.division,
+      row.role,
+      row.basisLabel,
+      row.students ?? '',
+      ratioText(row),
+      row.need ?? '',
+      row.available ?? '',
+      row.gap ?? '',
+      row.projected?.total ?? 0,
+      row.projectedGap ?? '',
+      row.needHours ?? '',
+      row.gapsHours ?? '',
+      row.projectedGapsHours ?? '',
+      row.statusLabel,
+      row.note ?? '',
+    ]),
+  ];
+
+  return `\uFEFF${lines.map((line) => line.map(quote).join(';')).join('\r\n')}`;
+}

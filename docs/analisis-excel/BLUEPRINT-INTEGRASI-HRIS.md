@@ -19,6 +19,9 @@ field tanpa mengujinya ke database.
 - OKR merupakan calon integrasi baca di masa depan; belum menjadi faktor upah.
 - Master tetap dibaca dari HIBRO. Snapshot keputusan adalah bukti historis
   beridentitas sumber, bukan master pegawai tandingan.
+- Beban, kapasitas dan alokasi rencana diisi di HRIS. Cuti, absensi, jadwal,
+  dan upah berjalan HIBRO tidak menjadi input. Anggaran memproyeksikan rencana
+  upah yang disetujui dan asumsi lowongan; HRIS tidak memproses pembayaran.
 
 ## 2. Peta sumber dan batasannya
 
@@ -40,7 +43,7 @@ Path HIBRO di bawah relatif terhadap `D:\hibro`.
 | Jadwal guru | `akademik_jadwal`: guru_id, mata_pelajaran_id, rombel_id, tahun_ajaran_id, minggu_ke, hari_ke, jp_mulai, jp_selesai, semester_id, is_active | FK `guru_id → kepegawaian` ada, tetapi **Q9: 18.311/18.311 baris `guru_id` NULL** → beban JP per guru belum bisa dihitung dari jadwal. **D25 = B: jam mengajar per guru = input manual di HRIS** (data milik HRIS); beban per rombel dari jadwal hanya pembanding/validasi |
 | Sesi/kalender | `akademik_setting_jp`: tahun_ajaran_id, cabang_id, kategori_id, jam_mulai, jam_selesai, **durasi_menit** (unique TA+cabang+jam_mulai); `akademik_kalender`: tanggal_mulai/selesai, `kelas_ids`, `tipe`, `is_libur`, `is_hari_efektif` | Q9: durasi 15–300 menit; pemetaan ke slot belum divalidasi. Q15: 24 entri `tipe='libur'` dan 4 entri ditandai efektif. Gunakan tanggal dan scope per pertemuan bila kalender dijadikan pembanding (D17). |
 | Musyrif | `v_penugasan_musyrif`; `penugasan_musyrif`: kepegawaian_id, **tingkat_kelas**, asrama_id, cabang_id, tahun_ajaran_id, status | Live **tanpa `kelas_id`, shift, atau jam** → coverage shift harus data baru HRIS. Q2: **partial unique (pegawai, TA) WHERE active** → satu penugasan aktif per musyrif per TA. Q9: 28 baris / 22 musyrif; 4 penugasan tanpa asrama |
-| Cuti pegawai | `pengajuan_cuti` (pegawai_id) — ditemukan Q13 | Kandidat sumber jam cuti untuk ketersediaan kapasitas (input `leaveHours` di mesin gap); struktur/isinya belum diverifikasi |
+| Cuti pegawai | `pengajuan_cuti` (pegawai_id) — ditemukan Q13 | Di luar cakupan input HRIS |
 | Riwayat jabatan | `kepegawaian_jabatan` (kepegawaian_id) — ditemukan Q13 | Relevan untuk multi-jabatan (D9); struktur/isinya belum diverifikasi |
 | Definisi role | `roles (id, role_key, …)`, `role_permissions`, `user_roles` — ditemukan Q11 | Tabel definisi role ada (koreksi atas probe struktur). Q10: 4 user punya >1 role; **tidak ada role `direktur`** → persona Direktur dipetakan via mandat HRIS (D11), bukan role HIBRO |
 | Absensi pegawai | `absensi_pegawai`: kepegawaian_id, tanggal, `jenis_absen` (masuk/pulang), `waktu_absen`, status, GPS/foto | Q1 (koreksi): jam absen **ada** (bukan sekadar status harian); tetap bukan bukti kapasitas mengajar — kapasitas dari kebijakan HRIS + jadwal/alokasi |
@@ -213,9 +216,8 @@ Ketentuan model:
    Jika keduanya batas minimum dalam satuan sama, gunakan batas yang lebih
    besar; jika layanan berbeda, beban dapat ditambah. Hubungan ini harus
    menjadi konfigurasi kebijakan, bukan tebakan mesin.
-6. Bandingkan dengan kapasitas pegawai yang tersedia pada bulan/shift tersebut:
-   kontrak, cuti/tidak tersedia, alokasi tugas lain, dan rencana keluar/masuk.
-   Keanggotaan unit saja tidak menjadi bukti ketersediaan.
+6. Bandingkan dengan kapasitas dan alokasi yang direncanakan di HRIS untuk
+   bulan/shift tersebut. Keanggotaan unit hanya menjadi referensi pemetaan.
 7. Tampilkan kebutuhan total, eksisting teralokasi, gap FTE/jam, serta tambahan
    orang yang layak dialokasikan. `max(0,kebutuhan-tersedia)` hanya sah jika
    satuan dan kompetensinya sama; pengurangan jumlah kepala mentah tidak cukup.
@@ -241,9 +243,8 @@ bukan hasil kebutuhan nol.
   memiliki bukti, gunakan proyeksi berlabel asumsi atau tandai belum tersedia.
 - Pilih satu granularitas dasar proyeksi atau aturan rekonsiliasi; jumlah kelas
   dan asrama adalah dua dimensi populasi sama, bukan dua populasi untuk ditambah.
-- Anggaran eksisting mengikuti keputusan resmi yang efektif pada bulan itu.
-  Sebelum migrasi keputusan tersedia, nilai kontrak hanya baseline berlabel
-  sumber setelah nominal, satuan periode dan komponennya dikonfirmasi.
+- Anggaran untuk pegawai eksisting memakai rencana upah yang disetujui untuk
+  bulan itu. Bila rencana belum tersedia, estimasi ditandai belum lengkap.
 - Anggaran lowongan memakai asumsi tarif/grade dari versi kebijakan; midpoint
   boleh dipilih sebagai asumsi, tidak disebut gaji resmi calon pegawai.
 - Biaya orang dibayar sekali; pembagian unit memakai proporsi alokasi. Tugas
@@ -269,6 +270,11 @@ Nama endpoint/RPC belum final:
   dan periode tumpang tindih; tulis keputusan+audit secara atomik/idempoten.
 - `hris_get_budget_projection`: gabungkan biaya resmi dan asumsi lowongan dengan
   izin nominal/agregat yang sesuai.
+
+Implementasi proyeksi guru: `hris_save_teacher_projection` menyimpan parameter
+D15/D19, kapasitas, alokasi FTE, dan hasil bulanan dalam satu transaksi.
+`hris_get_staffing_results` membaca hasil yang masih berlaku. Perhitungan
+memakai `src/lib/hris/calc/gap.js`.
 
 Query daftar memakai pagination stabil atau agregasi server; hasil satu halaman
 tidak dianggap seluruh populasi. Gagal mengambil sumber dibedakan dari daftar

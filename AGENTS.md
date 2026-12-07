@@ -8,6 +8,9 @@ Rencana lengkap ada di `docs/analisis-excel/` (lihat peta dokumen di bawah).
 Bangun HRIS untuk pondok/sekolah Islam HSIBoardingSchool yang:
 
 - memakai **HIBRO sebagai master** pegawai, jabatan, unit, santri, dan penugasan;
+- mengelola pemetaan tenaga, asumsi kapasitas dan beban, rencana upah, serta
+  anggaran **di HRIS**. Cuti, absensi, jadwal, dan upah berjalan HIBRO bukan
+  input untuk perencanaan;
 - melayani **TU & Kepegawaian** lebih dulu (bukan seluruh organisasi sekaligus);
 - menghitung **kebutuhan tenaga** dari rasio santri dan beban kerja, bisa difilter
   per kelas/rombel/asrama, menampilkan kebutuhan **per bulan**, kapan tambahan
@@ -33,10 +36,10 @@ Bangun HRIS untuk pondok/sekolah Islam HSIBoardingSchool yang:
 4. **Jangan mengarang angka kebijakan.** Rasio, kapasitas FT/PT, konversi JP,
    minimum petugas/shift, UMK, bobot grade, dan masa kerja adalah keputusan
    pengguna. Angka di workbook Excel adalah **contoh**, bukan aturan resmi.
-5. **Upah resmi = keputusan, bukan hasil hitung.** Mesin hanya menghasilkan
-   skala rekomendasi; nominal resmi dicatat lewat penetapan Direktur. Jika
+5. **Rencana upah yang disetujui = keputusan, bukan hasil hitung.** Mesin
+   menghasilkan skala rekomendasi; nominal rencana disahkan oleh Direktur. Jika
    berbeda, alasan wajib disimpan. Revisi membuat keputusan baru dengan tanggal
-   berlaku, tidak menimpa histori.
+   rencana berlaku, tidak menimpa histori. Penetapan HRIS tidak menjalankan payroll.
 6. **Nominal & data pribadi tidak boleh terekspos ke anon.** Gunakan
    `authenticated` + cek scope di server (RLS/RPC). Menyembunyikan menu/kolom di
    UI bukan otorisasi. Jangan meniru kebocoran HIBRO: anon saat ini bisa membaca
@@ -94,8 +97,8 @@ Bangun HRIS untuk pondok/sekolah Islam HSIBoardingSchool yang:
 5. Rasio dan beban untuk layanan yang **sama** tidak dijumlahkan mentah: jika
    keduanya batas minimum, ambil yang lebih besar; jika layanan berbeda, boleh
    ditambah. Hubungan ini konfigurasi kebijakan, bukan tebakan mesin.
-6. Bandingkan dengan kapasitas pegawai yang benar-benar tersedia pada bulan/shift
-   itu (kontrak, cuti, alokasi tugas lain). Keanggotaan unit ≠ ketersediaan.
+6. Bandingkan dengan kapasitas dan alokasi yang direncanakan di HRIS per
+   bulan/shift. Keanggotaan unit di master tidak otomatis menjadi kapasitas.
 7. Tampilkan kebutuhan total, eksisting teralokasi, gap FTE/jam, dan tambahan
    orang yang layak. Bulan pertama gap yang belum tertutup = kapan tambahan
    diperlukan; tanggal mulai rekrut = kebutuhan − lead time.
@@ -104,13 +107,16 @@ Bangun HRIS untuk pondok/sekolah Islam HSIBoardingSchool yang:
 9. Input kosong/rasio nol/kapasitas nol/JP tak terpetakan ⇒ status **belum dapat
    dihitung** beserta sebab, bukan kebutuhan nol.
 
-**Anggaran:** biaya eksisting mengikuti keputusan resmi yang efektif; lowongan
+**Anggaran:** estimasi untuk pegawai eksisting mengikuti rencana upah yang
+disetujui untuk periode tersebut; lowongan
 memakai asumsi tarif/grade berlabel asumsi; orang dibayar sekali meski multi-unit
 (pembagian proporsional); komponen belum ditetapkan ditandai belum lengkap, bukan
 nol. Proyeksi populasi = saldo awal + masuk − keluar per bulan; transfer internal
 neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ## 6. Status pekerjaan
+
+### Selesai
 
 - [x] Analisis dua workbook Excel (rumus, baseline, 43 pemeriksaan) + audit bukti.
 - [x] Prinsip bisnis A.1 dan B.1 disetujui pengguna.
@@ -119,49 +125,110 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 - [x] Temuan: schema live menyimpang dari file migrasi HIBRO; ada kebocoran anon.
 - [x] Verifikasi **isi/constraint/RLS** HIBRO — Q1–Q15 lengkap, tercatat di
       `VERIFIKASI-SCHEMA.md` §9 (7 Des 2026).
-- [ ] Keputusan bisnis lanjutan: rasio layanan non-guru dan angka resmi
-      parameter aplikasi (D1–D25 sudah dijawab di `LEMBAR-KEPUTUSAN.md`,
-      sebagian berlabel sementara/CONTOH).
 - [x] Draf DDL `hris_*` dengan RLS tertutup, jam mengajar manual, mandat
       berbasis `auth.uid()`, dan seed contoh (`db/hris/`).
-- [x] RPC tahap awal rilis upah pokok: cek mandat, master pegawai per cabang,
-      rekomendasi, usulan, tinjauan, dan penetapan (`db/hris/08_wage_rpc.sql`).
-- [x] UI upah pokok terhubung ke RPC: login akun HIBRO, pemilihan cabang,
-      pengajuan, pengembalian, penetapan, revisi, dan riwayat keputusan.
+- [x] RPC dan UI untuk upah pokok (`db/hris/08_wage_rpc.sql`, `/dashboard/upah`):
+      mandat, pegawai per cabang, rekomendasi, pengajuan, tinjauan, pengembalian
+      dengan alasan, penetapan Direktur, revisi, dan riwayat keputusan.
 - [x] RPC dan UI input jam mengajar efektif guru per skenario/cabang/bulan
-      (D25, `db/hris/09_teacher_workload_rpc.sql`).
-- [ ] Validasi Auth, MFA, dan PostgREST di Supabase uji dengan akun dan
-      kebijakan uji sebelum rilis produksi.
+      (D25, `db/hris/09_teacher_workload_rpc.sql`, `/dashboard/manpower`):
+      horizon skenario 12 bulan, 0 jam eksplisit dibedakan dari belum diisi.
+- [x] `/dashboard/manpower` menampilkan proyeksi kebutuhan bulanan, kapasitas,
+      gap jam/orang, kekurangan pertama, dan perkiraan bulan mulai rekrut memakai
+      `gap.js` (D18/D19/D21). Parameter D15/D19, alokasi FTE per guru per bulan,
+      dan hasil per bulan disimpan lewat `db/hris/10_manpower_projection_rpc.sql`
+      ke `hris_planning_scenarios.assumptions`, `hris_employee_capacity`,
+      `hris_allocations`, dan `hris_staffing_results`. Hasil memakai asumsi
+      perencanaan dan alokasi yang diisi di HRIS.
+      Simpan dilakukan dalam satu transaksi. Migrasi 10 dan RPC diuji pada
+      PostgreSQL lokal dengan data tiruan: FTE 0, bulan belum lengkap, rollback,
+      penandaan hasil basi, dan cakupan mandat.
+- [x] Koneksi aplikasi ke proyek Supabase HIBRO sudah dikonfigurasi di `.env`.
+      Endpoint Auth produksi merespons HTTP 200 dan login email aktif.
+      Alur login/logout dan MFA di browser diuji dengan layanan Auth tiruan;
+      pemeriksaan MFA di RPC diuji di PostgreSQL lokal.
+- [x] `/dashboard` menjadi halaman utama setelah login, tanpa panggilan RPC
+      HRIS saat membuka dasbor. Sidebar tersedia di semua halaman terautentikasi
+      di bawah `/dashboard`: Dasbor, Penetapan Upah Pokok, Simulasi Upah, dan
+      Beban Mengajar Guru. Di HP, menu dibuka lewat tombol di kiri atas.
+- [x] `/dashboard/simulasi-upah` menghitung skala upah berdasarkan grade,
+      pendidikan, dan masa kerja dengan parameter **CONTOH**. Simulasi berjalan
+      di browser tanpa API HRIS dan tanpa menyimpan data.
+- [x] Modul resmi menampilkan pesan khusus jika skema atau RPC HRIS belum
+      tersedia (`PGRST106`/`PGRST202`). Probe read-only pada target `.env`
+      (HIBRO produksi) mendapat `PGRST106` untuk permintaan anon ke schema `hris`;
+      probe ini tidak membuktikan status instalasi schema di database.
 - [x] Mesin hitung murni upah + manpower dasar + 25 unit test baseline Excel
       (`src/lib/hris/calc/`, `tests/hris/`, lihat `MESIN-HITUNG.md`).
 - [x] Mesin hitung tahap 2: proyeksi populasi, konversi JP, coverage shift
       asrama, gap vs kapasitas eksisting, anggaran upah + 42 uji spesifikasi
       (total 67 uji). Parameter memakai CONTOH (D4); hasil resmi menunggu
       parameter resmi + data live.
-- [ ] Konfigurasi kebijakan/mandat, tunjangan, serta integrasi perhitungan
-      manpower dan anggaran.
+- [x] Setelah perubahan sidebar, build, lint, 67 unit test, serta uji browser
+      lokal untuk navigasi desktop/HP dan alur modul lulus.
+
+### Pivot template referensi (7 Des 2026)
+
+- [x] Analisis template `contoh_template_yangbenar` (MD + HTML + ekstraksi rumus
+      langsung dari workbook `template_excelapp_hr`): dua fitur inti —
+      Perencanaan & Pemetaan Pegawai dan Struktur & Skala Upah. Rumus Excel
+      terverifikasi cocok dengan mesin hitung yang sudah ada.
+- [x] Keputusan pengguna: modul lama **dihapus**, Struktur & Skala Upah dibangun
+      dulu, data pegawai **dari HIBRO** (read-only; data upah tetap milik HRIS
+      karena HIBRO kosong), tabel/RPC tak terpakai masuk rencana penghapusan.
+      Rencana lengkap: `docs/RENCANA-PERBAIKAN-TEMPLATE.md`.
+- [x] Modul lama dihapus: `wage-workspace.jsx`, `teacher-workload.jsx`,
+      `manpower-projection.jsx`, `wage-simulation.jsx` beserta route
+      (`/dashboard/upah`, `/dashboard/simulasi-upah`, `/dashboard/manpower`),
+      menu sidebar, dan kartu dasbor.
+- [x] `/dashboard/struktur-upah` (Struktur & Skala Upah): panel parameter
+      (UMK/UMK simulasi/jarak/lebar/tenure/pendidikan), tabel rentang golongan,
+      evaluasi jabatan 5 faktor (bobot+level → skor → golongan), posisi gaji
+      (skala, status, compa-ratio), tabel pegawai dimuat dari HIBRO
+      (`kepegawaian` + `kepegawaian_pendidikan_formal`, status aktif) dengan
+      gaji pokok manual per sesi, dan simulasi anggaran per golongan (UMK lama
+      vs baru, jumlah manual/roster). Semua hitungan memakai `calc/wage.js`;
+      lint, build, dan 67 unit test lulus.
+- [x] DDL `db/hris/` **belum diubah** — penyusunan ulang (hapus
+      `hris_wage_calculations`, `hris_shifts`, `hris_shift_assignments`,
+      `hris_budget_lines`, `hris_teacher_monthly_workloads`, sederhanakan
+      `hris_wage_decisions`, ganti RPC 08–10) mengikuti disposisi di
+      `docs/RENCANA-PERBAIKAN-TEMPLATE.md` §3. Schema belum pernah terpasang,
+      jadi perubahan = menyunting DDL, bukan migrasi DROP.
+
+### Belum selesai
+
+- [x] `/dashboard/perencanaan-pegawai`: filter, KPI, grafik bulanan, rincian
+      rasio/beban/formasi, dan ekspor CSV dari hasil terfilter.
+- [x] `db/hris/11_staffing_workflow.sql`: pembacaan master HIBRO menurut
+      cabang, alokasi harian, draf/pengajuan/tinjauan/persetujuan/pengembalian,
+      kandidat, dan penautan ke pegawai HIBRO dengan audit.
+- [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
+      Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
+      tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.
+- [ ] Keputusan bisnis lanjutan: parameter resmi upah (UMK, jarak, lebar,
+      tenure, tambahan pendidikan, bobot faktor) dan rasio layanan — angka
+      CONTOH hanya untuk pengembangan; D1–D25 di `LEMBAR-KEPUTUSAN.md`.
+- [ ] Penyusunan ulang DDL `db/hris/` sesuai disposisi (masih draf; belum
+      pernah terpasang di Supabase mana pun).
+- [ ] Uji akses RPC schema `hris` ditunda sampai set RPC ramping (Fase 1c)
+      dibuat; koneksi Supabase dan Auth sudah terkonfirmasi.
 
 ## 7. Langkah berikutnya (kerjakan berurutan)
 
-1. ~~Minta/temukan hasil Q1–Q14; catat ke `VERIFIKASI-SCHEMA.md`
-   (bagian "hasil SQL"), lalu perbarui blueprint bila ada koreksi.~~
-   **Selesai 7 Des 2026** — Q1–Q14 tercatat; blueprint dikoreksi.
-2. ~~Kunci keputusan skema.~~ Dipilih `hris.hris_*`; dicatat di blueprint.
-3. Susun DDL bertahap: enum & master kebijakan → evaluasi jabatan/grade →
-   kalkulasi & keputusan upah → skenario manpower → hasil & gap → anggaran →
-   audit. Semua tabel `hris_*`, RLS aktif sejak awal.
-4. Seed parameter **contoh** yang jelas berlabel contoh; jangan mengaktifkan
-   sebagai kebijakan resmi.
-5. ~~Implementasi mesin hitung murni (tanpa UI) + uji terhadap baseline Excel dan
-   skenario pooling/pembulatan.~~ **Selesai dua tahap**: upah + manpower dasar
-   (25 uji paritas Excel) dan populasi/JP/shift/gap/anggaran (42 uji
-   spesifikasi). Sisa: pemetaan kalender HIBRO → minggu efektif per kelas,
-   agregat data live, dan konfirmasi konvensi slot JP inklusif (menunggu
-   hasil Q8–Q14).
-6. Bangun UI dan alur persetujuan sesuai matriks akses.
+1. Pertahankan dasbor, sidebar, dan simulasi sebagai versi sementara yang
+   tetap dapat dipakai tanpa API HRIS setelah login.
+2. Lengkapi konfigurasi kebijakan/mandat dan tunjangan untuk rilis upah;
+   gunakan parameter CONTOH hanya untuk pengembangan dan simulasi.
+3. Setelah tersedia proyek Supabase uji, jalankan migrasi dan validasi akses
+   sesuai `db/hris/README.md`. Status uji lokal tidak berarti siap produksi.
+4. Lanjutkan pemetaan tenaga dan proyeksi anggaran di HRIS. Proyeksi guru
+   memakai jam bulanan D25 dan alokasi FTE yang sudah tersimpan di
+   `/dashboard/manpower` (RPC `10_manpower_projection_rpc.sql`). Dasar
+   proyeksi anggaran adalah rencana upah yang disetujui dan asumsi lowongan.
 
-Jangan melompat ke UI sebelum DDL, mesin hitung, dan keputusan bisnis minimum
-tersedia.
+Untuk fitur baru, pastikan DDL, mesin hitung, dan keputusan bisnis minimum
+tersedia sebelum membangun UI.
 
 ## 8. Fakta schema HIBRO yang sudah diverifikasi (6 Des 2026)
 
@@ -186,7 +253,7 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
   `jp_selesai`, `minggu_ke`, `semester_id`; punya `cabang_id`.
 - `akademik_setting_jp`: `durasi_menit` (default 45, unique TA+cabang+jam_mulai).
 - `akademik_kalender`: punya **`is_hari_efektif`** (NOT NULL default false)
-  di samping `is_libur` — pemakaiannya belum dihitung (Q15).
+  di samping `is_libur`; Q15 menemukan 4 entri bertanda efektif.
 - `absensi_pegawai`: **punya `jenis_absen` (masuk/pulang) + `waktu_absen` +
   GPS** (koreksi atas dugaan "harian tanpa jam"); tetap bukan dasar
   kapasitas mengajar.
@@ -247,7 +314,7 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
 | `KEPUTUSAN-BISNIS.md` | Prinsip disetujui + kebijakan yang belum ditetapkan |
 | `PEMETAAN-AWAL-HIBRO.md` | Pemetaan sumber HIBRO + koreksi hasil verifikasi |
 | `BLUEPRINT-INTEGRASI-HRIS.md` | **Rancangan utama**: sumber, entitas, API, akses, hitung, anggaran |
-| `verifikasi-schema/VERIFIKASI-SCHEMA.md` | Hasil probe struktur live + gap data + hasil SQL Q1–Q14 |
+| `verifikasi-schema/VERIFIKASI-SCHEMA.md` | Hasil probe struktur live + gap data + hasil SQL Q1–Q15 |
 | `verifikasi-schema/VERIFIKASI-SQL.sql` | Q1–Q15 untuk dijalankan pengguna |
 | `verifikasi-schema/hasil_q1-q7.md` | Bukti mentah hasil Q1–Q7 (7 Des 2026) |
 | `verifikasi-schema/hasil-sql-q8-q14.md` | Bukti mentah hasil Q8–Q14 (7 Des 2026) |
@@ -258,6 +325,11 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
 ## 10. Konvensi teknis aplikasi
 
 - Stack: Vite + React + Minimal UI v7, `@mui/material` v7.
+- Halaman di bawah `/dashboard` wajib menggunakan `<DashboardContent>` dari
+  `src/layouts/dashboard` sebagai pembungkus utama. Lebar default mengikuti
+  HIBRO `/dashboard/kepegawaian/list`: isi memenuhi ruang yang tersedia di
+  samping sidebar dengan padding responsif bawaan. Jangan menambahkan
+  `maxWidth` pada pembungkus halaman atau membungkusnya lagi dengan `Container`.
 - **Grid v2:** wajib `<Grid size={{ xs: 12, md: 6 }}>`. Prop `item`/`xs`/`md`
   diabaikan diam-diam dan merusak layout.
 - Dialog default: `maxWidth="sm" fullWidth scroll="paper"`; `md` hanya untuk
@@ -271,6 +343,6 @@ Gunakan ini, jangan menebak dari file migrasi HIBRO:
 ## 11. Saat memulai sesi baru
 
 1. Baca file ini + `BLUEPRINT-INTEGRASI-HRIS.md` + status di §6.
-2. Cek apakah hasil Q1–Q14 sudah ada; jika belum, jangan mengarang fakta data.
+2. Gunakan hasil Q1–Q15 yang sudah tercatat; jangan mengarang fakta data baru.
 3. Lanjutkan dari item pertama yang belum selesai di §7, bukan dari awal.
 4. Jangan menyentuh `D:\hibro` dan `D:\okr_hsibs`.

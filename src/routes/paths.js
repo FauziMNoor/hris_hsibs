@@ -43,13 +43,8 @@ export const paths = {
   // DASHBOARD
   dashboard: {
     root: ROOTS.DASHBOARD,
-    manpower: `${ROOTS.DASHBOARD}/manpower`,
-    two: `${ROOTS.DASHBOARD}/two`,
-    three: `${ROOTS.DASHBOARD}/three`,
-    group: {
-      root: `${ROOTS.DASHBOARD}/group`,
-      five: `${ROOTS.DASHBOARD}/group/five`,
-      six: `${ROOTS.DASHBOARD}/group/six`,
-    },
+    wageScale: `${ROOTS.DASHBOARD}/struktur-upah`,
+    staffingMap: `${ROOTS.DASHBOARD}/perencanaan-pegawai`,
+    staffingAccess: `${ROOTS.DASHBOARD}/pengaturan-mandat`,
   },
 };
