@@ -78,9 +78,10 @@ const PLAN_COLORS = {
   returned: 'warning',
 };
 const STATUS_COLORS = { gap: 'error', covered: 'info', ok: 'success', incomplete: 'warning' };
+const ALL_DIVISIONS = 'Semua bidang';
 
 const divisiOptions = (roles) => [
-  'Semua bidang',
+  ALL_DIVISIONS,
   ...Array.from(new Set(roles.map((role) => role.division))),
 ];
 const stageLabel = (value) =>
@@ -263,16 +264,17 @@ export default function StaffingMap() {
   const requestedTab = searchParams.get('tab');
   const tab = TABS.find(({ id }) => id === requestedTab)?.id ?? 'ringkasan';
   const yearOnly = tab === 'usulan' || tab === 'kandidat';
-  const [filter, setFilter] = useState(() => ({
-    year: searchParams.get('tahun') ?? '2027',
-    month: MONTH_LABELS[Number(searchParams.get('bulan')) - 1]
-      ? String(Number(searchParams.get('bulan')))
-      : '7',
+  const yearParam = searchParams.get('tahun') ?? '';
+  const requestedMonth = Number(searchParams.get('bulan'));
+  const year = /^\d{4}$/.test(yearParam) && Number(yearParam) >= 1900 ? Number(yearParam) : 2027;
+  const monthValue = MONTH_LABELS[requestedMonth - 1] ? requestedMonth : 7;
+  const [scopeFilter, setScopeFilter] = useState({
     campus: 'Semua cabang',
-    division: 'Semua bidang',
+    division: ALL_DIVISIONS,
     job: '',
     search: '',
-  }));
+  });
+  const filter = { ...scopeFilter, year: String(year), month: String(monthValue) };
   const [filterOpen, setFilterOpen] = useState(false);
   const [roles, setRoles] = useState(EXAMPLE_STAFFING_ROLES);
   const [studentCounts, setStudentCounts] = useState(EXAMPLE_STUDENT_COUNTS);
@@ -289,16 +291,15 @@ export default function StaffingMap() {
   const [detailKey, setDetailKey] = useState(null);
   const [roleDraft, setRoleDraft] = useState(null);
   const [allocationOpen, setAllocationOpen] = useState(false);
-  const [planDialog, setPlanDialog] = useState({ open: false, roleKey: null });
+  const [planDialog, setPlanDialog] = useState(null);
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
   const [candidateEdit, setCandidateEdit] = useState(null);
   const [returnDialog, setReturnDialog] = useState({ open: false, planId: null, reason: '' });
   const [writing, setWriting] = useState(false);
   const writeLock = useRef(false);
-  const hibroRequested = useRef(false);
+  const hibroRequested = useRef(null);
+  const loadRequest = useRef(0);
 
-  const monthValue = Number(filter.month);
-  const year = Number(filter.year);
   const [nowYear, nowMonth] = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Jakarta',
     year: 'numeric',
@@ -318,27 +319,23 @@ export default function StaffingMap() {
   // ------------------------------------------------------------------
   const loadHibro = useCallback(
     async (requestedYear) => {
+      hibroRequested.current = requestedYear;
+      const request = ++loadRequest.current;
       setHibro((prev) => ({ ...prev, loading: true, error: '' }));
       try {
         const data = await hrisRpc('hris_staffing_workspace', { p_year: requestedYear });
+        if (request !== loadRequest.current) return;
         if (!data.branches.length) throw new Error('Akun ini belum memiliki mandat manpower.');
         const branchList = data.branches.map((branch) => ({ ...branch, name: branch.cabang }));
         const branchById = new Map(branchList.map((branch) => [branch.id, branch]));
-        const dataYearValues = data.tahunAjaran
-          ? new Set(data.tahunAjaran.map((ta) => String(Number(ta.tahun_ajaran.slice(0, 4)))))
-          : new Set();
-        const firstYearValue = data.tahunAjaran?.[0]?.tahun_ajaran
-          ? String(Number(data.tahunAjaran[0].tahun_ajaran.slice(0, 4)))
-          : '2027';
-        setFilter((previous) => ({
+        setScopeFilter((previous) => ({
           ...previous,
-          year: dataYearValues.has(previous.year) ? previous.year : firstYearValue,
           campus: branchList.some((branch) => branch.name === previous.campus)
             ? previous.campus
             : 'Semua cabang',
           division: [...data.divisions, 'Belum dipetakan'].includes(previous.division)
             ? previous.division
-            : 'Semua bidang',
+            : ALL_DIVISIONS,
           job: data.jobs.some((job) => job.name === previous.job) ? previous.job : '',
         }));
         setBranches(branchList);
@@ -385,6 +382,7 @@ export default function StaffingMap() {
           divisions: data.divisions,
         });
       } catch (error) {
+        if (request !== loadRequest.current) return;
         const message = `Gagal memuat data HIBRO: ${error?.message ?? 'kesalahan tidak diketahui'}`;
         if (hibro.loaded && hibro.year === requestedYear) {
           setHibro((previous) => ({
@@ -405,14 +403,13 @@ export default function StaffingMap() {
           setRoleDraft(null);
           setAllocationOpen(false);
           setCandidateEdit(null);
-          setPlanDialog({ open: false, roleKey: null });
+          setPlanDialog(null);
           setCandidateDialog({ open: false, roleKey: null });
           setReturnDialog({ open: false, planId: null, reason: '' });
-          setFilter((previous) => ({
+          setScopeFilter((previous) => ({
             ...previous,
-            year: '2027',
             campus: 'Semua cabang',
-            division: 'Semua bidang',
+            division: ALL_DIVISIONS,
             job: '',
           }));
         }
@@ -431,9 +428,12 @@ export default function StaffingMap() {
   );
 
   useEffect(() => {
-    if (searchParams.get('sumber') !== 'hibro' || hibroRequested.current) return;
-    hibroRequested.current = true;
-    loadHibro(year);
+    if (
+      hibroRequested.current !== year &&
+      (searchParams.get('sumber') === 'hibro' || hibroRequested.current !== null)
+    ) {
+      loadHibro(year);
+    }
   }, [searchParams, year, loadHibro]);
 
   const selectTab = (value) => {
@@ -444,7 +444,6 @@ export default function StaffingMap() {
   };
 
   const requestHibro = () => {
-    hibroRequested.current = true;
     const next = new URLSearchParams(window.location.search);
     next.set('sumber', 'hibro');
     setSearchParams(next, { replace: true, preventScrollReset: true });
@@ -453,12 +452,12 @@ export default function StaffingMap() {
 
   const applyFilter = (draft) => {
     setFilterOpen(false);
-    setFilter(draft);
+    const { year: nextYear, month: nextMonth, ...scope } = draft;
+    setScopeFilter(scope);
     const next = new URLSearchParams(window.location.search);
-    next.set('tahun', draft.year);
-    next.set('bulan', draft.month);
+    next.set('tahun', nextYear);
+    next.set('bulan', nextMonth);
     setSearchParams(next, { replace: true, preventScrollReset: true });
-    if (draft.year !== filter.year && hibroRequested.current) loadHibro(Number(draft.year));
   };
 
   // ------------------------------------------------------------------
@@ -493,7 +492,7 @@ export default function StaffingMap() {
       allRows.filter(
         (row) =>
           (filter.campus === 'Semua cabang' || row.campus === filter.campus) &&
-          (filter.division === 'Semua divisi' || row.division === filter.division) &&
+          (filter.division === ALL_DIVISIONS || row.division === filter.division) &&
           (!filter.job || row.role === filter.job) &&
           (searchLower === '' || `${row.role} ${row.campus}`.toLowerCase().includes(searchLower))
       ),
@@ -546,6 +545,7 @@ export default function StaffingMap() {
 
   const submitPlan = async (payload, requestId) => {
     const role = roles.find((item) => item.key === payload.roleKey);
+    if (!role || hibro.loading || writing || (hibro.loaded && role.year !== year)) return false;
     const id = payload.id ?? requestId;
     if (hibro.loaded) {
       return runAction(payload.id ? 'edit' : 'create', id, {
@@ -634,9 +634,36 @@ export default function StaffingMap() {
     hibro.employees.filter(
       (employee) => employee.branch_id === role?.branchId && employee.jabatan_id === role?.jobId
     );
-  const editablePlans = allRows.filter(
+  const manageableRows = allRows.filter(
     (row) => !hibro.loaded || roles.find((role) => role.key === row.key)?.canManage
   );
+  const manageableKeys = new Set(manageableRows.map((row) => row.key));
+  const filteredPlanRows = filteredRows.filter((row) => manageableKeys.has(row.key));
+  const editingPlan = planDialog?.plan;
+  let planRows = planDialog?.fromNeeds ? filteredPlanRows : manageableRows;
+  if (editingPlan) {
+    const role = roles.find((item) => item.key === editingPlan.roleKey);
+    planRows =
+      role && manageableKeys.has(role.key)
+        ? [
+            computeRoleRow(
+              {
+                ...editingPlan.parameters,
+                year,
+                key: role.key,
+                campus: role.campus,
+                division: editingPlan.division,
+                role: role.role,
+                method: editingPlan.method,
+                branchId: role.branchId,
+                jobId: role.jobId,
+              },
+              monthValue,
+              context
+            ),
+          ]
+        : [];
+  }
   const roleCandidates = detailRow
     ? candidates.filter((candidate) => candidate.roleKey === detailRow.key)
     : [];
@@ -708,7 +735,7 @@ export default function StaffingMap() {
           {!yearOnly && (
             <>
               <Chip size="small" label={filter.campus} />
-              {filter.division !== 'Semua bidang' && <Chip size="small" label={filter.division} />}
+              {filter.division !== ALL_DIVISIONS && <Chip size="small" label={filter.division} />}
               {filter.job && <Chip size="small" label={filter.job} />}
               {filter.search.trim() && (
                 <Chip size="small" label={`Cari: ${filter.search.trim()}`} sx={{ maxWidth: 220 }} />
@@ -806,8 +833,8 @@ export default function StaffingMap() {
                 </Button>
                 <Button
                   variant="contained"
-                  disabled={hibro.loading || writing || !editablePlans.length}
-                  onClick={() => setPlanDialog({ open: true, roleKey: null })}
+                  disabled={hibro.loading || writing || !filteredPlanRows.length}
+                  onClick={() => setPlanDialog({ fromNeeds: true })}
                 >
                   Buat usulan
                 </Button>
@@ -885,8 +912,8 @@ export default function StaffingMap() {
             <SectionHeading title="Usulan kebutuhan">
               <Button
                 variant="contained"
-                disabled={hibro.loading || writing || !editablePlans.length}
-                onClick={() => setPlanDialog({ open: true, roleKey: null })}
+                disabled={hibro.loading || writing || !manageableRows.length}
+                onClick={() => setPlanDialog({})}
                 startIcon={<Iconify icon="solar:add-circle-bold" />}
               >
                 Buat usulan
@@ -956,14 +983,10 @@ export default function StaffingMap() {
                                 <>
                                   <Button
                                     size="small"
-                                    onClick={() => {
-                                      updateRole(plan.roleKey, {
-                                        ...plan.parameters,
-                                        method: plan.method,
-                                        division: plan.division,
-                                      });
-                                      setPlanDialog({ open: true, roleKey: plan.roleKey, plan });
-                                    }}
+                                    disabled={
+                                      hibro.loading || writing || !manageableKeys.has(plan.roleKey)
+                                    }
+                                    onClick={() => setPlanDialog({ roleKey: plan.roleKey, plan })}
                                   >
                                     Edit
                                   </Button>
@@ -1032,7 +1055,7 @@ export default function StaffingMap() {
             <SectionHeading title="Kandidat rekrutmen">
               <Button
                 variant="contained"
-                disabled={hibro.loading || writing || !editablePlans.length}
+                disabled={hibro.loading || writing || !manageableRows.length}
                 onClick={() => setCandidateDialog({ open: true, roleKey: null })}
                 startIcon={<Iconify icon="solar:user-plus-bold" />}
               >
@@ -1140,7 +1163,11 @@ export default function StaffingMap() {
           initial={filter}
           campuses={campusOptions}
           divisions={divisionOptions}
-          tahunOptions={yearOptions}
+          tahunOptions={
+            yearOptions.some((option) => option.value === filter.year)
+              ? yearOptions
+              : [{ value: filter.year, label: filter.year }, ...yearOptions]
+          }
           jobs={[...new Set(roles.map((role) => role.role))].sort()}
           yearOnly={yearOnly}
           onClose={() => setFilterOpen(false)}
@@ -1570,12 +1597,12 @@ export default function StaffingMap() {
                   hibro.loading ||
                   writing ||
                   !detailRow ||
-                  !editablePlans.some((row) => row.key === detailKey)
+                  !filteredPlanRows.some((row) => row.key === detailKey)
                 }
                 onClick={() => {
                   const key = detailKey;
                   setDetailKey(null);
-                  setPlanDialog({ open: true, roleKey: key });
+                  setPlanDialog({ fromNeeds: true, roleKey: key });
                 }}
               >
                 Buat usulan
@@ -1641,23 +1668,25 @@ export default function StaffingMap() {
         </DialogActions>
       </Dialog>
 
-      <RequirementPlanDialog
-        open={planDialog.open}
-        onClose={() => setPlanDialog({ open: false, roleKey: null })}
-        onSubmit={submitPlan}
-        rows={editablePlans}
-        plan={planDialog.plan}
-        operational={hibro.loaded}
-        defaultRoleKey={planDialog.roleKey}
-        defaultMonth={monthValue}
-        year={filter.year}
-      />
+      {planDialog && (!editingPlan || editingPlan.year === year) && (
+        <RequirementPlanDialog
+          key={`${year}-${planDialog.fromNeeds ? monthValue : ''}`}
+          onClose={() => setPlanDialog(null)}
+          onSubmit={submitPlan}
+          rows={planRows}
+          plan={editingPlan}
+          operational={hibro.loaded}
+          defaultRoleKey={planDialog.roleKey}
+          referenceMonth={planDialog.fromNeeds ? monthValue : undefined}
+          year={year}
+        />
+      )}
 
       <CandidateDialog
         open={candidateDialog.open}
         onClose={() => setCandidateDialog({ open: false, roleKey: null })}
         onSubmit={submitCandidate}
-        rows={editablePlans}
+        rows={manageableRows}
         plans={plans}
         operational={hibro.loaded}
         defaultRoleKey={candidateDialog.roleKey}
