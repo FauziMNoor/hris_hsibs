@@ -7,29 +7,45 @@ import Typography from '@mui/material/Typography';
 
 import StaffingFormDialog from './staffing-form-dialog';
 
-export default function StaffingAllocationForm({ employees, period, context, onClose, onSave }) {
+export default function StaffingAllocationForm({
+  employees,
+  period,
+  context,
+  allocation,
+  onClose,
+  onSave,
+}) {
   const [input, setInput] = useState({
-    employeeId: '',
-    workDate: `${period}-01`,
-    workType: 'FT',
-    capacityHours: '',
-    allocatedHours: '',
-    note: '',
+    employeeId: allocation?.employee_id ?? '',
+    workDate: allocation?.work_date ?? `${period}-01`,
+    workType: allocation?.work_type ?? 'FT',
+    capacityHours: allocation?.capacity_hours ?? '',
+    allocatedHours: allocation?.allocated_hours ?? '',
+    note: allocation?.source_note ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [year, month] = period.split('-').map(Number);
   const lastDay = new Date(year, month, 0).getDate();
-  const minDate = `${period}-01`;
-  const maxDate = `${period}-${lastDay}`;
+  const minDate = allocation ? undefined : `${period}-01`;
+  const maxDate = allocation ? undefined : `${period}-${lastDay}`;
+  const employeeOptions =
+    allocation && !employees.some((employee) => employee.id === allocation.employee_id)
+      ? [
+          ...employees,
+          { id: allocation.employee_id, name: allocation.name ?? allocation.employee_id },
+        ]
+      : employees;
+  const selectedEmployee = employeeOptions.some((employee) => employee.id === input.employeeId);
   const change = (field) => (event) => {
     const { value } = event.target;
     setInput((previous) => ({ ...previous, [field]: value }));
   };
   const valid =
-    employees.some((employee) => employee.id === input.employeeId) &&
-    input.workDate >= minDate &&
-    input.workDate <= maxDate &&
+    selectedEmployee &&
+    input.workDate &&
+    (!minDate || input.workDate >= minDate) &&
+    (!maxDate || input.workDate <= maxDate) &&
     Number(input.capacityHours) > 0 &&
     Number(input.capacityHours) <= 24 &&
     Number(input.allocatedHours) > 0 &&
@@ -59,13 +75,17 @@ export default function StaffingAllocationForm({ employees, period, context, onC
 
   return (
     <StaffingFormDialog
-      title="Tambah alokasi harian"
+      title={allocation ? 'Ubah alokasi harian' : 'Tambah alokasi harian'}
       titleId="staffing-allocation-title"
       onClose={onClose}
       onSubmit={submit}
       disabled={!valid}
       saving={saving}
-      error={error ? 'Alokasi gagal disimpan. Periksa cakupan dan konflik kapasitas.' : ''}
+      error={
+        error
+          ? 'Alokasi gagal disimpan. Periksa izin, duplikasi tanggal, dan kapasitas. Jika data berubah, muat ulang halaman.'
+          : ''
+      }
     >
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
         {context}
@@ -75,16 +95,16 @@ export default function StaffingAllocationForm({ employees, period, context, onC
         fullWidth
         required
         label="Pegawai HIBRO"
-        value={
-          employees.some((employee) => employee.id === input.employeeId) ? input.employeeId : ''
-        }
+        value={selectedEmployee ? input.employeeId : ''}
         onChange={change('employeeId')}
-        disabled={saving || !employees.length}
+        disabled={saving || !employeeOptions.length}
         helperText={
-          !employees.length ? 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.' : undefined
+          !employeeOptions.length
+            ? 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
+            : undefined
         }
       >
-        {employees.map((employee) => (
+        {employeeOptions.map((employee) => (
           <MenuItem key={employee.id} value={employee.id}>
             {employee.name}
           </MenuItem>

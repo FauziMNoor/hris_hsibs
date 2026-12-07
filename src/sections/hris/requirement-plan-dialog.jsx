@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import Autocomplete from '@mui/material/Autocomplete';
 
 import {
   MONTH_LABELS,
@@ -28,6 +29,7 @@ export default function RequirementPlanDialog({
   academicYear,
   plan,
   operational,
+  employees,
 }) {
   const [roleKey, setRoleKey] = useState(
     plan?.roleKey ?? defaultRoleKey ?? (rows.length === 1 ? rows[0].key : '')
@@ -49,6 +51,19 @@ export default function RequirementPlanDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
+
+  const employeeNames = [
+    ...new Set(employees.map((employee) => employee.name?.trim()).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'id'));
+  const savedOwner = plan?.owner?.trim();
+  const hasUnlistedOwner = Boolean(savedOwner && !employeeNames.includes(savedOwner));
+  const ownerOptions = hasUnlistedOwner ? [savedOwner, ...employeeNames] : employeeNames;
+  let ownerHelp = 'Cari dan pilih nama pegawai HIBRO.';
+  if (!ownerOptions.length) ownerHelp = 'Tidak ada pegawai HIBRO dalam cakupan akses Anda.';
+  else if (hasUnlistedOwner && owner.trim() === savedOwner) {
+    ownerHelp =
+      'Nama tersimpan tidak ada di daftar HIBRO. Anda dapat mempertahankan atau menggantinya.';
+  }
 
   const tambahanValue = Number(tambahan);
   const intervalValue = Number(interval);
@@ -225,15 +240,29 @@ export default function RequirementPlanDialog({
           />
         </Grid>
         <Grid size={12}>
-          <TextField
-            fullWidth
-            label="Penanggung jawab"
-            value={owner}
-            disabled={saving}
-            onChange={(event) => setOwner(event.target.value)}
-            required
-            slotProps={{ htmlInput: { maxLength: 200 } }}
-          />
+          {operational ? (
+            <Autocomplete
+              fullWidth
+              options={ownerOptions}
+              value={owner.trim() || null}
+              disabled={saving || !ownerOptions.length}
+              onChange={(_event, selected) => setOwner(selected ?? '')}
+              noOptionsText="Pegawai tidak ditemukan"
+              renderInput={(params) => (
+                <TextField {...params} required label="Penanggung jawab" helperText={ownerHelp} />
+              )}
+            />
+          ) : (
+            <TextField
+              fullWidth
+              label="Penanggung jawab"
+              value={owner}
+              disabled={saving}
+              onChange={(event) => setOwner(event.target.value)}
+              required
+              slotProps={{ htmlInput: { maxLength: 200 } }}
+            />
+          )}
         </Grid>
         <Grid size={12}>
           <TextField

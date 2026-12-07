@@ -12,8 +12,8 @@ import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
-import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
+import Checkbox from '@mui/material/Checkbox';
 import TableRow from '@mui/material/TableRow';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -22,6 +22,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import CardContent from '@mui/material/CardContent';
 import TableContainer from '@mui/material/TableContainer';
+import FormControlLabel from '@mui/material/FormControlLabel';
 
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
@@ -45,9 +46,11 @@ import { Iconify } from 'src/components/iconify';
 import StaffingFormDialog from './staffing-form-dialog';
 import StaffingFilterDialog from './staffing-filter-dialog';
 import CandidateUpdateDialog from './candidate-update-dialog';
+import StaffingParameterHelp from './staffing-parameter-help';
 import RequirementPlanDialog from './requirement-plan-dialog';
 import StaffingAllocationForm from './staffing-allocation-form';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
+import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
 import StaffingWorkloadFields, { isActivityScheduleReversed } from './staffing-workload-fields';
 
 // ----------------------------------------------------------------------
@@ -71,7 +74,6 @@ const PLAN_COLORS = {
   approved: 'success',
   returned: 'warning',
 };
-const STATUS_COLORS = { gap: 'error', covered: 'info', ok: 'success', incomplete: 'warning' };
 const ALL_DIVISIONS = 'Semua bidang';
 
 const divisiOptions = (roles) => [
@@ -121,6 +123,15 @@ function StaffingPanel({ id, active, children }) {
       {active && <CardContent sx={{ p: { xs: 2, sm: 3 } }}>{children}</CardContent>}
     </Box>
   );
+}
+
+function allocationDate(date) {
+  return new Date(`${date}T00:00:00+07:00`).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  });
 }
 
 function SectionHeading({ title, children }) {
@@ -242,19 +253,6 @@ function MonthlyChart({ series, selectedMonth }) {
   );
 }
 
-function StatusChip({ row }) {
-  const color = STATUS_COLORS[row.status] ?? 'default';
-  return (
-    <Chip
-      size="small"
-      color={color}
-      label={row.statusLabel}
-      title={row.reasons?.[0]?.message ?? row.statusLabel}
-      variant={row.status === 'ok' ? 'outlined' : 'filled'}
-    />
-  );
-}
-
 export default function StaffingMap() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -275,6 +273,7 @@ export default function StaffingMap() {
   });
   const filter = { ...scopeFilter, year: String(year), month: String(monthValue) };
   const [filterOpen, setFilterOpen] = useState(false);
+  const [onlyShortages, setOnlyShortages] = useState(false);
   const [roles, setRoles] = useState(EXAMPLE_STAFFING_ROLES);
   const [studentCounts, setStudentCounts] = useState(EXAMPLE_STUDENT_COUNTS);
   const [branches, setBranches] = useState([]);
@@ -289,7 +288,7 @@ export default function StaffingMap() {
   const [allCandidates, setCandidates] = useState([]);
   const [detailKey, setDetailKey] = useState(null);
   const [roleDraft, setRoleDraft] = useState(null);
-  const [allocationOpen, setAllocationOpen] = useState(false);
+  const [allocationDialog, setAllocationDialog] = useState(null);
   const [planDialog, setPlanDialog] = useState(null);
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
   const [candidateEdit, setCandidateEdit] = useState(null);
@@ -404,7 +403,7 @@ export default function StaffingMap() {
           setCandidates([]);
           setDetailKey(null);
           setRoleDraft(null);
-          setAllocationOpen(false);
+          setAllocationDialog(null);
           setCandidateEdit(null);
           setPlanDialog(null);
           setCandidateDialog({ open: false, roleKey: null });
@@ -457,7 +456,7 @@ export default function StaffingMap() {
     setFilterOpen(false);
     setDetailKey(null);
     setRoleDraft(null);
-    setAllocationOpen(false);
+    setAllocationDialog(null);
     const { year: nextYear, month: nextMonth, ...scope } = draft;
     setScopeFilter(scope);
     const next = new URLSearchParams(window.location.search);
@@ -510,6 +509,9 @@ export default function StaffingMap() {
 
   const summary = useMemo(() => summarizeRows(filteredRows), [filteredRows]);
   const series = useMemo(() => monthlySeries(filteredRows), [filteredRows]);
+  const needsRows = onlyShortages
+    ? filteredRows.filter((row) => row.status === 'gap' || row.status === 'covered')
+    : filteredRows;
 
   const campusOptions = useMemo(() => {
     const names =
@@ -544,12 +546,12 @@ export default function StaffingMap() {
   const updateRole = (key, patch) =>
     setRoles((prev) => prev.map((role) => (role.key === key ? { ...role, ...patch } : role)));
 
-  const runAction = async (action, id, data = {}) => {
+  const runAction = async (action, id, data = {}, rpc = 'hris_staffing_action') => {
     if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) return false;
     writeLock.current = true;
     setWriting(true);
     try {
-      await hrisRpc('hris_staffing_action', { p_action: action, p_id: id, p_data: data });
+      await hrisRpc(rpc, { p_action: action, p_id: id, p_data: data });
       await loadHibro(year);
       return true;
     } catch (error) {
@@ -631,7 +633,7 @@ export default function StaffingMap() {
   };
 
   const downloadReport = () => {
-    const csv = buildRowsCsv(filteredRows, {
+    const csv = buildRowsCsv(needsRows, {
       year: filter.year,
       monthLabel: MONTH_LABELS[monthValue - 1],
       campus: filter.campus,
@@ -653,6 +655,16 @@ export default function StaffingMap() {
 
   const detailRow = detailKey ? allRows.find((row) => row.key === detailKey) : null;
   const detailRole = detailKey ? roles.find((role) => role.key === detailKey) : null;
+  const canManageAllocation =
+    detailRow && detailRole?.canManage && hibro.loaded && !sourceUnavailable;
+  const selectedAllocation = allocationDialog?.item;
+  const changeAllocation = (action, data = {}) =>
+    runAction(
+      action,
+      selectedAllocation.id,
+      { ...data, revision: selectedAllocation.revision },
+      'hris_staffing_change_allocation'
+    );
   const updateRoleDraft = (patch) => setRoleDraft((previous) => ({ ...previous, ...patch }));
   const closeDetail = () => {
     if (roleDraft) setRoleDraft(null);
@@ -669,7 +681,7 @@ export default function StaffingMap() {
       !sourceUnavailable && (!hibro.loaded || roles.find((role) => role.key === row.key)?.canManage)
   );
   const manageableKeys = new Set(manageableRows.map((row) => row.key));
-  const filteredPlanRows = filteredRows.filter((row) => manageableKeys.has(row.key));
+  const filteredPlanRows = needsRows.filter((row) => manageableKeys.has(row.key));
   const editingPlan = planDialog?.plan;
   let planRows = planDialog?.fromNeeds ? filteredPlanRows : manageableRows;
   if (editingPlan) {
@@ -878,6 +890,17 @@ export default function StaffingMap() {
           <StaffingPanel id="kebutuhan" active={tab === 'kebutuhan'}>
             <SectionHeading title="Kebutuhan per jabatan">
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                <FormControlLabel
+                  sx={{ m: 0 }}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={onlyShortages}
+                      onChange={(event) => setOnlyShortages(event.target.checked)}
+                    />
+                  }
+                  label="Hanya yang kekurangan"
+                />
                 <Button
                   variant="outlined"
                   onClick={downloadReport}
@@ -895,72 +918,11 @@ export default function StaffingMap() {
                 </Button>
               </Stack>
             </SectionHeading>
-            <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Jabatan</TableCell>
-                    <TableCell align="right">Butuh</TableCell>
-                    <TableCell align="right">Tersedia</TableCell>
-                    <TableCell align="right">Selisih</TableCell>
-                    <TableCell>Status</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredRows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5}>
-                        <Typography color="text.secondary" sx={{ py: 2 }}>
-                          Tidak ada peran dalam cakupan filter.
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredRows.map((row) => (
-                      <TableRow key={row.key} hover>
-                        <TableCell component="th" scope="row" sx={{ minWidth: 130 }}>
-                          <Button
-                            size="small"
-                            onClick={() => setDetailKey(row.key)}
-                            aria-label={`Rincian ${row.role} · ${row.campus}`}
-                            sx={{ p: 0, textAlign: 'left', overflowWrap: 'anywhere' }}
-                          >
-                            {row.role}
-                          </Button>
-                          <Typography display="block" variant="caption" color="text.secondary">
-                            {row.campus} · {row.division}
-                          </Typography>
-                        </TableCell>
-                        <TableCell align="right">
-                          {row.need === null ? (
-                            <Tooltip title={row.reasons[0]?.message ?? 'Parameter belum lengkap'}>
-                              <span>—</span>
-                            </Tooltip>
-                          ) : (
-                            row.need
-                          )}
-                        </TableCell>
-                        <TableCell align="right">{row.available ?? '—'}</TableCell>
-                        <TableCell
-                          align="right"
-                          sx={{
-                            color: (row.gap ?? 0) > 0 ? 'error.main' : 'success.main',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {row.gapsHours === null
-                            ? (row.gap ?? '—')
-                            : `${row.gapsHours.toLocaleString('id-ID', { maximumFractionDigits: 2 })} jam`}
-                        </TableCell>
-                        <TableCell>
-                          <StatusChip row={row} />
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <StaffingNeedsTable
+              rows={needsRows}
+              onlyShortages={onlyShortages}
+              onDetail={setDetailKey}
+            />
           </StaffingPanel>
 
           <StaffingPanel id="usulan" active={tab === 'usulan'}>
@@ -1258,7 +1220,6 @@ export default function StaffingMap() {
         title={roleDraft ? 'Ubah parameter kebutuhan' : (detailRow?.role ?? 'Rincian jabatan')}
         titleId="staffing-detail-title"
         onClose={closeDetail}
-        maxWidth={!roleDraft || roleDraft.method === 'workload' ? 'md' : 'sm'}
         submitLabel="Terapkan"
         disabled={invalidRoleDraft}
         onSubmit={
@@ -1338,10 +1299,7 @@ export default function StaffingMap() {
                     sx={{
                       display: 'grid',
                       gap: 1.5,
-                      gridTemplateColumns: {
-                        xs: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
-                        sm: 'repeat(4, minmax(0, 1fr))',
-                      },
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                     }}
                   >
                     {[
@@ -1381,7 +1339,12 @@ export default function StaffingMap() {
                           minWidth: 0,
                         }}
                       >
-                        <Typography variant="caption" color="text.secondary" display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          display="block"
+                          sx={{ overflowWrap: 'anywhere' }}
+                        >
                           {stat.label}
                         </Typography>
                         <Typography variant="subtitle1" sx={{ overflowWrap: 'anywhere' }}>
@@ -1424,9 +1387,9 @@ export default function StaffingMap() {
                         label: 'Standar rasio / formasi',
                         value: detailRow.ratio
                           ? `1 : ${detailRow.ratio}`
-                          : detailRow.formation != null
-                            ? `Formasi ${detailRow.formation}`
-                            : 'Tidak memakai rasio',
+                            : detailRow.formation != null
+                              ? `Formasi ${detailRow.formation}`
+                              : '—',
                       },
                       {
                         label: 'Tambahan proyeksi',
@@ -1466,12 +1429,12 @@ export default function StaffingMap() {
                       spacing={1}
                     >
                       <Typography variant="subtitle2">Alokasi aktual tercatat</Typography>
-                      {detailRole.canManage && (
+                      {canManageAllocation && (
                         <Button
                           size="small"
                           variant="outlined"
                           disabled={writing || hibro.loading}
-                          onClick={() => setAllocationOpen(true)}
+                          onClick={() => setAllocationDialog({ action: 'add' })}
                         >
                           Tambah alokasi
                         </Button>
@@ -1492,27 +1455,47 @@ export default function StaffingMap() {
                               <TableCell>Pegawai</TableCell>
                               <TableCell>Jam alokasi</TableCell>
                               <TableCell>Sumber</TableCell>
+                              {canManageAllocation && <TableCell align="right">Aksi</TableCell>}
                             </TableRow>
                           </TableHead>
                           <TableBody>
                             {detailRow.assignments.map((item) => (
                               <TableRow key={item.id}>
-                                <TableCell>
-                                  {new Date(`${item.work_date}T00:00:00+07:00`).toLocaleDateString(
-                                    'id-ID',
-                                    {
-                                      day: 'numeric',
-                                      month: 'short',
-                                      year: 'numeric',
-                                      timeZone: 'Asia/Jakarta',
-                                    }
-                                  )}
+                                <TableCell>{allocationDate(item.work_date)}</TableCell>
+                                <TableCell sx={{ overflowWrap: 'anywhere' }}>
+                                  {item.name ?? item.employee_id}
                                 </TableCell>
-                                <TableCell>{item.name ?? item.employee_id}</TableCell>
                                 <TableCell>
                                   {item.allocated_hours} · {item.work_type}
                                 </TableCell>
-                                <TableCell>{item.source_note}</TableCell>
+                                <TableCell sx={{ overflowWrap: 'anywhere' }}>
+                                  {item.source_note}
+                                </TableCell>
+                                {canManageAllocation && (
+                                  <TableCell align="right">
+                                    <Stack direction="row" justifyContent="flex-end" spacing={0.5}>
+                                      <Button
+                                        size="small"
+                                        disabled={writing || hibro.loading || item.revision == null}
+                                        onClick={() =>
+                                          setAllocationDialog({ action: 'edit', item })
+                                        }
+                                      >
+                                        Ubah
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        color="error"
+                                        disabled={writing || hibro.loading || item.revision == null}
+                                        onClick={() =>
+                                          setAllocationDialog({ action: 'delete', item })
+                                        }
+                                      >
+                                        Hapus
+                                      </Button>
+                                    </Stack>
+                                  </TableCell>
+                                )}
                               </TableRow>
                             ))}
                           </TableBody>
@@ -1523,6 +1506,12 @@ export default function StaffingMap() {
                         Belum ada alokasi efektif yang dicatat.
                       </Typography>
                     )}
+                    {canManageAllocation &&
+                      detailRow.assignments.some((item) => item.revision == null) && (
+                        <Typography variant="caption" color="text.secondary">
+                          Ubah dan hapus alokasi memerlukan pembaruan basis data HRIS.
+                        </Typography>
+                      )}
                   </Stack>
                 )}
               </>
@@ -1576,7 +1565,11 @@ export default function StaffingMap() {
                   )}
                 </Grid>
                 <Divider />
-                <Typography variant="subtitle2">Parameter perhitungan</Typography>
+                <StaffingParameterHelp
+                  method={roleDraft.method}
+                  hibro={hibro.loaded}
+                  lastDay={lastDay}
+                />
                 <Grid container spacing={2.5}>
                   {roleDraft.method === 'ratio' ? (
                     <>
@@ -1758,21 +1751,53 @@ export default function StaffingMap() {
         )}
       </StaffingFormDialog>
 
-      {allocationOpen && detailRow && detailRole?.canManage && !sourceUnavailable && (
+      {allocationDialog && allocationDialog.action !== 'delete' && canManageAllocation && (
         <StaffingAllocationForm
-          key={`${detailRole.key}-${calendarYear}-${monthValue}`}
+          key={selectedAllocation?.id ?? `${detailRole.key}-${calendarYear}-${monthValue}`}
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           employees={employeesForRole(detailRole)}
-          onClose={() => setAllocationOpen(false)}
+          allocation={selectedAllocation}
+          onClose={() => setAllocationDialog(null)}
           onSave={(data) =>
-            runAction('allocation-save', crypto.randomUUID(), {
-              ...data,
-              branchId: detailRole.branchId,
-              jobId: detailRole.jobId,
-            })
+            selectedAllocation
+              ? changeAllocation('edit', data)
+              : runAction('allocation-save', crypto.randomUUID(), {
+                  ...data,
+                  branchId: detailRole.branchId,
+                  jobId: detailRole.jobId,
+                })
           }
         />
+      )}
+
+      {allocationDialog?.action === 'delete' && canManageAllocation && (
+        <StaffingFormDialog
+          title="Hapus alokasi harian?"
+          titleId="staffing-delete-allocation-title"
+          onClose={() => setAllocationDialog(null)}
+          submitLabel="Hapus alokasi"
+          submitColor="error"
+          saving={writing}
+          disabled={hibro.loading}
+          error={
+            allocationDialog.error
+              ? 'Alokasi gagal dihapus. Periksa izin atau muat ulang jika data telah berubah.'
+              : ''
+          }
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (writing || hibro.loading) return;
+            if (await changeAllocation('delete')) setAllocationDialog(null);
+            else setAllocationDialog((previous) => ({ ...previous, error: true }));
+          }}
+        >
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            Alokasi {selectedAllocation.name ?? selectedAllocation.employee_id} pada{' '}
+            {allocationDate(selectedAllocation.work_date)} untuk {detailRole.role} ·{' '}
+            {detailRole.campus} akan dihapus dari perhitungan ketersediaan.
+          </Typography>
+        </StaffingFormDialog>
       )}
 
       {returnDialog.open && plans.some((plan) => plan.id === returnDialog.planId) && (
@@ -1820,6 +1845,7 @@ export default function StaffingMap() {
           rows={planRows}
           plan={editingPlan}
           operational={hibro.loaded}
+          employees={hibro.employees}
           defaultRoleKey={planDialog.roleKey}
           referenceMonth={planDialog.fromNeeds ? monthValue : undefined}
           year={year}

@@ -15,6 +15,7 @@ export default function StaffingFormDialog({
   onSubmit,
   actions,
   submitLabel = 'Simpan',
+  submitColor = 'primary',
   disabled = false,
   saving = false,
   error = '',
@@ -46,7 +47,13 @@ export default function StaffingFormDialog({
             <Button type="button" color="inherit" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" variant="contained" disabled={disabled} loading={saving}>
+            <Button
+              type="submit"
+              variant="contained"
+              color={submitColor}
+              disabled={disabled}
+              loading={saving}
+            >
               {submitLabel}
             </Button>
           </>

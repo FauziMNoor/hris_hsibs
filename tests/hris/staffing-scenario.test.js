@@ -137,6 +137,27 @@ test('input batal atau kapasitas hilang tidak berubah menjadi kebutuhan nol', ()
   assert.equal(roleMonthlyNeed({ method: 'structural', formation: null }).months[4], null);
 });
 
+test('metode yang belum diisi dibedakan dari cakupan yang belum diketahui', () => {
+  const context = { policy: EXAMPLE_MANPOWER_POLICY, hibro: { loaded: true, allocations: [] } };
+  const unset = computeRoleRow({ ...guru, method: undefined }, 5, context);
+  assert.equal(unset.need, null);
+  assert.equal(unset.basisLabel, 'Belum ditetapkan');
+  assert.deepEqual(
+    unset.reasons.map((reason) => reason.code),
+    ['METODE_BELUM_DITETAPKAN']
+  );
+
+  const structural = computeRoleRow({ ...guru, method: 'structural', formation: 1 }, 5, context);
+  assert.equal(structural.need, 1);
+  assert.equal(structural.gap, null);
+  assert.match(structural.reasons[0].message, /Tanggal layanan/);
+
+  const workload = computeRoleRow(guru, 5, context);
+  assert.equal(workload.needHours, 180);
+  assert.equal(workload.gapsHours, null);
+  assert.match(workload.reasons[0].message, /alokasi jam/);
+});
+
 test('snapshot HIBRO tidak disalin ke bulan lain dan populasi tidak digandakan antarlayanan', () => {
   const context = {
     hibro: { loaded: true, allocations: [] },

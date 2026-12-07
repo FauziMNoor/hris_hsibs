@@ -286,6 +286,20 @@ export function roleMonthlyNeed(role, { population, policy } = {}) {
   const activePolicy = policy ?? EXAMPLE_MANPOWER_POLICY;
   const months = new Array(MONTH_COUNT).fill(null);
 
+  if (!role.method) {
+    return {
+      status: 'incomplete',
+      months,
+      reasons: [
+        {
+          code: 'METODE_BELUM_DITETAPKAN',
+          message:
+            'Metode kebutuhan belum ditetapkan. Jumlah pegawai yang dibutuhkan belum bisa dihitung.',
+        },
+      ],
+    };
+  }
+
   if (role.method === 'ratio') {
     if (population === null || population === undefined) {
       return {
@@ -358,7 +372,13 @@ export function roleMonthlyNeed(role, { population, policy } = {}) {
   return {
     status: 'invalid',
     months,
-    reasons: [{ code: 'METODE_TIDAK_DIKENAL', message: `Metode "${role.method}" tidak dikenal.` }],
+    reasons: [
+      {
+        code: 'METODE_TIDAK_DIKENAL',
+        message:
+          'Metode kebutuhan yang tersimpan tidak didukung. Pilih metode kebutuhan yang sesuai.',
+      },
+    ],
   };
 }
 
@@ -514,12 +534,14 @@ export function computeRoleRow(role, month, context = {}) {
       : Math.max(0, need - available);
   const projectedGap =
     gap === null || context.hibro?.loaded ? null : Math.max(0, gap - projected.total);
+  const missingCoverage =
+    context.hibro?.loaded && need !== null && gap === null && gapsHours === null;
 
   let status = 'ok';
   let statusLabel = 'Terpenuhi';
   if (need === null || (gap === null && gapsHours === null)) {
     status = 'incomplete';
-    statusLabel = 'Parameter belum lengkap';
+    statusLabel = missingCoverage ? 'Cakupan belum diketahui' : 'Parameter belum lengkap';
   } else if ((gap > 0 && projectedGap === 0) || (gapsHours > 0 && projectedGapsHours === 0)) {
     status = 'covered';
     statusLabel = 'Tertutup proyeksi';
@@ -545,7 +567,7 @@ export function computeRoleRow(role, month, context = {}) {
       genderGroup: role.genderGroup,
       version: 'staffing-v1',
     },
-    basisLabel: BASIS_LABELS[role.method] ?? role.method,
+    basisLabel: BASIS_LABELS[role.method] ?? 'Belum ditetapkan',
     methodText: role.methodText ?? '',
     note: role.note ?? '',
     students,
@@ -567,10 +589,17 @@ export function computeRoleRow(role, month, context = {}) {
     projectedGap,
     status,
     statusLabel,
-    reasons:
-      gap === null && gapsHours === null && context.hibro?.loaded
-        ? [...needResult.reasons, { message: 'Cakupan penugasan efektif belum terverifikasi.' }]
-        : needResult.reasons,
+    reasons: missingCoverage
+      ? [
+          ...needResult.reasons,
+          {
+            message:
+              role.method === 'workload'
+                ? 'Belum ada alokasi jam yang tercatat untuk bulan ini. Selisih belum bisa dihitung.'
+                : 'Tanggal layanan belum diisi atau belum valid. Selisih belum bisa dihitung.',
+          },
+        ]
+      : needResult.reasons,
   };
 }
 

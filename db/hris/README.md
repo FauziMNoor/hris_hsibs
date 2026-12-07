@@ -27,6 +27,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `12_staffing_access_settings.sql` | Pengaturan mandat Perencanaan Pegawai lewat UI | 01–06 dan helper sesi dari 08 |
 | `13_staffing_access_employees.sql` | Pemilihan akun login dari daftar pegawai HIBRO | 12 |
 | `14_staffing_academic_year.sql` | Pembaruan dua RPC perencanaan untuk Tahun Ajaran Juli–Juni | 11 |
+| `15_staffing_allocation_changes.sql` | Koreksi dan penghapusan alokasi harian dengan pemeriksaan izin, versi, dan audit | 14 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -34,17 +35,20 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 `hris_staffing_workspace`. Buka **Muat data HIBRO** untuk beralih dari simulasi
 contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
 
-Jika `11_staffing_workflow.sql` sudah terpasang, jalankan hanya
-[`14_staffing_academic_year.sql`](14_staffing_academic_year.sql) untuk pembaruan
-ini. Skrip `14` mengganti definisi RPC dan mempertahankan tabel, data, trigger,
-serta hak akses yang ada.
+Jika `11_staffing_workflow.sql` sudah terpasang, jalankan migrasi yang belum
+terpasang secara berurutan: [`14_staffing_academic_year.sql`](14_staffing_academic_year.sql),
+lalu [`15_staffing_allocation_changes.sql`](15_staffing_allocation_changes.sql).
+Migrasi `15` menambahkan revisi ke alokasi lama dan RPC koreksi/penghapusan;
+tidak menghapus data saat pemasangan.
 
 Untuk proyek uji, gunakan mandat `manpower.manage` bagi penyusun,
 `manpower.review` bagi peninjau, `manpower.approve` bagi penyetuju, dan
 `manpower.read` bagi pembaca; semuanya dapat dibatasi per cabang. Penyusun
 tidak dapat meninjau atau menyetujui usulannya sendiri. Pencatatan alokasi dan
-penautan kandidat juga memerlukan `manpower.manage`. Mutasi diaudit dan
-aplikasi tidak membuat pegawai baru di HIBRO.
+penautan kandidat juga memerlukan `manpower.manage`. Tombol **Ubah** dan **Hapus**
+alokasi di rincian jabatan memakai mandat yang sama, termasuk untuk akun admin
+dan superadmin. Penghapusan meminta konfirmasi, mengeluarkan alokasi dari
+perhitungan, dan menyimpan data sebelumnya di audit HRIS.
 
 #### Aktifkan Pengaturan Mandat
 
