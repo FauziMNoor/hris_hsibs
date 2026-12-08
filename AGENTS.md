@@ -226,6 +226,25 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       `GuestGuard` memeriksa daftar putih pada pathname-nya saja, sehingga
       `?tab=kebutuhan` bertahan melewati logout/login. Lint, 80 unit test,
       dan build lulus.
+- [x] Jabatan lembaga satu baris "Seluruh lembaga" (8 Des 2026): jabatan HIBRO
+      `cabang_id NULL` (mis. Direktur Pendidikan) tidak lagi diduplikasi per
+      cabang di tabel kebutuhan — migrasi
+      `db/hris/16_staffing_lembaga_scope.sql` membuat `jobs` berisi satu entri
+      `branchId NULL` (hanya untuk akun ber-cakupan cabang lengkap),
+      mengizinkan `hris_staffing_proposals.cabang_id NULL` (otorisasi mandat
+      lembaga), menolak jabatan cabang untuk cakupan lembaga, dan mengizinkan
+      `candidate-link` rencana lembaga ke pegawai tertaut cabang mana pun.
+      `computeRoleRow` (`staffing-scenario.js`) menjumlahkan santri seluruh
+      cabang dan alokasi lintas cabang untuk baris lembaga dengan pegawai
+      unik; baris cabang tetap mencocokkan cabangnya sendiri. UI
+      (`staffing-map.jsx`, `staffing-allocation-form.jsx`): label kampus
+      "Seluruh lembaga", mandat lembaga untuk canManage/Review/Approve,
+      pegawai dedup per orang, form alokasi memilih cabang penugasan, dan
+      kolom cabang pada rincian alokasi. Alokasi harian tetap per cabang +
+      pengaman kapasitas harian lintas cabang. 84 unit test, lint, build lulus;
+      migrasi 00–16 + skenario lembaga (visibilitas cabang vs lembaga, alur
+      usulan, penolakan mandat cabang, konflik kapasitas, kandidat, edit)
+      diverifikasi di PGlite dengan master tiruan.
 - [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
       Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
       tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.

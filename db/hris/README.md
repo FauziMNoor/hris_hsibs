@@ -28,6 +28,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `13_staffing_access_employees.sql` | Pemilihan akun login dari daftar pegawai HIBRO | 12 |
 | `14_staffing_academic_year.sql` | Pembaruan dua RPC perencanaan untuk Tahun Ajaran Juli–Juni | 11 |
 | `15_staffing_allocation_changes.sql` | Koreksi dan penghapusan alokasi harian dengan pemeriksaan izin, versi, dan audit | 14 |
+| `16_staffing_lembaga_scope.sql` | Jabatan lembaga (cabang NULL) menjadi satu baris seluruh lembaga; usulan lingkup lembaga | 15 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -37,9 +38,28 @@ contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
 
 Jika `11_staffing_workflow.sql` sudah terpasang, jalankan migrasi yang belum
 terpasang secara berurutan: [`14_staffing_academic_year.sql`](14_staffing_academic_year.sql),
-lalu [`15_staffing_allocation_changes.sql`](15_staffing_allocation_changes.sql).
+lalu [`15_staffing_allocation_changes.sql`](15_staffing_allocation_changes.sql),
+lalu [`16_staffing_lembaga_scope.sql`](16_staffing_lembaga_scope.sql).
 Migrasi `15` menambahkan revisi ke alokasi lama dan RPC koreksi/penghapusan;
-tidak menghapus data saat pemasangan.
+migrasi `16` mengubah kolom usulan menjadi boleh NULL dan mengganti dua RPC
+perencanaan. Keduanya tidak menghapus data saat pemasangan.
+
+#### Jabatan lembaga (seluruh cabang)
+
+Jabatan HIBRO tanpa cabang (`jabatan.cabang_id NULL`, mis. Direktur Pendidikan)
+ditampilkan sebagai **satu baris "Seluruh lembaga"** — tidak diduplikasi per
+cabang. Baris itu hanya terlihat oleh akun yang cakupan cabangnya lengkap
+(mandat dengan cabang kosong). Usulannya ber-cakupan lembaga dan hanya dapat
+dibuat/dikelola dengan mandat lembaga; jabatan yang melekat pada cabang tertentu
+ditolak untuk cakupan lembaga. Rasio baris lembaga memakai total santri seluruh
+cabang dalam cakupan.
+
+Alokasi harian jabatan lembaga **tetap dicatat per cabang** (fakta penugasan
+tanggal itu) dengan syarat pegawai tertaut ke cabang tersebut melalui
+`kepegawaian_cabang` di HIBRO. Tautkan pegawai lembaga ke setiap cabang yang
+dilayani supaya bisa dialokasikan di sana; pengaman kapasitas harian lintas
+cabang tetap berlaku. Baris lembaga mengagregasi alokasi seluruh cabang untuk
+jabatan itu dengan pegawai dihitung unik.
 
 Untuk proyek uji, gunakan mandat `manpower.manage` bagi penyusun,
 `manpower.review` bagi peninjau, `manpower.approve` bagi penyetuju, dan

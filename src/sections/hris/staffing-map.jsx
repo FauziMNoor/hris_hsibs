@@ -134,6 +134,10 @@ function allocationDate(date) {
   });
 }
 
+/** Nama cabang alokasi untuk baris lembaga (a.l. rincian alokasi harian). */
+const branchNameOf = (branches, id) =>
+  branches.find((branch) => branch.id === id)?.name ?? '—';
+
 function SectionHeading({ title, children }) {
   return (
     <Stack
@@ -335,9 +339,13 @@ export default function StaffingMap() {
         const branchById = new Map(branchList.map((branch) => [branch.id, branch]));
         setScopeFilter((previous) => ({
           ...previous,
-          campus: branchList.some((branch) => branch.name === previous.campus)
-            ? previous.campus
-            : 'Semua cabang',
+          campus:
+            previous.campus === 'Seluruh lembaga' &&
+            data.jobs.some((job) => job.branchId == null)
+              ? previous.campus
+              : branchList.some((branch) => branch.name === previous.campus)
+                ? previous.campus
+                : 'Semua cabang',
           division: [...data.divisions, 'Belum dipetakan'].includes(previous.division)
             ? previous.division
             : ALL_DIVISIONS,
@@ -350,6 +358,7 @@ export default function StaffingMap() {
           data.jobs.map((job) => {
             const key = `${job.branchId}:${job.id}`;
             const branch = branchById.get(job.branchId);
+            const lembaga = job.branchId == null;
             const approved = data.plans.findLast(
               (plan) => plan.roleKey === key && plan.status === 'approved'
             );
@@ -364,12 +373,18 @@ export default function StaffingMap() {
               key,
               branchId: job.branchId,
               jobId: job.id,
-              campus: branch.name,
+              campus: lembaga ? 'Seluruh lembaga' : branch.name,
               division: local?.division ?? approved?.division ?? 'Belum dipetakan',
               role: job.name,
-              canManage: branch.can_manage,
-              canReview: branch.can_review,
-              canApprove: branch.can_approve,
+              canManage: lembaga
+                ? Boolean(data.lembaga?.can_manage)
+                : Boolean(branch?.can_manage),
+              canReview: lembaga
+                ? Boolean(data.lembaga?.can_review)
+                : Boolean(branch?.can_review),
+              canApprove: lembaga
+                ? Boolean(data.lembaga?.can_approve)
+                : Boolean(branch?.can_approve),
             };
           })
         );
@@ -535,7 +550,8 @@ export default function StaffingMap() {
       branches.length > 0
         ? branches.map((branch) => branch.name)
         : Array.from(new Set(roles.map((role) => role.campus)));
-    return ['Semua cabang', ...names];
+    const lembaga = roles.some((role) => role.branchId == null) ? ['Seluruh lembaga'] : [];
+    return ['Semua cabang', ...lembaga, ...names];
   }, [branches, roles]);
   const divisionOptions = [...new Set([...divisiOptions(roles), ...(hibro.divisions ?? [])])];
 
@@ -687,12 +703,26 @@ export default function StaffingMap() {
     if (roleDraft) setRoleDraft(null);
     else setDetailKey(null);
   };
-  const employeesForRole = (role) =>
-    hibro.employees
-      .filter(
-        (employee) => employee.branch_id === role?.branchId && employee.jabatan_id === role?.jobId
-      )
-      .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id));
+  // Pegawai baris lembaga berasal dari semua cabang yang tertaut
+  // (kepegawaian_cabang) dan dipilih unik per orang; baris cabang tetap
+  // mencocokkan cabangnya sendiri.
+  const employeesForRole = (role, { perBranch = false } = {}) =>
+    [
+      ...new Map(
+        hibro.employees
+          .filter(
+            (employee) =>
+              employee.jabatan_id === role?.jobId &&
+              (role?.branchId == null || employee.branch_id === role?.branchId)
+          )
+          .map((employee) => [
+            perBranch ? `${employee.branch_id}:${employee.id}` : employee.id,
+            employee,
+          ])
+      ).values(),
+    ].sort(
+      (a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id)
+    );
   const manageableRows = allRows.filter(
     (row) =>
       !sourceUnavailable && (!hibro.loaded || roles.find((role) => role.key === row.key)?.canManage)
@@ -1487,6 +1517,7 @@ export default function StaffingMap() {
                           <TableHead>
                             <TableRow>
                               <TableCell>Tanggal</TableCell>
+                              {detailRole.branchId == null && <TableCell>Cabang</TableCell>}
                               <TableCell>Pegawai</TableCell>
                               <TableCell>Jam alokasi</TableCell>
                               <TableCell>Sumber</TableCell>
@@ -1497,6 +1528,9 @@ export default function StaffingMap() {
                             {detailRow.assignments.map((item) => (
                               <TableRow key={item.id}>
                                 <TableCell>{allocationDate(item.work_date)}</TableCell>
+                                {detailRole.branchId == null && (
+                                  <TableCell>{branchNameOf(branches, item.cabang_id)}</TableCell>
+                                )}
                                 <TableCell sx={{ overflowWrap: 'anywhere' }}>
                                   {item.name ?? item.employee_id}
                                 </TableCell>
@@ -1791,7 +1825,10 @@ export default function StaffingMap() {
           key={selectedAllocation?.id ?? `${detailRole.key}-${calendarYear}-${monthValue}`}
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
-          employees={employeesForRole(detailRole)}
+          // Baris lembaga memilih cabang penugasan per tanggal; baris cabang
+          // memakai cabangnya sendiri.
+          branches={detailRole.branchId == null ? branches : null}
+          employees={employeesForRole(detailRole, { perBranch: detailRole.branchId === null })}
           allocation={selectedAllocation}
           onClose={() => setAllocationDialog(null)}
           onSave={(data) =>
@@ -1799,7 +1836,7 @@ export default function StaffingMap() {
               ? changeAllocation('edit', data)
               : runAction('allocation-save', crypto.randomUUID(), {
                   ...data,
-                  branchId: detailRole.branchId,
+                  branchId: detailRole.branchId ?? data.branchId,
                   jobId: detailRole.jobId,
                 })
           }

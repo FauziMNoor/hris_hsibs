@@ -336,3 +336,115 @@ test('ringkasan menjumlahkan baris terhitung dan memisahkan kekurangan orang/jam
   assert.equal(summary.studentsMissing, 1);
   assert.equal(shortageLabel(summary), '2 orang · 4 jam');
 });
+
+test('baris lembaga menjumlahkan santri seluruh cabang untuk kebutuhan rasio', () => {
+  const context = {
+    hibro: { loaded: true, allocations: [] },
+    studentSnapshot: {
+      month: 5,
+      rows: [
+        { branch_id: 'a', total: 70, ikhwan: 40, akhwat: 30 },
+        { branch_id: 'b', total: 50, ikhwan: 30, akhwat: 20 },
+      ],
+    },
+  };
+  const role = {
+    key: 'null:job',
+    branchId: null,
+    jobId: 'job',
+    method: 'ratio',
+    studentsPerStaff: 40,
+  };
+  const row = computeRoleRow(role, 5, context);
+  assert.equal(row.students, 120);
+  assert.equal(row.need, 3);
+  // Bulan tanpa snapshot tetap belum dapat dihitung, bukan nol.
+  assert.equal(row.needByMonth[3], null);
+});
+
+test('baris lembaga mengagregasi alokasi lintas cabang dengan pegawai unik', () => {
+  const role = {
+    key: 'null:job',
+    branchId: null,
+    jobId: 'job',
+    year: 2027,
+    method: 'structural',
+    formation: 1,
+    coverageDaysByMonth: { 5: '4' },
+  };
+  const allocations = [
+    {
+      cabang_id: 'a',
+      jabatan_id: 'job',
+      employee_id: 'direktur',
+      work_date: '2027-05-04',
+      allocated_hours: 8,
+      capacity_hours: 8,
+    },
+    {
+      cabang_id: 'b',
+      jabatan_id: 'job',
+      employee_id: 'direktur',
+      work_date: '2027-05-04',
+      allocated_hours: 0.5,
+      capacity_hours: 8.5,
+    },
+    {
+      cabang_id: 'a',
+      jabatan_id: 'job-lain',
+      employee_id: 'orang-lain',
+      work_date: '2027-05-04',
+      allocated_hours: 8,
+      capacity_hours: 8,
+    },
+  ];
+  const row = computeRoleRow(role, 5, { hibro: { loaded: true, allocations } });
+  assert.equal(row.available, 1);
+  assert.equal(row.gap, 0);
+  assert.equal(row.status, 'ok');
+});
+
+test('baris lembaga beban kerja menjumlahkan jam teralokasi lintas cabang', () => {
+  const role = { ...guru, key: 'null:job', branchId: null };
+  const allocations = [
+    {
+      cabang_id: 'a',
+      jabatan_id: 'job',
+      employee_id: 'e1',
+      work_date: '2027-05-02',
+      work_type: 'FT',
+      allocated_hours: 60,
+    },
+    {
+      cabang_id: 'b',
+      jabatan_id: 'job',
+      employee_id: 'e2',
+      work_date: '2027-05-03',
+      work_type: 'FT',
+      allocated_hours: 60,
+    },
+  ];
+  const context = { policy: EXAMPLE_MANPOWER_POLICY, hibro: { loaded: true, allocations } };
+  const row = computeRoleRow(role, 5, context);
+  assert.equal(row.needHours, 180);
+  assert.equal(row.gapsHours, 60);
+  assert.equal(row.available, 2);
+});
+
+test('baris cabang tidak menghitung alokasi cabang lain pada jabatan yang sama', () => {
+  const role = { ...guru, method: 'structural', formation: 1, coverageDaysByMonth: { 5: '4' } };
+  const allocations = [
+    {
+      cabang_id: 'other',
+      jabatan_id: 'job',
+      employee_id: 'direktur',
+      work_date: '2027-05-04',
+      allocated_hours: 8,
+      capacity_hours: 8,
+    },
+  ];
+  const row = computeRoleRow(role, 5, { hibro: { loaded: true, allocations } });
+  assert.equal(row.available, null);
+  assert.equal(row.gap, null);
+  assert.equal(row.status, 'incomplete');
+});

@@ -432,9 +432,21 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
  * @param {{studentCounts?: object, studentSnapshot?: object, policy?: object, hibro?: {loaded?: boolean, allocations?: Array}, plans?: Array, candidates?: Array}} context
  */
 export function computeRoleRow(role, month, context = {}) {
-  const snapshot = context.studentSnapshot?.rows?.find(
-    (entry) => entry.branch_id === role.branchId
-  );
+  const snapshotRows = context.studentSnapshot?.rows ?? [];
+  // Baris lembaga (branchId null, jabatan HIBRO tanpa cabang) menjumlahkan
+  // populasi seluruh cabang dalam cakupan; baris cabang membaca cabangnya.
+  const snapshot = role.branchId == null
+    ? snapshotRows.length
+      ? snapshotRows.reduce(
+          (totals, entry) => ({
+            total: (totals.total ?? 0) + (entry.total ?? 0),
+            ikhwan: (totals.ikhwan ?? 0) + (entry.ikhwan ?? 0),
+            akhwat: (totals.akhwat ?? 0) + (entry.akhwat ?? 0),
+          }),
+          {}
+        )
+      : null
+    : snapshotRows.find((entry) => entry.branch_id === role.branchId);
   const snapshotStudents = snapshot ? snapshot[role.genderGroup || 'total'] : null;
   const exampleStudents = studentsInScope(context.studentCounts, role.campus, role.genderGroup);
   const populationFor = (period) =>
@@ -479,8 +491,13 @@ export function computeRoleRow(role, month, context = {}) {
   let coverageGap = null;
   const projected = projectedAdditions(role.key, month, context.plans, context.candidates);
   if (context.hibro?.loaded) {
+    // Alokasi baris lembaga mencakup semua cabang untuk jabatan itu
+    // (pegawai dihitung unik di tahap penjumlahan); baris cabang tetap
+    // mencocokkan cabangnya sendiri.
     const entries = (context.hibro.allocations ?? []).filter(
-      (entry) => entry.cabang_id === role.branchId && entry.jabatan_id === role.jobId
+      (entry) =>
+        entry.jabatan_id === role.jobId &&
+        (role.branchId == null || entry.cabang_id === role.branchId)
     );
     availableByMonth = MONTH_LABELS.map((_, index) =>
       entries.filter((entry) => Number(entry.work_date.slice(5, 7)) === index + 1)

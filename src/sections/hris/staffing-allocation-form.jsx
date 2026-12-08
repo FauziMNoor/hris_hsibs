@@ -9,6 +9,7 @@ import StaffingFormDialog from './staffing-form-dialog';
 
 export default function StaffingAllocationForm({
   employees,
+  branches,
   period,
   context,
   allocation,
@@ -17,6 +18,8 @@ export default function StaffingAllocationForm({
 }) {
   const [input, setInput] = useState({
     employeeId: allocation?.employee_id ?? '',
+    // Baris lembaga memilih cabang penugasan; baris cabang memakai cabangnya.
+    branchId: allocation?.cabang_id ?? '',
     workDate: allocation?.work_date ?? `${period}-01`,
     workType: allocation?.work_type ?? 'FT',
     capacityHours: allocation?.capacity_hours ?? '',
@@ -29,19 +32,24 @@ export default function StaffingAllocationForm({
   const lastDay = new Date(year, month, 0).getDate();
   const minDate = allocation ? undefined : `${period}-01`;
   const maxDate = allocation ? undefined : `${period}-${lastDay}`;
+  // Untuk baris lembaga, daftar pegawai mengikuti cabang yang dipilih.
+  const scopedEmployees = branches
+    ? employees.filter((employee) => employee.branch_id === input.branchId)
+    : employees;
   const employeeOptions =
-    allocation && !employees.some((employee) => employee.id === allocation.employee_id)
+    allocation && !scopedEmployees.some((employee) => employee.id === allocation.employee_id)
       ? [
-          ...employees,
+          ...scopedEmployees,
           { id: allocation.employee_id, name: allocation.name ?? allocation.employee_id },
         ]
-      : employees;
+      : scopedEmployees;
   const selectedEmployee = employeeOptions.some((employee) => employee.id === input.employeeId);
   const change = (field) => (event) => {
     const { value } = event.target;
     setInput((previous) => ({ ...previous, [field]: value }));
   };
   const valid =
+    (!branches || input.branchId) &&
     selectedEmployee &&
     input.workDate &&
     (!minDate || input.workDate >= minDate) &&
@@ -60,6 +68,7 @@ export default function StaffingAllocationForm({
     try {
       const saved = await onSave({
         ...input,
+        branchId: input.branchId || null,
         capacityHours: Number(input.capacityHours),
         allocatedHours: Number(input.allocatedHours),
         note: input.note.trim(),
@@ -90,6 +99,27 @@ export default function StaffingAllocationForm({
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
         {context}
       </Typography>
+      {branches && (
+        <TextField
+          select
+          fullWidth
+          required
+          label="Cabang penugasan"
+          value={input.branchId}
+          onChange={(event) => {
+            const branchId = event.target.value;
+            // Pegawai mengikuti cabang terpilih; reset pilihan lama.
+            setInput((previous) => ({ ...previous, branchId, employeeId: '' }));
+          }}
+          disabled={saving || Boolean(allocation)}
+        >
+          {branches.map((branch) => (
+            <MenuItem key={branch.id} value={branch.id}>
+              {branch.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
       <TextField
         select
         fullWidth
@@ -100,7 +130,9 @@ export default function StaffingAllocationForm({
         disabled={saving || !employeeOptions.length}
         helperText={
           !employeeOptions.length
-            ? 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
+            ? branches
+              ? 'Belum ada pegawai HIBRO pada jabatan ini yang tertaut ke cabang terpilih.'
+              : 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
             : undefined
         }
       >
