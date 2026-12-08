@@ -12,9 +12,12 @@ export function GuestGuard({ children }) {
 
   if (loading) return <SplashScreen />;
   if (authenticated) {
+    // returnTo boleh memuat query string; daftar putih diperiksa pada
+    // pathname-nya saja supaya tab/filter tetap dipulihkan setelah login.
     const returnTo = searchParams.get('returnTo');
+    const returnToPath = returnTo?.split('?')[0];
     const allowed = [paths.dashboard.wageScale, paths.dashboard.staffingMap];
-    const destination = allowed.includes(returnTo) ? returnTo : paths.dashboard.root;
+    const destination = allowed.includes(returnToPath) ? returnTo : paths.dashboard.root;
     return <Navigate to={destination} replace />;
   }
   return children;

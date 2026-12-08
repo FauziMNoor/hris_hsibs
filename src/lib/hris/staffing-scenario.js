@@ -603,6 +603,75 @@ export function computeRoleRow(role, month, context = {}) {
   };
 }
 
+/**
+ * Penjumlahan sebagian: total hanya menjumlahkan nilai yang diketahui;
+ * baris yang belum bisa dihitung dilaporkan lewat `missing`, bukan
+ * dianggap nol.
+ */
+function partialSum(values) {
+  const known = values.filter((value) => value !== null && value !== undefined);
+  return {
+    total: known.length ? known.reduce((sum, value) => sum + value, 0) : null,
+    missing: values.length - known.length,
+  };
+}
+
+/**
+ * Baris beban kerja dengan alokasi HIBRO menghasilkan kekurangan jam;
+ * baris lain menghasilkan kekurangan orang. Keduanya tidak dicampur.
+ */
+function shortageSplit(rows) {
+  const hourRows = rows.filter((row) => row.method === 'workload' && row.availableByMonth);
+  const peopleRows = rows.filter((row) => !hourRows.includes(row));
+  return { hourRows, peopleRows };
+}
+
+/** Total pegawai tersedia: unik per pegawai bila alokasi HIBRO tersedia. */
+function availableTotal(rows) {
+  if (!rows.some((row) => row.availableByMonth)) {
+    return partialSum(rows.map((row) => row.available));
+  }
+  const employeeIds = new Set(
+    rows.flatMap((row) => row.assignments ?? []).map((item) => item.employee_id)
+  );
+  return {
+    total: employeeIds.size ? employeeIds.size : null,
+    missing: rows.filter((row) => row.available === null).length,
+  };
+}
+
+/**
+ * Label kekurangan gabungan untuk tampilan ringkas. Kekurangan orang dan jam
+ * tidak dijumlahkan; keduanya ditampilkan berdampingan bila sama-sama ada.
+ */
+export function shortageLabel({ gap, gapHours } = {}, { peopleUnit = ' orang' } = {}) {
+  const hasPeople = gap !== null && gap !== undefined;
+  const hasHours = gapHours !== null && gapHours !== undefined;
+  if (!hasPeople && !hasHours) return null;
+  if (!hasHours) return `${gap}${peopleUnit}`;
+  const hoursText = `${gapHours.toLocaleString('id-ID', { maximumFractionDigits: 2 })} jam`;
+  if (!hasPeople) return hoursText;
+  return `${gap} orang · ${hoursText}`;
+}
+
+/**
+ * Total seluruh cabang untuk satu grup jabatan di tabel kebutuhan.
+ * Kebutuhan dan kekurangan dijumlahkan per cabang; pegawai tersedia
+ * dihitung unik (pegawai yang dialokasikan di lebih dari satu cabang
+ * tidak dihitung dua kali).
+ */
+export function jobGroupTotals(rows) {
+  const { hourRows, peopleRows } = shortageSplit(rows);
+  return {
+    need: partialSum(rows.map((row) => row.need)),
+    available: availableTotal(rows),
+    gap: partialSum(peopleRows.map((row) => row.gap)),
+    gapHours: hourRows.length
+      ? partialSum(hourRows.map((row) => row.gapsHours))
+      : { total: null, missing: 0 },
+  };
+}
+
 /** Seri bulanan kebutuhan vs tersedia untuk grafik 12 bulan. */
 export function monthlySeries(rows) {
   const need = MONTH_LABELS.map((label, index) =>
@@ -626,19 +695,19 @@ function sumKnown(values) {
     : values.reduce((sum, value) => sum + value, 0);
 }
 
-/** KPI ringkasan baris dalam cakupan filter. */
+/** KPI ringkasan baris dalam cakupan filter. Menjumlahkan baris yang terhitung. */
 export function summarizeRows(rows) {
-  const need = sumKnown(rows.map((row) => row.need));
-  const available = rows.some((row) => row.availableByMonth)
-    ? uniqueEmployees(rows.flatMap((row) => row.assignments))
-    : sumKnown(rows.map((row) => row.available));
-  const gap = sumKnown(rows.map((row) => row.gap));
-  const projectedGap = sumKnown(rows.map((row) => row.projectedGap));
-  const hourRows = rows.filter((row) => row.method === 'workload' && row.availableByMonth);
-  const gapHours = hourRows.length ? sumKnown(hourRows.map((row) => row.gapsHours)) : null;
+  const { hourRows, peopleRows } = shortageSplit(rows);
+  const need = partialSum(rows.map((row) => row.need));
+  const available = availableTotal(rows);
+  const gap = partialSum(peopleRows.map((row) => row.gap));
+  const gapHours = hourRows.length
+    ? partialSum(hourRows.map((row) => row.gapsHours))
+    : { total: null, missing: 0 };
+  const projectedGap = partialSum(rows.map((row) => row.projectedGap));
   const projectedGapHours = hourRows.length
-    ? sumKnown(hourRows.map((row) => row.projectedGapsHours))
-    : null;
+    ? partialSum(hourRows.map((row) => row.projectedGapsHours))
+    : { total: null, missing: 0 };
   const followUps = rows.filter((row) => row.status === 'gap').length;
   const incomplete = rows.filter((row) => row.status === 'incomplete').length;
 
@@ -651,7 +720,7 @@ export function summarizeRows(rows) {
     groups.set(group, !known || groups.get(group) === row.students ? row.students : null);
     byCampus.set(row.campus, groups);
   }
-  const students = sumKnown(
+  const students = partialSum(
     Array.from(byCampus.values(), (groups) =>
       groups.has('') ? groups.get('') : sumKnown([...groups.values()])
     )
@@ -659,19 +728,29 @@ export function summarizeRows(rows) {
   const careAvailable = ratioRows.some((row) => row.availableByMonth)
     ? null
     : sumKnown(ratioRows.map((row) => row.available));
-  const ratioCombined = careAvailable > 0 ? Math.round(students / careAvailable) : null;
+  const ratioCombined =
+    students.total !== null && careAvailable > 0
+      ? Math.round(students.total / careAvailable)
+      : null;
 
   return {
     count: rows.length,
-    need,
-    available,
-    gap,
-    projectedGap,
-    gapHours,
-    projectedGapHours,
+    need: need.total,
+    needMissing: need.missing,
+    available: available.total,
+    availableMissing: available.missing,
+    gap: gap.total,
+    gapMissing: gap.missing,
+    gapHours: gapHours.total,
+    gapHoursMissing: gapHours.missing,
+    projectedGap: projectedGap.total,
+    projectedGapMissing: projectedGap.missing,
+    projectedGapHours: projectedGapHours.total,
+    projectedGapHoursMissing: projectedGapHours.missing,
     followUps,
     incomplete,
-    students,
+    students: students.total,
+    studentsMissing: students.missing,
     ratioCombined,
   };
 }

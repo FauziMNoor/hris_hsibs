@@ -8,11 +8,13 @@ import { useAuthContext } from '../hooks';
 
 export function AuthGuard({ children }) {
   const { authenticated, loading } = useAuthContext();
-  const { pathname } = useLocation();
+  // Simpan pathname + search agar tab/filter aktif kembali setelah login
+  // ulang (query string ikut terjaga, tidak dibuang).
+  const { pathname, search } = useLocation();
 
   if (loading) return <SplashScreen />;
   if (!authenticated) {
-    const query = new URLSearchParams({ returnTo: pathname });
+    const query = new URLSearchParams({ returnTo: `${pathname}${search}` });
     return <Navigate to={`${paths.auth.supabase.signIn}?${query}`} replace />;
   }
   return children;

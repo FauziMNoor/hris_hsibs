@@ -6,9 +6,11 @@ import {
   buildRowsCsv,
   academicMonthLabel,
   computeRoleRow,
+  jobGroupTotals,
   monthlySeries,
   projectedAdditions,
   roleMonthlyNeed,
+  shortageLabel,
   summarizeRows,
 } from '../../src/lib/hris/staffing-scenario.js';
 
@@ -201,4 +203,136 @@ test('laporan mempertahankan data kosong dan menetralkan teks formula spreadshee
   assert.ok(csv.includes(`"'=RUMUS()"`));
   assert.ok(csv.includes('"Jabatan";"Guru"'));
   assert.ok(csv.includes('"staffing-v1"'));
+});
+
+test('total grup jabatan menjumlahkan cabang yang terhitung dan menandai yang belum', () => {
+  const known = {
+    key: 'a',
+    campus: 'Purworejo',
+    role: 'Musyrif',
+    method: 'ratio',
+    need: 5,
+    available: 3,
+    gap: 2,
+  };
+  const unknown = {
+    key: 'b',
+    campus: 'Bekasi',
+    role: 'Musyrif',
+    method: 'ratio',
+    need: null,
+    available: null,
+    gap: null,
+  };
+  const totals = jobGroupTotals([known, unknown]);
+  assert.deepEqual(totals.need, { total: 5, missing: 1 });
+  assert.deepEqual(totals.available, { total: 3, missing: 1 });
+  assert.deepEqual(totals.gap, { total: 2, missing: 1 });
+  assert.deepEqual(totals.gapHours, { total: null, missing: 0 });
+});
+
+test('total grup menghitung pegawai unik antarcabang saat alokasi HIBRO tersedia', () => {
+  const rows = [
+    {
+      key: 'a',
+      campus: 'Purworejo',
+      role: 'Musyrif',
+      method: 'workload',
+      need: 2,
+      availableByMonth: [[]],
+      assignments: [{ employee_id: 'e1' }, { employee_id: 'e2' }],
+      available: 2,
+      gap: null,
+      gapsHours: 4,
+    },
+    {
+      key: 'b',
+      campus: 'Bekasi',
+      role: 'Musyrif',
+      method: 'workload',
+      need: 3,
+      availableByMonth: [[]],
+      assignments: [{ employee_id: 'e2' }, { employee_id: 'e3' }],
+      available: 2,
+      gap: null,
+      gapsHours: 6,
+    },
+  ];
+  const totals = jobGroupTotals(rows);
+  assert.deepEqual(totals.need, { total: 5, missing: 0 });
+  assert.deepEqual(totals.available, { total: 3, missing: 0 });
+  assert.deepEqual(totals.gap, { total: null, missing: 0 });
+  assert.deepEqual(totals.gapHours, { total: 10, missing: 0 });
+});
+
+test('label kekurangan tidak mencampur satuan orang dan jam', () => {
+  assert.equal(shortageLabel({ gap: 3, gapHours: null }), '3 orang');
+  assert.equal(shortageLabel({ gap: null, gapHours: 2.5 }), '2,5 jam');
+  assert.equal(shortageLabel({ gap: 3, gapHours: 2.5 }), '3 orang · 2,5 jam');
+  assert.equal(shortageLabel({ gap: 3, gapHours: null }, { peopleUnit: '' }), '3');
+  assert.equal(shortageLabel({}), null);
+  assert.equal(shortageLabel({ gap: 0, gapHours: 0 }), '0 orang · 0 jam');
+});
+
+test('ringkasan menjumlahkan baris terhitung dan memisahkan kekurangan orang/jam', () => {
+  const rows = [
+    {
+      key: 'a',
+      campus: 'Purworejo',
+      method: 'ratio',
+      need: 5,
+      availableByMonth: [[]],
+      assignments: [],
+      available: null,
+      gap: 2,
+      projectedGap: null,
+      gapsHours: null,
+      students: 70,
+      genderGroup: '',
+      status: 'gap',
+    },
+    {
+      key: 'b',
+      campus: 'Bekasi',
+      method: 'workload',
+      need: 3,
+      availableByMonth: [[]],
+      assignments: [{ employee_id: 'e1' }],
+      available: 1,
+      gap: null,
+      projectedGap: null,
+      gapsHours: 4,
+      projectedGapsHours: 1,
+      status: 'gap',
+    },
+    {
+      key: 'c',
+      campus: 'Sukabumi',
+      method: 'ratio',
+      need: null,
+      availableByMonth: [[]],
+      assignments: [],
+      available: null,
+      gap: null,
+      projectedGap: null,
+      gapsHours: null,
+      students: null,
+      genderGroup: '',
+      status: 'incomplete',
+    },
+  ];
+  const summary = summarizeRows(rows);
+  assert.equal(summary.need, 8);
+  assert.equal(summary.needMissing, 1);
+  assert.equal(summary.available, 1);
+  assert.equal(summary.availableMissing, 2);
+  assert.equal(summary.gap, 2);
+  assert.equal(summary.gapMissing, 1);
+  assert.equal(summary.gapHours, 4);
+  assert.equal(summary.gapHoursMissing, 0);
+  assert.equal(summary.projectedGapHours, 1);
+  assert.equal(summary.incomplete, 1);
+  assert.equal(summary.students, 70);
+  assert.equal(summary.studentsMissing, 1);
+  assert.equal(shortageLabel(summary), '2 orang · 4 jam');
 });

@@ -106,7 +106,8 @@ as $$
     'divisions', coalesce((select jsonb_agg(d.bidang order by d.bidang) from public.bidang d
       where exists (select 1 from branches)), '[]'),
     'jobs', coalesce((
-      select jsonb_agg(jsonb_build_object('id', j.id, 'name', j.jabatan, 'branchId', b.id))
+      select jsonb_agg(jsonb_build_object('id', j.id, 'name', j.jabatan, 'branchId', b.id)
+        order by j.jabatan, b.cabang)
       from branches b join public.jabatan j on j.cabang_id is null or j.cabang_id = b.id
     ), '[]'),
     'students', coalesce((

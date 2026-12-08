@@ -32,16 +32,16 @@ import {
   MONTH_LABELS,
   buildRowsCsv,
   monthlySeries,
+  shortageLabel,
   summarizeRows,
   computeRoleRow,
   ACADEMIC_MONTHS,
   academicMonthLabel,
   academicCalendarYear,
-  EXAMPLE_STAFFING_ROLES,
-  EXAMPLE_STUDENT_COUNTS,
 } from 'src/lib/hris/staffing-scenario';
 
 import { Iconify } from 'src/components/iconify';
+import { LoadingScreen } from 'src/components/loading-screen';
 
 import StaffingFormDialog from './staffing-form-dialog';
 import StaffingFilterDialog from './staffing-filter-dialog';
@@ -274,11 +274,14 @@ export default function StaffingMap() {
   const filter = { ...scopeFilter, year: String(year), month: String(monthValue) };
   const [filterOpen, setFilterOpen] = useState(false);
   const [onlyShortages, setOnlyShortages] = useState(false);
-  const [roles, setRoles] = useState(EXAMPLE_STAFFING_ROLES);
-  const [studentCounts, setStudentCounts] = useState(EXAMPLE_STUDENT_COUNTS);
+  // Data contoh tidak lagi dipakai sebagai state awal: HIBRO adalah sumber
+  // resmi modul ini dan dimuat otomatis saat halaman dibuka. Kalau HIBRO
+  // gagal dimuat, tabel kosong + pesan error (fail-closed), bukan angka contoh.
+  const [roles, setRoles] = useState([]);
+  const [studentCounts, setStudentCounts] = useState({});
   const [branches, setBranches] = useState([]);
   const [hibro, setHibro] = useState({
-    loading: false,
+    loading: true,
     error: '',
     loaded: false,
     employees: [],
@@ -300,8 +303,7 @@ export default function StaffingMap() {
   const loadRequest = useRef(0);
   const calendarYear = academicCalendarYear(year, monthValue);
   const selectedMonthLabel = academicMonthLabel(year, monthValue);
-  const wantsHibro = searchParams.get('sumber') === 'hibro';
-  const sourceUnavailable = wantsHibro && (!hibro.loaded || hibro.year !== year);
+  const sourceUnavailable = !hibro.loaded || hibro.year !== year;
 
   const [nowYear, nowMonth] = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Jakarta',
@@ -395,10 +397,10 @@ export default function StaffingMap() {
           return;
         }
         if (hibro.loaded) {
-          setRoles(EXAMPLE_STAFFING_ROLES);
+          setRoles([]);
           setBranches([]);
           setTahunAjaran([]);
-          setStudentCounts(EXAMPLE_STUDENT_COUNTS);
+          setStudentCounts({});
           setPlans([]);
           setCandidates([]);
           setDetailKey(null);
@@ -429,14 +431,15 @@ export default function StaffingMap() {
     [hibro.loaded, hibro.year]
   );
 
+  // Muat data HIBRO otomatis setiap kali halaman dibuka dan saat tahun
+  // ajaran berubah. Sebelumnya pemuatan hanya terjadi bila URL memuat
+  // `sumber=hibro` atau user sudah memuatnya sekali di sesi yang sama,
+  // sehingga setelah logout/login halaman kembali menampilkan data contoh.
   useEffect(() => {
-    if (
-      hibroRequested.current !== year &&
-      (searchParams.get('sumber') === 'hibro' || hibroRequested.current !== null)
-    ) {
+    if (hibroRequested.current !== year) {
       loadHibro(year);
     }
-  }, [searchParams, year, loadHibro]);
+  }, [year, loadHibro]);
 
   const selectTab = (value) => {
     const next = new URLSearchParams(window.location.search);
@@ -445,12 +448,7 @@ export default function StaffingMap() {
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
-  const requestHibro = () => {
-    const next = new URLSearchParams(window.location.search);
-    next.set('sumber', 'hibro');
-    setSearchParams(next, { replace: true, preventScrollReset: true });
-    loadHibro(year);
-  };
+  const requestHibro = () => loadHibro(year);
 
   const applyFilter = (draft) => {
     setFilterOpen(false);
@@ -490,7 +488,15 @@ export default function StaffingMap() {
     () =>
       roles
         .filter((role) => !hibro.loaded || role.year === year)
-        .map((role) => computeRoleRow(role, monthValue, context)),
+        .map((role) => computeRoleRow(role, monthValue, context))
+        // Urutan jabatan dari RPC tidak berurutan tetap; sortir agar tabel,
+        // CSV, dan dialog selalu menampilkan urutan yang sama.
+        .sort(
+          (a, b) =>
+            a.role.localeCompare(b.role, 'id') ||
+            a.campus.localeCompare(b.campus, 'id') ||
+            a.key.localeCompare(b.key)
+        ),
     [roles, monthValue, context, year, hibro.loaded]
   );
 
@@ -508,6 +514,17 @@ export default function StaffingMap() {
   );
 
   const summary = useMemo(() => summarizeRows(filteredRows), [filteredRows]);
+  const shortagePositive =
+    (summary.gap !== null && summary.gap > 0) ||
+    (summary.gapHours !== null && summary.gapHours > 0);
+  const projectedShortage = [
+    summary.projectedGap !== null ? `${summary.projectedGap} orang` : null,
+    summary.projectedGapHours !== null
+      ? `${summary.projectedGapHours.toLocaleString('id-ID', { maximumFractionDigits: 2 })} jam`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const series = useMemo(() => monthlySeries(filteredRows), [filteredRows]);
   const needsRows = onlyShortages
     ? filteredRows.filter((row) => row.status === 'gap' || row.status === 'covered')
@@ -640,7 +657,7 @@ export default function StaffingMap() {
       division: filter.division,
       job: filter.job,
       exportedAt: new Date().toISOString(),
-      availableSource: hibro.loaded ? 'hibro' : 'contoh',
+      availableSource: hibro.loaded ? 'hibro' : 'tidak tersedia',
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -739,6 +756,10 @@ export default function StaffingMap() {
     (roleDraft.method === 'workload' && roleDraft.activities?.some(isActivityScheduleReversed)) ||
     sourceUnavailable;
 
+  // Gate loading tunggal untuk pemuatan pertama; pergantian tahun tetap
+  // menampilkan data terakhir sambil memuat.
+  if (hibro.loading && !hibro.loaded) return <LoadingScreen />;
+
   return (
     <DashboardContent>
       <Stack spacing={3}>
@@ -752,13 +773,13 @@ export default function StaffingMap() {
             <Chip
               size="small"
               variant="outlined"
-              color={hibro.loaded ? 'success' : 'info'}
+              color={hibro.loading ? 'info' : hibro.loaded ? 'success' : 'warning'}
               label={
                 hibro.loading
                   ? 'Memuat HIBRO…'
                   : hibro.loaded
                     ? 'Data HIBRO'
-                    : 'Simulasi · data contoh'
+                    : 'Data HIBRO tidak tersedia'
               }
             />
             <Typography variant="h4" component="h1">
@@ -852,31 +873,45 @@ export default function StaffingMap() {
                 title="Kebutuhan pegawai"
                 value={summary.need}
                 unit="orang"
-                delta={`${summary.count} peran`}
+                delta={`${summary.count} peran${
+                  summary.needMissing ? ` · ${summary.needMissing} belum terhitung` : ''
+                }`}
               />
               <KpiCard
                 title="Pegawai tersedia"
                 value={summary.available}
                 unit="orang"
-                delta={hibro.loaded ? 'Dari alokasi tercatat' : undefined}
+                delta={
+                  hibro.loaded
+                    ? summary.availableMissing
+                      ? `${summary.availableMissing} cabang tanpa alokasi tercatat`
+                      : 'Dari alokasi tercatat'
+                    : undefined
+                }
               />
               <KpiCard
                 title="Kekurangan"
-                value={summary.gap}
-                unit="orang"
+                value={shortageLabel(summary)}
                 delta={
                   summary.incomplete
                     ? `${summary.incomplete} peran belum lengkap`
-                    : `${summary.projectedGap} setelah proyeksi`
+                    : `${projectedShortage || '—'} setelah proyeksi`
                 }
-                deltaColor={summary.gap > 0 ? 'error.main' : 'text.secondary'}
+                deltaColor={shortagePositive ? 'error.main' : 'text.secondary'}
               />
               <KpiCard
                 title="Santri dalam cakupan"
                 value={summary.students}
                 unit="santri"
                 delta={
-                  summary.ratioCombined ? `Rasio gabungan 1 : ${summary.ratioCombined}` : undefined
+                  [
+                    summary.ratioCombined ? `Rasio gabungan 1 : ${summary.ratioCombined}` : null,
+                    summary.studentsMissing
+                      ? `${summary.studentsMissing} kampus belum tercatat`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
                 }
               />
             </Box>

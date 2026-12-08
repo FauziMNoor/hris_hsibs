@@ -200,9 +200,32 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 - [x] `/dashboard/perencanaan-pegawai`: filter, KPI, grafik bulanan, rincian
       rasio/beban/formasi, dan ekspor CSV dari hasil terfilter.
+- [x] Tabel Kebutuhan (8 Des 2026): baris grup jabatan multi-cabang kini
+      menampilkan total keseluruhan cabang (Butuh/Tersedia/Selisih) saat
+      dirinci maupun saat disembunyikan — selisih orang (rasio/struktural)
+      dan jam (beban kerja) tidak dicampur; pegawai unik antarcabang tidak
+      dihitung dua kali; cabang yang belum terhitung tidak dianggap nol —
+      penanda hanya lewat tooltip hover, tanpa simbol pada angka
+      (`jobGroupTotals`/`shortageLabel` di `staffing-scenario.js`).
+      KPI Ringkasan memakai penjumlahan yang sama sehingga tidak lagi
+      menampilkan `—` padahal tabel berisi angka. Urutan baris disortir
+      deterministik (RPC `jobs` tanpa ORDER BY; `ORDER BY` juga ditambah
+      ke DDL 11/14). 80 unit test lulus.
 - [x] `db/hris/11_staffing_workflow.sql`: pembacaan master HIBRO menurut
       cabang, alokasi harian, draf/pengajuan/tinjauan/persetujuan/pengembalian,
       kandidat, dan penautan ke pegawai HIBRO dengan audit.
+- [x] Perbaikan sumber data Perencanaan Pegawai (8 Des 2026): data HIBRO kini
+      dimuat otomatis saat halaman dibuka dan saat tahun ajaran berubah
+      (`loadHibro` dipicu useEffect, tidak lagi digerbangi param `sumber=hibro`
+      atau ref sesi). State awal bukan lagi data contoh — kalau HIBRO gagal
+      dimuat, tabel kosong + alert error + aksi tulis terblokir (fail-closed
+      via `sourceUnavailable` tanpa param URL), chip berlabel "Data HIBRO
+      tidak tersedia", dan `LoadingScreen` menggantikan halaman saat muat
+      pertama.
+      `AuthGuard` menyimpan `returnTo` lengkap dengan query string dan
+      `GuestGuard` memeriksa daftar putih pada pathname-nya saja, sehingga
+      `?tab=kebutuhan` bertahan melewati logout/login. Lint, 80 unit test,
+      dan build lulus.
 - [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
       Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
       tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.

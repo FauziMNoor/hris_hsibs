@@ -12,6 +12,8 @@ import TableHead from '@mui/material/TableHead';
 import Typography from '@mui/material/Typography';
 import TableContainer from '@mui/material/TableContainer';
 
+import { shortageLabel, jobGroupTotals } from 'src/lib/hris/staffing-scenario';
+
 import { Iconify } from 'src/components/iconify';
 
 const STATUS_COLORS = { gap: 'error', covered: 'info', ok: 'success', incomplete: 'warning' };
@@ -70,7 +72,13 @@ function BranchRow({ row, nested, onDetail }) {
           size="small"
           onClick={() => onDetail(row.key)}
           aria-label={`Rincian ${row.role} · ${row.campus}`}
-          sx={{ p: 0, textAlign: 'left', overflowWrap: 'anywhere' }}
+          sx={{
+            p: 0,
+            minWidth: 0,
+            justifyContent: 'flex-start',
+            textAlign: 'left',
+            overflowWrap: 'anywhere',
+          }}
         >
           {nested ? row.campus : row.role}
         </Button>
@@ -103,6 +111,51 @@ function BranchRow({ row, nested, onDetail }) {
         <StatusChip row={row} />
       </TableCell>
     </TableRow>
+  );
+}
+
+const uncountedNote = (count) =>
+  `${count} cabang belum dapat dihitung; angka hanya menjumlahkan cabang yang terhitung.`;
+
+function GroupTotal({ total, missing, note }) {
+  const caption = note ?? uncountedNote(missing);
+  if (total === null) {
+    return missing > 0 ? (
+      <Tooltip title={caption}>
+        <span>—</span>
+      </Tooltip>
+    ) : (
+      '—'
+    );
+  }
+  if (missing === 0) return total;
+  return (
+    <Tooltip title={caption}>
+      <span>{total}</span>
+    </Tooltip>
+  );
+}
+
+function GroupShortage({ totals }) {
+  const label = shortageLabel(
+    { gap: totals.gap.total, gapHours: totals.gapHours.total },
+    { peopleUnit: '' }
+  );
+  const missing = totals.gap.missing + totals.gapHours.missing;
+  if (label === null) {
+    return missing > 0 ? (
+      <Tooltip title={uncountedNote(missing)}>
+        <span>—</span>
+      </Tooltip>
+    ) : (
+      '—'
+    );
+  }
+  if (missing === 0) return label;
+  return (
+    <Tooltip title={uncountedNote(missing)}>
+      <span>{label}</span>
+    </Tooltip>
   );
 }
 
@@ -148,6 +201,15 @@ export default function StaffingNeedsTable({ rows, onlyShortages, onDetail }) {
           {Array.from(jobs, ([job, jobRows]) => {
             const branchCount = new Set(jobRows.map((row) => row.campus)).size;
             const expanded = expandedJobs.has(job);
+            const totals = jobGroupTotals(jobRows);
+            const shortageValues = [totals.gap.total, totals.gapHours.total].filter(
+              (value) => value !== null
+            );
+            const shortageColor = shortageValues.length
+              ? shortageValues.some((value) => value > 0)
+                ? 'error.main'
+                : 'success.main'
+              : 'text.secondary';
 
             if (branchCount === 1) {
               return jobRows.map((row) => (
@@ -169,7 +231,13 @@ export default function StaffingNeedsTable({ rows, onlyShortages, onDetail }) {
                           icon={expanded ? 'eva:chevron-down-fill' : 'carbon:chevron-right'}
                         />
                       }
-                      sx={{ px: 0.5, textAlign: 'left', overflowWrap: 'anywhere' }}
+                      sx={{
+                        px: 0.5,
+                        minWidth: 0,
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        overflowWrap: 'anywhere',
+                      }}
                     >
                       {job}
                     </Button>
@@ -179,10 +247,26 @@ export default function StaffingNeedsTable({ rows, onlyShortages, onDetail }) {
                       display="block"
                       sx={{ pl: 3.5 }}
                     >
-                      {branchCount} cabang
+                      {branchCount} cabang · total keseluruhan
                     </Typography>
                   </TableCell>
-                  <TableCell colSpan={3} />
+                  <TableCell align="right">
+                    <GroupTotal total={totals.need.total} missing={totals.need.missing} />
+                  </TableCell>
+                  <TableCell align="right">
+                    <GroupTotal
+                      total={totals.available.total}
+                      missing={totals.available.missing}
+                      note={
+                        totals.available.missing > 0
+                          ? `${totals.available.missing} cabang belum tercatat alokasinya; angka hanya menghitung cabang yang tercatat.`
+                          : undefined
+                      }
+                    />
+                  </TableCell>
+                  <TableCell align="right" sx={{ color: shortageColor, fontWeight: 600 }}>
+                    <GroupShortage totals={totals} />
+                  </TableCell>
                   <TableCell align="center">
                     <BranchStatuses rows={jobRows} />
                   </TableCell>
