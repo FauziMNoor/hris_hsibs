@@ -265,6 +265,21 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       Nilai tersimpan sebagai teks di payload usulan (RPC 11 tidak membatasi);
       CSV/tabel/label usulan menampilkan nilai apa adanya. Lint, 84 unit test,
       build lulus.
+- [x] Panduan pengisian "Tanggal layanan" dengan ikon "i" (8 Des 2026): field
+      Tanggal layanan di modal "Ubah parameter kebutuhan" (metode rasio/
+      struktural, mode HIBRO) kini memakai komponen
+      `staffing-coverage-days-field.jsx` — ikon info (i) di ujung kolom membuka
+      panel panduan berisi cara mengisi (tanggal layanan per bulan, dipisah
+      koma; petugas dihitung dari alokasi penuh tercatat; kekurangan = tanggal
+      tersulit; kosong = "Cakupan belum diketahui", bukan nol) dan contoh pola:
+      sekali sepekan `1, 8, 15, 22, 29`, dua kali sepekan
+      `2, 4, 9, 11, 16, 18, 23, 25`, setiap hari `1..lastDay`. Placeholder
+      diubah ke contoh riil; butir panduan di `staffing-parameter-help.jsx`
+      kini merujuk ke ikon tersebut. Ikon memakai `eva:info-outline` (sudah
+      terdaftar offline). Panduan tampil sebagai dialog terpisah
+      (`StaffingFormDialog` tanpa submit, aksi Tutup, contoh pola dalam tabel)
+      di atas modal form agar form tetap ringkas. Lint, 84 unit test, build
+      lulus.
 - [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
       Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
       tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.

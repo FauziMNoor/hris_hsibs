@@ -50,6 +50,7 @@ import StaffingParameterHelp from './staffing-parameter-help';
 import RequirementPlanDialog from './requirement-plan-dialog';
 import StaffingAllocationForm from './staffing-allocation-form';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
+import StaffingCoverageDaysField from './staffing-coverage-days-field';
 import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
 import StaffingWorkloadFields, { isActivityScheduleReversed } from './staffing-workload-fields';
 
@@ -709,10 +710,10 @@ export default function StaffingMap() {
     if (roleDraft) setRoleDraft(null);
     else setDetailKey(null);
   };
-  // Pegawai baris lembaga berasal dari semua cabang yang tertaut
-  // (kepegawaian_cabang) dan dipilih unik per orang; baris cabang tetap
-  // mencocokkan cabangnya sendiri.
-  const employeesForRole = (role, { perBranch = false } = {}) =>
+  // Pegawai pemegang jabatan, unik per orang. Baris lembaga menerima pegawai
+  // tertaut ke cabang mana pun (dinas lintas cabang, mis. direktur berkunjung);
+  // baris cabang tetap mencocokkan cabangnya sendiri.
+  const employeesForRole = (role) =>
     [
       ...new Map(
         hibro.employees
@@ -721,10 +722,7 @@ export default function StaffingMap() {
               employee.jabatan_id === role?.jobId &&
               (role?.branchId == null || employee.branch_id === role?.branchId)
           )
-          .map((employee) => [
-            perBranch ? `${employee.branch_id}:${employee.id}` : employee.id,
-            employee,
-          ])
+          .map((employee) => [employee.id, employee])
       ).values(),
     ].sort(
       (a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id)
@@ -1717,20 +1715,19 @@ export default function StaffingMap() {
                   ) : null}
                   {hibro.loaded && ['ratio', 'structural'].includes(roleDraft.method) && (
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField
-                        fullWidth
-                        label="Tanggal layanan"
-                        placeholder="1, 2, 3"
+                      <StaffingCoverageDaysField
                         value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
-                        error={invalidCoverageDays}
-                        onChange={(event) =>
+                        onChange={(value) =>
                           updateRoleDraft({
                             coverageDaysByMonth: {
                               ...roleDraft.coverageDaysByMonth,
-                              [monthValue]: event.target.value,
+                              [monthValue]: value,
                             },
                           })
                         }
+                        error={invalidCoverageDays}
+                        lastDay={lastDay}
+                        monthLabel={selectedMonthLabel}
                       />
                     </Grid>
                   )}
@@ -1834,9 +1831,10 @@ export default function StaffingMap() {
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           // Baris lembaga memilih cabang penugasan per tanggal; baris cabang
-          // memakai cabangnya sendiri.
+          // memakai cabangnya sendiri. Pegawai pemegang jabatan tidak disaring
+          // per cabang (dinas lintas cabang).
           branches={detailRole.branchId == null ? branches : null}
-          employees={employeesForRole(detailRole, { perBranch: detailRole.branchId === null })}
+          employees={employeesForRole(detailRole)}
           allocation={selectedAllocation}
           onClose={() => setAllocationDialog(null)}
           onSave={(data) =>

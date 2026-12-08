@@ -32,17 +32,15 @@ export default function StaffingAllocationForm({
   const lastDay = new Date(year, month, 0).getDate();
   const minDate = allocation ? undefined : `${period}-01`;
   const maxDate = allocation ? undefined : `${period}-${lastDay}`;
-  // Untuk baris lembaga, daftar pegawai mengikuti cabang yang dipilih.
-  const scopedEmployees = branches
-    ? employees.filter((employee) => employee.branch_id === input.branchId)
-    : employees;
+  // Pegawai pemegang jabatan, unik per orang. Baris lembaga (cabang dipilih
+  // per tanggal) tidak menyaring pegawai menurut cabang terpilih.
   const employeeOptions =
-    allocation && !scopedEmployees.some((employee) => employee.id === allocation.employee_id)
+    allocation && !employees.some((employee) => employee.id === allocation.employee_id)
       ? [
-          ...scopedEmployees,
+          ...employees,
           { id: allocation.employee_id, name: allocation.name ?? allocation.employee_id },
         ]
-      : scopedEmployees;
+      : employees;
   const selectedEmployee = employeeOptions.some((employee) => employee.id === input.employeeId);
   const change = (field) => (event) => {
     const { value } = event.target;
@@ -106,11 +104,7 @@ export default function StaffingAllocationForm({
           required
           label="Cabang penugasan"
           value={input.branchId}
-          onChange={(event) => {
-            const branchId = event.target.value;
-            // Pegawai mengikuti cabang terpilih; reset pilihan lama.
-            setInput((previous) => ({ ...previous, branchId, employeeId: '' }));
-          }}
+          onChange={change('branchId')}
           disabled={saving || Boolean(allocation)}
         >
           {branches.map((branch) => (
@@ -131,7 +125,7 @@ export default function StaffingAllocationForm({
         helperText={
           !employeeOptions.length
             ? branches
-              ? 'Belum ada pegawai HIBRO pada jabatan ini yang tertaut ke cabang terpilih.'
+              ? 'Belum ada pegawai HIBRO aktif pada jabatan ini.'
               : 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
             : undefined
         }

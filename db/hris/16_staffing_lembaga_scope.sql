@@ -11,8 +11,8 @@
 --   (hris_has_permission(..., NULL) hanya cocok dengan grant cabang NULL).
 -- * Penautan kandidat rencana lembaga menerima pegawai yang tertaut ke
 --   cabang mana pun (kepegawaian_cabang), bukan satu cabang tetap.
--- * Alokasi harian tetap terikat cabang konkret (fakta penugasan per hari);
---   baris lembaga mengagregasikannya dengan pegawai unik di UI.
+-- * Alokasi harian mencatat cabang penugasan. Pegawai jabatan lembaga boleh
+--   bertugas di cabang lain; baris lembaga menghitung pegawai unik.
 begin;
 
 alter table hris.hris_staffing_proposals alter column cabang_id drop not null;
@@ -161,11 +161,7 @@ begin
     perform hris.hris_require_permission('manpower.manage', v_branch);
     if not coalesce(isfinite(v_date) and v_capacity between 0.01 and 24
       and v_hours between 0.01 and v_capacity and length(btrim(p_data->>'note')) between 1 and 4000, false)
-      or not exists (
-        select 1 from public.kepegawaian k join public.kepegawaian_cabang c on c.kepegawaian_id = k.id
-        where k.id = v_employee and c.cabang_id = v_branch and k.jabatan_id = v_job
-          and k.status = 'active'
-      ) then
+      or not hris.hris_can_allocate_employee(v_employee, v_job, v_branch) then
       raise exception 'hris: alokasi memerlukan pegawai, penugasan, tanggal, jam, dan sumber yang valid'
         using errcode = '22023';
     end if;

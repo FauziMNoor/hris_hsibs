@@ -77,8 +77,8 @@ export default function StaffingParameterHelp({ method, hibro, lastDay }) {
                 {hibro && (method === 'structural' || method === 'ratio') && (
                   <Typography component="li" variant="body2">
                     Isi Tanggal layanan dengan tanggal di bulan yang sedang dibuka (1–{lastDay}),
-                    dipisahkan koma, misalnya 1, 8, 15. Tanggal ini dipakai untuk mengecek cakupan
-                    dari alokasi penuh yang tercatat.
+                    dipisahkan koma. Klik ikon (i) di samping kolom Tanggal layanan untuk contoh
+                    pengisian per pola layanan.
                   </Typography>
                 )}
                 {hibro && method === 'ratio' && (

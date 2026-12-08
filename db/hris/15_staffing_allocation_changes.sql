@@ -1,9 +1,10 @@
+-- Dapat dijalankan ulang untuk memperbarui RPC tanpa mengubah alokasi yang ada.
 begin;
 
 alter table hris.hris_staffing_day_allocations
-  add column revision integer not null default 1;
+  add column if not exists revision integer not null default 1;
 
-create function hris.hris_bump_staffing_allocation_revision()
+create or replace function hris.hris_bump_staffing_allocation_revision()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, pg_temp
@@ -14,11 +15,35 @@ begin
 end;
 $$;
 
-create trigger hris_trg_staffing_day_allocations_revision
+create or replace trigger hris_trg_staffing_day_allocations_revision
 before update on hris.hris_staffing_day_allocations
 for each row execute function hris.hris_bump_staffing_allocation_revision();
 
-create function hris.hris_staffing_change_allocation(p_action text, p_id uuid, p_data jsonb)
+create or replace function hris.hris_can_allocate_employee(
+  p_employee uuid, p_job uuid, p_branch uuid
+)
+returns boolean
+language sql stable
+set search_path = pg_catalog, pg_temp
+as $$
+  select exists (
+    select 1
+    from public.kepegawaian k
+    join public.jabatan j on j.id = k.jabatan_id
+    join public.cabang b on b.id = p_branch
+    where k.id = p_employee and k.status = 'active' and j.id = p_job
+      and (j.cabang_id is null or j.cabang_id = b.id)
+      and exists (
+        select 1 from public.kepegawaian_cabang c
+        where c.kepegawaian_id = k.id and (j.cabang_id is null or c.cabang_id = b.id)
+      )
+  );
+$$;
+
+revoke all on function hris.hris_can_allocate_employee(uuid, uuid, uuid)
+  from public, anon, authenticated;
+
+create or replace function hris.hris_staffing_change_allocation(p_action text, p_id uuid, p_data jsonb)
 returns void
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -70,11 +95,8 @@ begin
     if not coalesce(isfinite(v_date) and v_employee is not null and v_type is not null
       and v_capacity between 0.01 and 24 and v_hours between 0.01 and v_capacity
       and length(v_note) between 1 and 4000, false)
-      or (v_employee <> v_original.employee_id and not exists (
-        select 1 from public.kepegawaian k
-        join public.kepegawaian_cabang c on c.kepegawaian_id = k.id
-        where k.id = v_employee and c.cabang_id = v_original.cabang_id
-          and k.jabatan_id = v_original.jabatan_id and k.status = 'active'
+      or (v_employee <> v_original.employee_id and not hris.hris_can_allocate_employee(
+        v_employee, v_original.jabatan_id, v_original.cabang_id
       )) then
       raise exception 'hris: alokasi memerlukan pegawai, penugasan, tanggal, jam, dan sumber yang valid'
         using errcode = '22023';
