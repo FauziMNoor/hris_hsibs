@@ -245,6 +245,26 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       migrasi 00–16 + skenario lembaga (visibilitas cabang vs lembaga, alur
       usulan, penolakan mandat cabang, konflik kapasitas, kandidat, edit)
       diverifikasi di PGlite dengan master tiruan.
+- [x] Opsi bidang "Semua bidang" untuk jabatan lintas bidang (8 Des 2026):
+      penelusuran repo HIBRO (read-only) membuktikan bidang tidak melekat pada
+      jabatan — `jabatan` tanpa kolom bidang; `kepegawaian_bidang` adalah relasi
+      per pegawai (multi-bidang, `is_primary` maks 1, `is_kepala` boleh banyak,
+      form multi-select di `kepegawaian-bidang-select.jsx`); jabatan "Direktur
+      Pendidikan" (DP-001, migrasi `20261024_bidang_pegawai.sql`) di-seed tanpa
+      cabang sebagai root org chart hierarki `atasan_langsung_id` — tidak ada
+      pengisian bidang khusus untuk jabatan lintas bidang di HIBRO. Karena itu
+      field Bidang di modal "Ubah parameter kebutuhan" (`staffing-map.jsx`)
+      ditambah opsi "Semua bidang" (dan pembaruan teks bantuan
+      `staffing-parameter-help.jsx`; teks bantuan pendek pada modal tidak
+      dipakai). Nilai "Semua bidang" dipakai bersama
+      konstanta filter `ALL_DIVISIONS`: opsi filter tidak diduplikasi
+      (`divisiOptions`), nilai filter bertahan saat reload, dan baris lintas
+      bidang tampil saat filter Bidang = "Semua bidang" (default) — konsisten
+      dengan baris "Seluruh lembaga" yang tersembunyi saat filter cabang
+      spesifik, agar total per bidang tidak tercampur jabatan lintas bidang.
+      Nilai tersimpan sebagai teks di payload usulan (RPC 11 tidak membatasi);
+      CSV/tabel/label usulan menampilkan nilai apa adanya. Lint, 84 unit test,
+      build lulus.
 - [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
       Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
       tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.

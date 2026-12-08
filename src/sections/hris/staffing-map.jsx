@@ -76,9 +76,13 @@ const PLAN_COLORS = {
 };
 const ALL_DIVISIONS = 'Semua bidang';
 
+// 'Semua bidang' adalah nilai filter sekaligus nilai bidang jabatan lintas
+// bidang (mis. Direktur Pendidikan); jangan duplikat di daftar opsi filter.
 const divisiOptions = (roles) => [
   ALL_DIVISIONS,
-  ...Array.from(new Set(roles.map((role) => role.division))),
+  ...Array.from(new Set(roles.map((role) => role.division))).filter(
+    (division) => division !== ALL_DIVISIONS
+  ),
 ];
 const stageLabel = (value) =>
   CANDIDATE_STAGES.find((stage) => stage.value === value)?.label ?? value;
@@ -346,7 +350,9 @@ export default function StaffingMap() {
               : branchList.some((branch) => branch.name === previous.campus)
                 ? previous.campus
                 : 'Semua cabang',
-          division: [...data.divisions, 'Belum dipetakan'].includes(previous.division)
+          division: [ALL_DIVISIONS, ...data.divisions, 'Belum dipetakan'].includes(
+            previous.division
+          )
             ? previous.division
             : ALL_DIVISIONS,
           job: data.jobs.some((job) => job.name === previous.job) ? previous.job : '',
@@ -1593,9 +1599,6 @@ export default function StaffingMap() {
                   <Typography variant="body2" color="text.secondary">
                     {detailRow.campus} · {selectedMonthLabel}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Perubahan berlaku di sesi ini.
-                  </Typography>
                 </Stack>
                 <Grid container spacing={2.5}>
                   <Grid size={{ xs: 12, sm: hibro.loaded ? 6 : 12 }}>
@@ -1622,8 +1625,14 @@ export default function StaffingMap() {
                         onChange={(event) => updateRoleDraft({ division: event.target.value })}
                       >
                         <MenuItem value="Belum dipetakan">Belum dipetakan</MenuItem>
+                        <MenuItem value={ALL_DIVISIONS}>Semua bidang</MenuItem>
                         {[...new Set([...hibro.divisions, roleDraft.division])]
-                          .filter((division) => division && division !== 'Belum dipetakan')
+                          .filter(
+                            (division) =>
+                              division &&
+                              division !== 'Belum dipetakan' &&
+                              division !== ALL_DIVISIONS
+                          )
                           .map((division) => (
                             <MenuItem key={division} value={division}>
                               {division}
@@ -1714,7 +1723,6 @@ export default function StaffingMap() {
                         placeholder="1, 2, 3"
                         value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
                         error={invalidCoverageDays}
-                        helperText={`Masukkan tanggal 1–${lastDay}, dipisahkan koma. Cakupan memakai alokasi penuh yang tercatat.`}
                         onChange={(event) =>
                           updateRoleDraft({
                             coverageDaysByMonth: {

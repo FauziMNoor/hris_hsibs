@@ -107,8 +107,8 @@ export default function StaffingParameterHelp({ method, hibro, lastDay }) {
           )}
           {hibro && (
             <Typography variant="body2">
-              Untuk Bidang, pilih unit yang sesuai dengan jabatan, atau pilih Belum dipetakan jika
-              belum diketahui.
+              Untuk Bidang, pilih unit yang sesuai dengan jabatan, Semua bidang untuk jabatan
+              lintas bidang (mis. Direktur Pendidikan), atau Belum dipetakan jika belum diketahui.
             </Typography>
           )}
           <Typography variant="caption" color="text.secondary">
