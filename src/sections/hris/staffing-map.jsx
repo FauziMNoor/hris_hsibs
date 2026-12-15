@@ -82,8 +82,14 @@ const PLAN_COLORS = {
   returned: 'warning',
 };
 const ALL_DIVISIONS = 'Semua bidang';
-const ALL_SCOPES = 'Semua cakupan';
+// Nilai filter cabang bawaan: semua cabang terlihat. Chip-nya tidak
+// dipajang saat filter masih nilai ini (mengikuti perilaku chip bidang/
+// jabatan), hanya muncul saat cabang tertentu dipilih.
+const ALL_SCOPES = 'Semua cabang';
 const MAX_DELETE_ALLOCATIONS = 200;
+// Data HIBRO dianggap basi setelah 5 menit; halaman menyegarkannya otomatis
+// saat tab kembali aktif, tanpa tombol muat ulang.
+const HIBRO_STALE_MS = 5 * 60 * 1000;
 
 // 'Semua bidang' adalah nilai filter sekaligus nilai bidang jabatan lintas
 // bidang (mis. Direktur Pendidikan); jangan duplikat di daftar opsi filter.
@@ -321,6 +327,7 @@ export default function StaffingMap() {
   const writeLock = useRef(false);
   const hibroRequested = useRef(null);
   const loadRequest = useRef(0);
+  const loadedAt = useRef(0);
   const calendarYear = academicCalendarYear(year, monthValue);
   const selectedMonthLabel = academicMonthLabel(year, monthValue);
   const sourceUnavailable = !hibro.loaded || hibro.year !== year;
@@ -430,10 +437,15 @@ export default function StaffingMap() {
           divisions: data.divisions,
           parametersAvailable: savedParameters !== null,
         });
+        loadedAt.current = Date.now();
       } catch (error) {
         if (request !== loadRequest.current) return;
         const message = `Gagal memuat data HIBRO: ${error?.message ?? 'kesalahan tidak diketahui'}`;
         if (hibro.loaded && hibro.year === requestedYear) {
+          // Penyegaran gagal: data terakhir tetap dipajang. Perbarui stempel
+          // waktu agar percobaan berikutnya menunggu ambang basi, bukan
+          // berulang setiap kali tab kembali aktif.
+          loadedAt.current = Date.now();
           setHibro((previous) => ({
             ...previous,
             loading: false,
@@ -493,7 +505,50 @@ export default function StaffingMap() {
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
-  const requestHibro = () => loadHibro(year);
+  // Pemulihan tanpa tombol: bila pemuatan sebelumnya gagal, coba lagi
+  // otomatis saat jaringan kembali atau tab ini kembali aktif. Data yang
+  // sudah termuat disegarkan saat sudah basi (HIBRO_STALE_MS) selama tidak
+  // ada draf/dialog yang sedang dibuka, supaya tidak menimpa pekerjaan
+  // yang belum disimpan.
+  useEffect(() => {
+    const editing =
+      writing ||
+      filterOpen ||
+      Boolean(roleDraft) ||
+      Boolean(allocationDialog) ||
+      Boolean(planDialog) ||
+      candidateDialog.open ||
+      Boolean(candidateEdit) ||
+      returnDialog.open;
+    const attempt = () => {
+      if (document.visibilityState !== 'visible' || hibro.loading || editing) return;
+      if (!hibro.loaded || Date.now() - loadedAt.current >= HIBRO_STALE_MS) {
+        loadHibro(year);
+      }
+    };
+    const onOnline = () => {
+      if (!hibro.loading && !hibro.loaded) loadHibro(year);
+    };
+    document.addEventListener('visibilitychange', attempt);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', attempt);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [
+    hibro.loading,
+    hibro.loaded,
+    year,
+    loadHibro,
+    writing,
+    filterOpen,
+    roleDraft,
+    allocationDialog,
+    planDialog,
+    candidateDialog.open,
+    candidateEdit,
+    returnDialog.open,
+  ]);
 
   const applyFilter = (draft) => {
     setFilterOpen(false);
@@ -583,13 +638,6 @@ export default function StaffingMap() {
     const lembaga = roles.some((role) => role.branchId == null) ? [ALL_BRANCHES_CAMPUS] : [];
     return [ALL_SCOPES, ...lembaga, ...names];
   }, [branches, roles]);
-  const hasVisibleBranchJobs = needsRows.some((row) => row.campus !== ALL_BRANCHES_CAMPUS);
-  const hasJobsInBranchScope = roles.some(
-    (role) =>
-      role.year === year &&
-      role.branchId != null &&
-      (filter.campus === ALL_SCOPES || role.campus === filter.campus)
-  );
   const divisionOptions = [...new Set([...divisiOptions(roles), ...(hibro.divisions ?? [])])];
 
   const yearOptions = useMemo(
@@ -911,7 +959,7 @@ export default function StaffingMap() {
         : hibro.loading
           ? 'Selesaikan pemuatan data HIBRO terlebih dahulu, lalu simpan lagi.'
           : sourceUnavailable || roleDraft.year !== year
-            ? 'Data HIBRO untuk tahun ajaran ini belum termuat. Klik Muat ulang HIBRO, lalu simpan lagi.'
+            ? 'Data HIBRO untuk tahun ajaran ini belum termuat. Tunggu pemuatan ulang otomatis selesai atau buka ulang halaman, lalu simpan lagi.'
             : !roleDraft.canManage
               ? 'Mandat Anda tidak mengizinkan perubahan parameter untuk jabatan ini.'
               : invalidCoverageDays
@@ -976,53 +1024,34 @@ export default function StaffingMap() {
   return (
     <DashboardContent>
       <Stack spacing={3}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'flex-end' }}
-          spacing={2}
-        >
-          <Stack spacing={1} alignItems="flex-start" sx={{ minWidth: 0 }}>
-            <Chip
-              size="small"
-              variant="outlined"
-              color={hibro.loading ? 'info' : hibro.loaded ? 'success' : 'warning'}
-              label={
-                hibro.loading
-                  ? 'Memuat HIBRO…'
-                  : hibro.loaded
-                    ? 'Data HIBRO'
-                    : 'Data HIBRO tidak tersedia'
-              }
-            />
-            <Typography variant="h4" component="h1">
-              Man Power Planning
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-            <Button
-              variant="outlined"
-              onClick={requestHibro}
-              loading={hibro.loading}
-              disabled={writing}
-              startIcon={<Iconify icon="solar:users-group-rounded-bold" />}
-            >
-              {hibro.loaded ? 'Muat ulang HIBRO' : 'Muat data HIBRO'}
-            </Button>
-            <Button
-              variant="contained"
-              onClick={() => setFilterOpen(true)}
-              disabled={hibro.loading || writing}
-              startIcon={<Iconify icon="solar:settings-bold" />}
-            >
-              {yearOnly ? 'Filter tahun' : 'Filter'}
-            </Button>
-          </Stack>
+        <Stack spacing={1} alignItems="flex-start" sx={{ minWidth: 0 }}>
+          <Chip
+            size="small"
+            variant="outlined"
+            color={hibro.loading ? 'info' : hibro.loaded ? 'success' : 'warning'}
+            label={
+              hibro.loading
+                ? 'Memuat HIBRO…'
+                : hibro.loaded
+                  ? 'Data HIBRO'
+                  : 'Data HIBRO tidak tersedia'
+            }
+          />
+          <Typography variant="h4" component="h1">
+            Man Power Planning
+          </Typography>
         </Stack>
 
-        {hibro.error ? <Alert severity="warning">{hibro.error}</Alert> : null}
+        {hibro.error ? (
+          <Alert severity="warning">
+            {hibro.error}
+            {!hibro.loaded
+              ? ' Halaman akan mencoba memuat ulang otomatis saat jaringan atau tab ini aktif kembali.'
+              : ''}
+          </Alert>
+        ) : null}
 
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
           <Chip
             size="small"
             color="primary"
@@ -1033,9 +1062,18 @@ export default function StaffingMap() {
                 : `${selectedMonthLabel} · TA ${academicYear}`
             }
           />
+          <Button
+            size="small"
+            variant="contained"
+            onClick={() => setFilterOpen(true)}
+            disabled={hibro.loading || writing}
+            startIcon={<Iconify icon="solar:settings-bold" />}
+          >
+            {yearOnly ? 'Filter tahun' : 'Filter'}
+          </Button>
           {!yearOnly && (
             <>
-              <Chip size="small" label={filter.campus} />
+              {filter.campus !== ALL_SCOPES && <Chip size="small" label={filter.campus} />}
               {filter.division !== ALL_DIVISIONS && <Chip size="small" label={filter.division} />}
               {filter.job && <Chip size="small" label={filter.job} />}
               {filter.search.trim() && (
@@ -1188,23 +1226,8 @@ export default function StaffingMap() {
                     />
                   ))}
                 </Stack>
-                {!hibro.loading && !hasVisibleBranchJobs && (
-                  <Alert severity="info">
-                    {filter.campus === ALL_BRANCHES_CAMPUS
-                      ? 'Seluruh Cabang menampilkan jabatan bersama, seperti Direktur Pendidikan. Pilih Semua cakupan untuk melihat juga jabatan masing-masing cabang.'
-                      : hasJobsInBranchScope
-                        ? 'Jabatan cabang tersedia, tetapi tidak ada yang cocok dengan filter saat ini. Periksa filter jabatan, bidang, pencarian, atau Hanya yang kekurangan.'
-                        : 'Belum ada jabatan yang dipetakan ke cabang dalam cakupan ini. Angka kebutuhan cabang belum tersedia.'}
-                  </Alert>
-                )}
               </Stack>
             )}
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Butuh 0 berarti tidak ada kebutuhan pada bulan ini; tanda — berarti angka belum dapat
-              dihitung. Tersedia menghitung pegawai unik dengan alokasi tercatat. Selisih mengikuti
-              basis yang dipilih pada tiap jabatan. Untuk jabatan dengan beberapa cabang, baris
-              utama menampilkan total; klik panah untuk membuka atau menutup rinciannya.
-            </Typography>
             <StaffingNeedsTable
               rows={needsRows}
               onlyShortages={onlyShortages}
@@ -1806,10 +1829,6 @@ export default function StaffingMap() {
                     {detailRole.branchId == null && detailRow.assignments.length > 0 && (
                       <>
                         <Typography variant="subtitle2">Distribusi alokasi per cabang</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          Pegawai yang sama dapat muncul di beberapa cabang dan tetap dihitung satu
-                          kali pada total jabatan.
-                        </Typography>
                         <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
                           <Table size="small" aria-label="Distribusi alokasi per cabang">
                             <TableHead>
@@ -2112,11 +2131,7 @@ export default function StaffingMap() {
                         label="Basis selisih"
                         value={roleDraft.coverageBasis ?? 'service-days'}
                         onChange={(event) => updateRoleDraft({ coverageBasis: event.target.value })}
-                        helperText={
-                          roleDraft.coverageBasis === 'monthly'
-                            ? 'Selisih = kebutuhan − pegawai unik teralokasi bulan ini.'
-                            : 'Selisih = kekurangan pada tanggal layanan tersulit.'
-                        }
+                
                       >
                         <MenuItem value="service-days">Per tanggal layanan</MenuItem>
                         <MenuItem value="monthly">Ketersediaan bulanan</MenuItem>

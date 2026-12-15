@@ -36,8 +36,10 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 ### Perencanaan & Pemetaan Pegawai
 
 `/dashboard/perencanaan-pegawai` memuat master HIBRO baca saja melalui
-`hris_staffing_workspace`. Buka **Muat data HIBRO** untuk beralih dari simulasi
-contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
+`hris_staffing_workspace` — otomatis saat halaman dibuka dan saat tahun ajaran
+diganti, tanpa tombol pemuatan. Bila pemuatan gagal, halaman mencoba lagi
+otomatis saat jaringan atau tab kembali aktif, dan menyegarkan data basi
+saat tab kembali aktif. Tidak diperlukan perubahan pada tabel HIBRO.
 
 Jika `11_staffing_workflow.sql` sudah terpasang, jalankan migrasi yang belum
 terpasang secara berurutan: [`14_staffing_academic_year.sql`](14_staffing_academic_year.sql),
