@@ -14,21 +14,29 @@ export default function StaffingAllocationForm({
   period,
   context,
   allocation,
+  latest,
   onClose,
   onSave,
 }) {
-  const [input, setInput] = useState({
-    employeeId: allocation?.employee_id ?? '',
+  // Mode Ubah prakisi dari baris yang diedit; mode Tambah prakisi dari
+  // alokasi terakhir jabatan ini. Tanggal tetap awal bulan yang dibuka
+  // supaya tidak langsung menabrak duplikat catatan lama.
+  const [input, setInput] = useState(() => ({
+    employeeId: allocation?.employee_id ?? latest?.employee_id ?? '',
     // Baris lembaga memilih cabang penugasan; baris cabang memakai cabangnya.
-    branchId: allocation?.cabang_id ?? '',
+    branchId:
+      allocation?.cabang_id ??
+      (latest && branches?.some((branch) => branch.id === latest.cabang_id)
+        ? latest.cabang_id
+        : ''),
     workDate: allocation?.work_date ?? `${period}-01`,
-    workType: allocation?.work_type ?? 'FT',
-    capacityHours: allocation?.capacity_hours ?? '',
-    allocatedHours: allocation?.allocated_hours ?? '',
-    note: allocation?.source_note ?? '',
-  });
+    workType: allocation?.work_type ?? latest?.work_type ?? 'FT',
+    capacityHours: allocation?.capacity_hours ?? latest?.capacity_hours ?? '',
+    allocatedHours: allocation?.allocated_hours ?? latest?.allocated_hours ?? '',
+    note: allocation?.source_note ?? latest?.source_note ?? '',
+  }));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const [year, month] = period.split('-').map(Number);
   const lastDay = new Date(year, month, 0).getDate();
   const minDate = allocation ? undefined : `${period}-01`;
@@ -62,7 +70,7 @@ export default function StaffingAllocationForm({
   const submit = async (event) => {
     event.preventDefault();
     if (!valid || saving) return;
-    setError(false);
+    setError('');
     setSaving(true);
     try {
       const saved = await onSave({
@@ -73,9 +81,9 @@ export default function StaffingAllocationForm({
         note: input.note.trim(),
       });
       if (saved) onClose();
-      else setError(true);
-    } catch {
-      setError(true);
+      else setError('Alokasi gagal disimpan. Muat ulang data lalu coba lagi.');
+    } catch (saveError) {
+      setError(saveError.message);
     } finally {
       setSaving(false);
     }
@@ -89,11 +97,7 @@ export default function StaffingAllocationForm({
       onSubmit={submit}
       disabled={!valid}
       saving={saving}
-      error={
-        error
-          ? 'Alokasi gagal disimpan. Periksa izin, duplikasi tanggal, dan kapasitas. Jika data berubah, muat ulang halaman.'
-          : ''
-      }
+      error={error}
     >
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
         {context}

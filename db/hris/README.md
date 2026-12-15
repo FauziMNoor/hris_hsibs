@@ -30,6 +30,8 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `15_staffing_allocation_changes.sql` | Koreksi dan penghapusan alokasi harian dengan pemeriksaan izin, versi, dan audit | 14 |
 | `16_staffing_lembaga_scope.sql` | Jabatan lembaga (cabang NULL) menjadi satu baris seluruh lembaga; usulan lingkup lembaga | 15 |
 | `17_staffing_parameters.sql` | Penyimpanan parameter kebutuhan per jabatan dan tahun ajaran | 16 |
+| `18_staffing_pattern_allocations.sql` | Alokasi berpola dan penolakan duplikasi pada Tambah alokasi | 16 |
+| `19_staffing_bulk_delete_allocations.sql` | Hapus alokasi terpilih per bulan dengan pemeriksaan mandat dan revisi | 16 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -52,6 +54,12 @@ fungsi ditimpa dengan definisi terbaru, tanpa mengubah data parameter yang
 sudah tersimpan. Perubahan tercatat di audit dan memakai mandat `manpower.manage`
 sesuai cakupan jabatan. Untuk jabatan yang belum punya parameter tersimpan,
 aplikasi tetap memakai parameter dari usulan terakhir yang disetujui, jika ada.
+
+Pasang [`18_staffing_pattern_allocations.sql`](18_staffing_pattern_allocations.sql)
+untuk mengaktifkan **Isi berpola**. Pola berlaku untuk satu pegawai, cabang,
+jabatan, dan bulan. Tanggal yang sudah berisi alokasi pada cakupan yang sama
+atau berkonflik dengan kapasitas harian dilewati dan ditampilkan setelah simpan.
+Alokasi lama diubah lewat **Ubah**, yang memeriksa revisi sebelum menyimpan.
 
 #### Jabatan lembaga (seluruh cabang)
 

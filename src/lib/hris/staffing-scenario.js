@@ -15,6 +15,8 @@ import { projectMonthly, requiredByRatio, academicMonthIndex } from './calc/manp
 
 export { academicMonthIndex };
 
+export const ALL_BRANCHES_CAMPUS = 'Seluruh Cabang';
+
 export const MONTH_LABELS = [
   'Jan',
   'Feb',

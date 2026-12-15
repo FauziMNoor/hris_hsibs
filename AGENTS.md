@@ -223,6 +223,26 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       formula staffing-v2; migrasi 17 menerima kunci `coverageBasis`
       (jalankan ulang 17). Default tetap per tanggal layanan sehingga baris
       lama tidak berubah perilaku. 85 unit test, lint, build lulus.
+- [x] Paket perbaikan alokasi harian (15 Des 2026, pilihan pengguna 1+2+3):
+      migrasi 18 `18_staffing_pattern_allocations.sql` — (1) RPC baru
+      `hris_staffing_bulk_allocation` untuk tombol **Isi berpola** (satu
+      pegawai/cabang/jabatan/bulan, maks. 31 tanggal, tanggal boleh
+      duplikat di input; tanggal yang sudah tercatat atau berkonflik
+      kapasitas harian dilewati dan dilaporkan per tanggal, advisory lock
+      diurut menurut nilai kunci seperti RPC Ubah); (2) `allocation-save`
+      tidak lagi menimpa baris lama (duplikat → galat 23505 dengan pesan
+      memakai tombol Ubah); (3) rincian baris "Seluruh lembaga" menampilkan
+      tabel Distribusi alokasi per cabang (jam/hari/pegawai unik,
+      `allocationUsageByBranch`). Galat Tambah/Ubah alokasi kini tampil di
+      form, bukan hanya alert atas halaman. Diverifikasi PGlite: migrasi
+      00–18, berpola, ulang idempoten, konflik kapasitas, duplikasi,
+      tanggal lintas bulan/tidak valid, mandat cabang/lembaga/anon.
+- [x] Prakisi form alokasi (15 Des 2026): form **Isi berpola** dan
+      **Tambah alokasi** prakisi pegawai/cabang/jenis kerja/jam/catatan
+      dari alokasi terbaru jabatan tersebut (`latestAllocation`,
+      lingkup cabang untuk baris cabang); tanggal tetap rentang bulan yang
+      dibuka. 88 unit test, lint, build lulus. Migrasi 18 belum terpasang
+      di Supabase; fitur berpola aktif setelah migrasi 17 dan 18 dipasang.
 
 ### Belum selesai
 

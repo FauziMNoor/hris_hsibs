@@ -1,0 +1,321 @@
+import { useState } from 'react';
+
+import Box from '@mui/material/Box';
+import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
+import Alert from '@mui/material/Alert';
+import Checkbox from '@mui/material/Checkbox';
+import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import FormControlLabel from '@mui/material/FormControlLabel';
+
+import { MONTH_LABELS } from 'src/lib/hris/staffing-scenario';
+import { parseExcludedDates, expandAllocationDates } from 'src/lib/hris/allocation-pattern';
+
+import StaffingFormDialog from './staffing-form-dialog';
+
+const WEEKDAYS = [
+  [1, 'Senin'],
+  [2, 'Selasa'],
+  [3, 'Rabu'],
+  [4, 'Kamis'],
+  [5, 'Jumat'],
+  [6, 'Sabtu'],
+  [7, 'Minggu'],
+];
+
+export default function StaffingAllocationPatternForm({
+  employees,
+  branches,
+  period,
+  context,
+  latest,
+  onClose,
+  onSave,
+}) {
+  const [year, month] = period.split('-').map(Number);
+  const minDate = `${period}-01`;
+  const maxDate = `${period}-${new Date(year, month, 0).getDate()}`;
+  // Prakisi dari alokasi terakhir jabatan ini: pegawai, cabang, jenis kerja,
+  // jam, dan catatan. Tanggal tetap rentang bulan yang dibuka karena pola
+  // tanggal dan pengecualian adalah parameter baru setiap pengisian.
+  const [input, setInput] = useState(() => ({
+    employeeId: latest?.employee_id ?? '',
+    branchId:
+      latest && branches?.some((branch) => branch.id === latest.cabang_id) ? latest.cabang_id : '',
+    dateFrom: minDate,
+    dateTo: maxDate,
+    workType: latest?.work_type ?? 'FT',
+    capacityHours: latest?.capacity_hours ?? '',
+    allocatedHours: latest?.allocated_hours ?? '',
+    excludeDates: '',
+    note: latest?.source_note ?? '',
+  }));
+  const [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const change = (field) => (event) => {
+    const { value } = event.target;
+    setInput((previous) => ({ ...previous, [field]: value }));
+  };
+
+  const selectedEmployee = employees.some((employee) => employee.id === input.employeeId);
+  const excludes = parseExcludedDates(input.excludeDates);
+  const dates =
+    excludes &&
+    expandAllocationDates({
+      from: input.dateFrom,
+      to: input.dateTo,
+      weekdays,
+      excludeDates: excludes,
+    });
+
+  const valid =
+    (!branches || input.branchId) &&
+    selectedEmployee &&
+    input.dateFrom >= minDate &&
+    input.dateFrom <= maxDate &&
+    input.dateTo >= minDate &&
+    input.dateTo <= maxDate &&
+    input.dateFrom <= input.dateTo &&
+    excludes !== null &&
+    dates !== null &&
+    Number(input.capacityHours) > 0 &&
+    Number(input.capacityHours) <= 24 &&
+    Number(input.allocatedHours) > 0 &&
+    Number(input.allocatedHours) <= Number(input.capacityHours) &&
+    input.note.trim();
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!valid || saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      await onSave({
+        employeeId: input.employeeId,
+        branchId: input.branchId || null,
+        workType: input.workType,
+        capacityHours: Number(input.capacityHours),
+        allocatedHours: Number(input.allocatedHours),
+        note: input.note.trim(),
+        period,
+        dates,
+      });
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <StaffingFormDialog
+      title="Isi alokasi berpola"
+      titleId="staffing-allocation-pattern-title"
+      onClose={onClose}
+      onSubmit={submit}
+      disabled={!valid}
+      saving={saving}
+      submitLabel="Simpan alokasi berpola"
+      error={error}
+    >
+      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+        {context}
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        Isi banyak tanggal sekaligus dengan jam yang sama. Alokasi yang sudah ada untuk pegawai,
+        cabang, dan jabatan yang sama serta tanggal dengan konflik kapasitas akan dilewati.
+      </Typography>
+      {branches && (
+        <TextField
+          select
+          fullWidth
+          required
+          label="Cabang penugasan"
+          value={input.branchId}
+          onChange={change('branchId')}
+          disabled={saving}
+        >
+          {branches.map((branch) => (
+            <MenuItem key={branch.id} value={branch.id}>
+              {branch.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
+      <TextField
+        select
+        fullWidth
+        required
+        label="Pegawai HIBRO"
+        value={selectedEmployee ? input.employeeId : ''}
+        onChange={change('employeeId')}
+        disabled={saving || !employees.length}
+        helperText={
+          !employees.length
+            ? branches
+              ? 'Belum ada pegawai HIBRO aktif pada jabatan ini.'
+              : 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
+            : undefined
+        }
+      >
+        {employees.map((employee) => (
+          <MenuItem key={employee.id} value={employee.id}>
+            {employee.name}
+          </MenuItem>
+        ))}
+      </TextField>
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            fullWidth
+            required
+            disabled={saving}
+            type="date"
+            label="Tanggal mulai"
+            value={input.dateFrom}
+            onChange={change('dateFrom')}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { min: minDate, max: maxDate },
+            }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            fullWidth
+            required
+            disabled={saving}
+            type="date"
+            label="Tanggal selesai"
+            value={input.dateTo}
+            onChange={change('dateTo')}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { min: input.dateFrom || minDate, max: maxDate },
+            }}
+          />
+        </Grid>
+      </Grid>
+      <Stack spacing={0.5}>
+        <Typography variant="subtitle2">Hari dalam sepekan</Typography>
+        <Box
+          component="div"
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 1.5,
+            bgcolor: 'background.neutral',
+            borderRadius: 2,
+            p: 1.5,
+          }}
+        >
+          {WEEKDAYS.map(([day, label]) => (
+            <FormControlLabel
+              key={day}
+              sx={{ m: 0 }}
+              control={
+                <Checkbox
+                  size="small"
+                  disabled={saving}
+                  checked={weekdays.includes(day)}
+                  onChange={(event) =>
+                    setWeekdays((previous) =>
+                      event.target.checked
+                        ? [...previous, day]
+                        : previous.filter((item) => item !== day)
+                    )
+                  }
+                />
+              }
+              label={label}
+            />
+          ))}
+        </Box>
+      </Stack>
+      <TextField
+        fullWidth
+        label="Kecualikan tanggal"
+        placeholder="2027-12-24, 2027-12-25"
+        value={input.excludeDates}
+        onChange={change('excludeDates')}
+        disabled={saving}
+        error={excludes === null}
+        helperText={
+          excludes === null
+            ? 'Format tanggal tidak valid (YYYY-MM-DD, dipisah koma).'
+            : 'Tanggal libur/pengecualian dalam rentang, format YYYY-MM-DD, dipisah koma.'
+        }
+      />
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            select
+            fullWidth
+            required
+            disabled={saving}
+            label="Jenis kerja"
+            value={input.workType}
+            onChange={change('workType')}
+          >
+            <MenuItem value="FT">Full-time</MenuItem>
+            <MenuItem value="PT">Part-time</MenuItem>
+          </TextField>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            fullWidth
+            required
+            disabled={saving}
+            type="number"
+            label="Kapasitas kontrak (jam/hari)"
+            value={input.capacityHours}
+            onChange={change('capacityHours')}
+            helperText="Total batas kapasitas pegawai per tanggal, termasuk penugasan di cabang lain."
+            slotProps={{ htmlInput: { min: 0.01, max: 24, step: 0.01 } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            fullWidth
+            required
+            disabled={saving}
+            type="number"
+            label="Jam teralokasi per tanggal"
+            value={input.allocatedHours}
+            onChange={change('allocatedHours')}
+            helperText="Maksimal sebesar kapasitas kontrak."
+            slotProps={{
+              htmlInput: { min: 0.01, max: Number(input.capacityHours) || 24, step: 0.01 },
+            }}
+          />
+        </Grid>
+      </Grid>
+      <TextField
+        fullWidth
+        required
+        multiline
+        minRows={3}
+        disabled={saving}
+        label="Rujukan kontrak dan penugasan"
+        value={input.note}
+        onChange={change('note')}
+        slotProps={{ htmlInput: { maxLength: 4000 } }}
+      />
+      {dates ? (
+        <Alert severity="info">
+          Akan mengisi {dates.length} tanggal ({dates[0]} s.d. {dates[dates.length - 1]}) pada{' '}
+          {MONTH_LABELS[month - 1]} {year}.
+        </Alert>
+      ) : (
+        <Alert severity="warning">
+          Pilih rentang dan hari sepekan yang menghasilkan minimal satu tanggal pada bulan ini.
+        </Alert>
+      )}
+    </StaffingFormDialog>
+  );
+}

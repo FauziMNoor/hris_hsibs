@@ -12,6 +12,7 @@ import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
+import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import TableRow from '@mui/material/TableRow';
@@ -19,6 +20,7 @@ import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TextField from '@mui/material/TextField';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import CardContent from '@mui/material/CardContent';
 import TableContainer from '@mui/material/TableContainer';
@@ -27,6 +29,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { EXAMPLE_MANPOWER_POLICY } from 'src/lib/hris/calc/policy-examples';
+import { latestAllocation, allocationUsageByBranch } from 'src/lib/hris/allocation-pattern';
 import {
   PLAN_LABELS,
   MONTH_LABELS,
@@ -38,6 +41,7 @@ import {
   ACADEMIC_MONTHS,
   academicMonthLabel,
   staffingParameters,
+  ALL_BRANCHES_CAMPUS,
   academicCalendarYear,
 } from 'src/lib/hris/staffing-scenario';
 
@@ -53,6 +57,7 @@ import StaffingAllocationForm from './staffing-allocation-form';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
 import StaffingCoverageDaysField from './staffing-coverage-days-field';
 import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
+import StaffingAllocationPatternForm from './staffing-allocation-pattern-form';
 import StaffingWorkloadFields, { isActivityScheduleReversed } from './staffing-workload-fields';
 
 // ----------------------------------------------------------------------
@@ -77,6 +82,8 @@ const PLAN_COLORS = {
   returned: 'warning',
 };
 const ALL_DIVISIONS = 'Semua bidang';
+const ALL_SCOPES = 'Semua cakupan';
+const MAX_DELETE_ALLOCATIONS = 200;
 
 // 'Semua bidang' adalah nilai filter sekaligus nilai bidang jabatan lintas
 // bidang (mis. Direktur Pendidikan); jangan duplikat di daftar opsi filter.
@@ -275,7 +282,7 @@ export default function StaffingMap() {
       : 2027;
   const monthValue = MONTH_LABELS[requestedMonth - 1] ? requestedMonth : 7;
   const [scopeFilter, setScopeFilter] = useState({
-    campus: 'Semua cabang',
+    campus: ALL_SCOPES,
     division: ALL_DIVISIONS,
     job: '',
     search: '',
@@ -303,6 +310,8 @@ export default function StaffingMap() {
   const [parameterError, setParameterError] = useState('');
   const [parameterSaved, setParameterSaved] = useState('');
   const [allocationDialog, setAllocationDialog] = useState(null);
+  const [allocationSelection, setAllocationSelection] = useState(null);
+  const [allocationResult, setAllocationResult] = useState(null);
   const [planDialog, setPlanDialog] = useState(null);
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
   const [candidateEdit, setCandidateEdit] = useState(null);
@@ -355,11 +364,11 @@ export default function StaffingMap() {
         setScopeFilter((previous) => ({
           ...previous,
           campus:
-            previous.campus === 'Seluruh lembaga' && data.jobs.some((job) => job.branchId == null)
+            previous.campus === ALL_BRANCHES_CAMPUS && data.jobs.some((job) => job.branchId == null)
               ? previous.campus
               : branchList.some((branch) => branch.name === previous.campus)
                 ? previous.campus
-                : 'Semua cabang',
+                : ALL_SCOPES,
           division: [ALL_DIVISIONS, ...data.divisions, 'Belum dipetakan'].includes(
             previous.division
           )
@@ -387,7 +396,7 @@ export default function StaffingMap() {
               key,
               branchId: job.branchId,
               jobId: job.id,
-              campus: lembaga ? 'Seluruh lembaga' : branch.name,
+              campus: lembaga ? ALL_BRANCHES_CAMPUS : branch.name,
               division: saved?.division ?? 'Belum dipetakan',
               role: job.name,
               canManage: lembaga ? Boolean(data.lembaga?.can_manage) : Boolean(branch?.can_manage),
@@ -398,8 +407,18 @@ export default function StaffingMap() {
             };
           })
         );
-        setPlans(data.plans);
-        setCandidates(data.candidates.map((candidate) => ({ ...candidate, year: requestedYear })));
+        setPlans(
+          data.plans.map((plan) =>
+            plan.branchId === null ? { ...plan, campus: ALL_BRANCHES_CAMPUS } : plan
+          )
+        );
+        setCandidates(
+          data.candidates.map((candidate) => ({
+            ...candidate,
+            campus: candidate.roleKey?.startsWith('null:') ? ALL_BRANCHES_CAMPUS : candidate.campus,
+            year: requestedYear,
+          }))
+        );
         setHibro({
           loading: false,
           loaded: true,
@@ -438,7 +457,7 @@ export default function StaffingMap() {
           setReturnDialog({ open: false, planId: null, reason: '' });
           setScopeFilter((previous) => ({
             ...previous,
-            campus: 'Semua cabang',
+            campus: ALL_SCOPES,
             division: ALL_DIVISIONS,
             job: '',
           }));
@@ -531,7 +550,7 @@ export default function StaffingMap() {
     () =>
       allRows.filter(
         (row) =>
-          (filter.campus === 'Semua cabang' || row.campus === filter.campus) &&
+          (filter.campus === ALL_SCOPES || row.campus === filter.campus) &&
           (filter.division === ALL_DIVISIONS || row.division === filter.division) &&
           (!filter.job || row.role === filter.job) &&
           (searchLower === '' || `${row.role} ${row.campus}`.toLowerCase().includes(searchLower))
@@ -561,9 +580,16 @@ export default function StaffingMap() {
       branches.length > 0
         ? branches.map((branch) => branch.name)
         : Array.from(new Set(roles.map((role) => role.campus)));
-    const lembaga = roles.some((role) => role.branchId == null) ? ['Seluruh lembaga'] : [];
-    return ['Semua cabang', ...lembaga, ...names];
+    const lembaga = roles.some((role) => role.branchId == null) ? [ALL_BRANCHES_CAMPUS] : [];
+    return [ALL_SCOPES, ...lembaga, ...names];
   }, [branches, roles]);
+  const hasVisibleBranchJobs = needsRows.some((row) => row.campus !== ALL_BRANCHES_CAMPUS);
+  const hasJobsInBranchScope = roles.some(
+    (role) =>
+      role.year === year &&
+      role.branchId != null &&
+      (filter.campus === ALL_SCOPES || role.campus === filter.campus)
+  );
   const divisionOptions = [...new Set([...divisiOptions(roles), ...(hibro.divisions ?? [])])];
 
   const yearOptions = useMemo(
@@ -587,7 +613,13 @@ export default function StaffingMap() {
   // ------------------------------------------------------------------
   // Aksi penulisan HRIS
   // ------------------------------------------------------------------
-  const runAction = async (action, id, data = {}, rpc = 'hris_staffing_action') => {
+  const runAction = async (
+    action,
+    id,
+    data = {},
+    rpc = 'hris_staffing_action',
+    reportInForm = false
+  ) => {
     if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) return false;
     writeLock.current = true;
     setWriting(true);
@@ -596,6 +628,7 @@ export default function StaffingMap() {
       await loadHibro(year);
       return true;
     } catch (error) {
+      if (reportInForm) throw error;
       setHibro((prev) => ({ ...prev, error: error.message }));
       return false;
     } finally {
@@ -699,13 +732,89 @@ export default function StaffingMap() {
   const canManageAllocation =
     detailRow && detailRole?.canManage && hibro.loaded && !sourceUnavailable;
   const selectedAllocation = allocationDialog?.item;
+  const allocationPeriod = `${calendarYear}-${String(monthValue).padStart(2, '0')}`;
+  const selectionScope = `${detailKey}:${allocationPeriod}`;
+  const selectableAllocations = canManageAllocation
+    ? detailRow.assignments.filter((item) => item.revision != null)
+    : [];
+  const selectedAllocations = selectableAllocations.filter(
+    (item) =>
+      allocationSelection?.scope === selectionScope &&
+      allocationSelection.revisions.get(item.id) === item.revision
+  );
+  const setSelectedAllocations = (items) => {
+    setAllocationSelection({
+      scope: selectionScope,
+      revisions: new Map(items.map((item) => [item.id, item.revision])),
+    });
+  };
+  const openBulkDelete = () => {
+    setAllocationDialog({
+      action: 'bulk-delete',
+      scope: selectionScope,
+      items: selectedAllocations.map(({ id, revision }) => ({ id, revision })),
+    });
+  };
+  const deleteSelectedAllocations = async (event) => {
+    event.preventDefault();
+    if (writeLock.current || hibro.loading || !canManageAllocation) return;
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      const result = await hrisRpc('hris_staffing_bulk_delete_allocation', {
+        p_data: {
+          items: allocationDialog.items,
+          jobId: detailRole.jobId,
+          branchId: detailRole.branchId,
+          period: allocationPeriod,
+        },
+      });
+      await loadHibro(year);
+      setAllocationSelection(null);
+      setAllocationDialog(null);
+      setAllocationResult({ ...result, roleKey: detailRole.key, year, month: monthValue });
+    } catch (error) {
+      setAllocationDialog((previous) => ({ ...previous, error: error.message }));
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
+  // Prakisi form Tambah/Isi berpola dari alokasi terbaru jabatan ini agar
+  // pengisian berulang tidak selalu mulai dari kosong.
+  const latestAssignment = latestAllocation(hibro.allocations, {
+    jobId: detailRole?.jobId,
+    branchId: detailRole?.branchId,
+  });
   const changeAllocation = (action, data = {}) =>
     runAction(
       action,
       selectedAllocation.id,
       { ...data, revision: selectedAllocation.revision },
-      'hris_staffing_change_allocation'
+      'hris_staffing_change_allocation',
+      action === 'edit'
     );
+  const saveAllocationPattern = async (payload) => {
+    if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) {
+      throw new Error('Data HIBRO belum siap. Muat ulang halaman lalu coba lagi.');
+    }
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      const result = await hrisRpc('hris_staffing_bulk_allocation', {
+        p_data: {
+          ...payload,
+          branchId: detailRole.branchId ?? payload.branchId,
+          jobId: detailRole.jobId,
+        },
+      });
+      await loadHibro(year);
+      setAllocationResult({ ...result, roleKey: detailRole.key, year, month: monthValue });
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
   const updateRoleDraft = (patch) => setRoleDraft((previous) => ({ ...previous, ...patch }));
   const closeDetail = () => {
     if (roleDraft) setRoleDraft(null);
@@ -1057,15 +1166,53 @@ export default function StaffingMap() {
                 </Button>
               </Stack>
             </SectionHeading>
+            {!sourceUnavailable && (
+              <Stack spacing={1} sx={{ mb: 2 }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  flexWrap="wrap"
+                  role="group"
+                  aria-label="Cakupan cabang"
+                >
+                  {campusOptions.map((campus) => (
+                    <Chip
+                      key={campus}
+                      label={campus}
+                      color={filter.campus === campus ? 'primary' : 'default'}
+                      variant={filter.campus === campus ? 'filled' : 'outlined'}
+                      aria-pressed={filter.campus === campus}
+                      disabled={hibro.loading || writing}
+                      onClick={() => setScopeFilter((previous) => ({ ...previous, campus }))}
+                    />
+                  ))}
+                </Stack>
+                {!hibro.loading && !hasVisibleBranchJobs && (
+                  <Alert severity="info">
+                    {filter.campus === ALL_BRANCHES_CAMPUS
+                      ? 'Seluruh Cabang menampilkan jabatan bersama, seperti Direktur Pendidikan. Pilih Semua cakupan untuk melihat juga jabatan masing-masing cabang.'
+                      : hasJobsInBranchScope
+                        ? 'Jabatan cabang tersedia, tetapi tidak ada yang cocok dengan filter saat ini. Periksa filter jabatan, bidang, pencarian, atau Hanya yang kekurangan.'
+                        : 'Belum ada jabatan yang dipetakan ke cabang dalam cakupan ini. Angka kebutuhan cabang belum tersedia.'}
+                  </Alert>
+                )}
+              </Stack>
+            )}
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Tersedia = pegawai unik dengan alokasi tercatat dalam bulan ini. Selisih rasio dan
-              formasi memakai kekurangan tertinggi per tanggal pada tiap baris. Selisih beban kerja
-              memakai jam per bulan.
+              Butuh 0 berarti tidak ada kebutuhan pada bulan ini; tanda — berarti angka belum dapat
+              dihitung. Tersedia menghitung pegawai unik dengan alokasi tercatat. Selisih mengikuti
+              basis yang dipilih pada tiap jabatan. Untuk jabatan dengan beberapa cabang, baris
+              utama menampilkan total; klik panah untuk membuka atau menutup rinciannya.
             </Typography>
             <StaffingNeedsTable
               rows={needsRows}
               onlyShortages={onlyShortages}
-              onDetail={setDetailKey}
+              onDetail={(key) => {
+                setAllocationResult(null);
+                setAllocationSelection(null);
+                setDetailKey(key);
+              }}
             />
           </StaffingPanel>
 
@@ -1591,27 +1738,138 @@ export default function StaffingMap() {
                     >
                       <Typography variant="subtitle2">Alokasi harian tercatat</Typography>
                       {canManageAllocation && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          disabled={writing || hibro.loading}
-                          onClick={() => setAllocationDialog({ action: 'add' })}
-                        >
-                          Tambah alokasi
-                        </Button>
+                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={writing || hibro.loading}
+                            onClick={() => {
+                              setAllocationResult(null);
+                              setAllocationDialog({ action: 'add' });
+                            }}
+                          >
+                            Tambah alokasi
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={writing || hibro.loading}
+                            onClick={() => {
+                              setAllocationResult(null);
+                              setAllocationDialog({ action: 'pattern' });
+                            }}
+                          >
+                            Isi berpola
+                          </Button>
+                          <Tooltip title={`Hapus alokasi terpilih (${selectedAllocations.length})`}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                aria-label={`Hapus alokasi terpilih (${selectedAllocations.length})`}
+                                disabled={writing || hibro.loading || !selectedAllocations.length}
+                                onClick={openBulkDelete}
+                              >
+                                <Iconify icon="solar:trash-bin-trash-bold" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Stack>
                       )}
                     </Stack>
+                    {allocationResult?.roleKey === detailRole.key &&
+                      allocationResult.year === year &&
+                      allocationResult.month === monthValue && (
+                        <Alert
+                          severity={allocationResult.skipped ? 'warning' : 'success'}
+                          onClose={() => setAllocationResult(null)}
+                        >
+                          {allocationResult.deleted !== undefined
+                            ? `${allocationResult.deleted} alokasi dihapus.`
+                            : `${allocationResult.created} alokasi tersimpan.`}
+                          {allocationResult.skipped > 0 && (
+                            <>
+                              {' '}
+                              {allocationResult.deleted !== undefined
+                                ? `${allocationResult.skipped} alokasi dilewati karena sudah berubah, tidak tersedia, atau di luar izin.`
+                                : `${allocationResult.skipped} tanggal dilewati karena sudah tercatat atau ada konflik kapasitas: ${allocationResult.skippedDates.map(allocationDate).join(', ')}.`}
+                            </>
+                          )}
+                        </Alert>
+                      )}
                     {detailRow.uncoveredDays !== null && (
                       <Typography variant="body2" color="text.secondary">
                         {detailRow.uncoveredDays} tanggal layanan belum tertutup; kekurangan orang
                         pada tabel adalah kekurangan tertinggi dalam sehari untuk jabatan ini.
                       </Typography>
                     )}
+                    {detailRole.branchId == null && detailRow.assignments.length > 0 && (
+                      <>
+                        <Typography variant="subtitle2">Distribusi alokasi per cabang</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Pegawai yang sama dapat muncul di beberapa cabang dan tetap dihitung satu
+                          kali pada total jabatan.
+                        </Typography>
+                        <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                          <Table size="small" aria-label="Distribusi alokasi per cabang">
+                            <TableHead>
+                              <TableRow>
+                                <TableCell>Cabang</TableCell>
+                                <TableCell align="right">Jam teralokasi</TableCell>
+                                <TableCell align="right">Hari tercatat</TableCell>
+                                <TableCell align="right">Pegawai unik</TableCell>
+                              </TableRow>
+                            </TableHead>
+                            <TableBody>
+                              {allocationUsageByBranch(detailRow.assignments).map((entry) => (
+                                <TableRow key={entry.cabangId ?? 'lembaga'}>
+                                  <TableCell>{branchNameOf(branches, entry.cabangId)}</TableCell>
+                                  <TableCell align="right">
+                                    {entry.hours.toLocaleString('id-ID', {
+                                      maximumFractionDigits: 2,
+                                    })}
+                                  </TableCell>
+                                  <TableCell align="right">{entry.days}</TableCell>
+                                  <TableCell align="right">{entry.employees}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </TableContainer>
+                      </>
+                    )}
                     {detailRow.assignments.length ? (
                       <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
                         <Table size="small" sx={{ minWidth: 480 }}>
                           <TableHead>
                             <TableRow>
+                              {canManageAllocation && (
+                                <TableCell padding="checkbox">
+                                  <Checkbox
+                                    size="small"
+                                    checked={
+                                      selectedAllocations.length > 0 &&
+                                      selectedAllocations.length === selectableAllocations.length
+                                    }
+                                    indeterminate={
+                                      selectedAllocations.length > 0 &&
+                                      selectedAllocations.length < selectableAllocations.length
+                                    }
+                                    disabled={
+                                      writing ||
+                                      hibro.loading ||
+                                      !selectableAllocations.length ||
+                                      selectableAllocations.length > MAX_DELETE_ALLOCATIONS
+                                    }
+                                    onChange={(event) =>
+                                      setSelectedAllocations(
+                                        event.target.checked ? selectableAllocations : []
+                                      )
+                                    }
+                                    slotProps={{ input: { 'aria-label': 'Pilih semua alokasi' } }}
+                                  />
+                                </TableCell>
+                              )}
                               <TableCell>Tanggal</TableCell>
                               {detailRole.branchId == null && <TableCell>Cabang</TableCell>}
                               <TableCell>Pegawai</TableCell>
@@ -1622,7 +1880,34 @@ export default function StaffingMap() {
                           </TableHead>
                           <TableBody>
                             {detailRow.assignments.map((item) => (
-                              <TableRow key={item.id}>
+                              <TableRow key={item.id} selected={selectedAllocations.includes(item)}>
+                                {canManageAllocation && (
+                                  <TableCell padding="checkbox">
+                                    <Checkbox
+                                      size="small"
+                                      checked={selectedAllocations.includes(item)}
+                                      disabled={
+                                        writing ||
+                                        hibro.loading ||
+                                        item.revision == null ||
+                                        (!selectedAllocations.includes(item) &&
+                                          selectedAllocations.length >= MAX_DELETE_ALLOCATIONS)
+                                      }
+                                      onChange={(event) =>
+                                        setSelectedAllocations(
+                                          event.target.checked
+                                            ? [...selectedAllocations, item]
+                                            : selectedAllocations.filter((row) => row !== item)
+                                        )
+                                      }
+                                      slotProps={{
+                                        input: {
+                                          'aria-label': `Pilih alokasi ${item.name ?? item.employee_id}, ${allocationDate(item.work_date)}, ${branchNameOf(branches, item.cabang_id)}`,
+                                        },
+                                      }}
+                                    />
+                                  </TableCell>
+                                )}
                                 <TableCell>{allocationDate(item.work_date)}</TableCell>
                                 {detailRole.branchId == null && (
                                   <TableCell>{branchNameOf(branches, item.cabang_id)}</TableCell>
@@ -1648,16 +1933,18 @@ export default function StaffingMap() {
                                       >
                                         Ubah
                                       </Button>
-                                      <Button
+                                      <IconButton
                                         size="small"
                                         color="error"
+                                        title="Hapus alokasi"
+                                        aria-label={`Hapus alokasi ${item.name ?? item.employee_id}, ${allocationDate(item.work_date)}, ${branchNameOf(branches, item.cabang_id)}`}
                                         disabled={writing || hibro.loading || item.revision == null}
                                         onClick={() =>
                                           setAllocationDialog({ action: 'delete', item })
                                         }
                                       >
-                                        Hapus
-                                      </Button>
+                                        <Iconify icon="solar:trash-bin-trash-bold" />
+                                      </IconButton>
                                     </Stack>
                                   </TableCell>
                                 )}
@@ -1950,7 +2237,7 @@ export default function StaffingMap() {
         )}
       </StaffingFormDialog>
 
-      {allocationDialog && allocationDialog.action !== 'delete' && canManageAllocation && (
+      {['add', 'edit'].includes(allocationDialog?.action) && canManageAllocation && (
         <StaffingAllocationForm
           key={selectedAllocation?.id ?? `${detailRole.key}-${calendarYear}-${monthValue}`}
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
@@ -1961,18 +2248,59 @@ export default function StaffingMap() {
           branches={detailRole.branchId == null ? branches : null}
           employees={employeesForRole(detailRole)}
           allocation={selectedAllocation}
+          latest={latestAssignment}
           onClose={() => setAllocationDialog(null)}
           onSave={(data) =>
             selectedAllocation
               ? changeAllocation('edit', data)
-              : runAction('allocation-save', crypto.randomUUID(), {
-                  ...data,
-                  branchId: detailRole.branchId ?? data.branchId,
-                  jobId: detailRole.jobId,
-                })
+              : runAction(
+                  'allocation-save',
+                  crypto.randomUUID(),
+                  {
+                    ...data,
+                    branchId: detailRole.branchId ?? data.branchId,
+                    jobId: detailRole.jobId,
+                  },
+                  'hris_staffing_action',
+                  true
+                )
           }
         />
       )}
+
+      {allocationDialog?.action === 'pattern' && canManageAllocation && (
+        <StaffingAllocationPatternForm
+          key={`${detailRole.key}-${calendarYear}-${monthValue}`}
+          period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
+          context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
+          branches={detailRole.branchId == null ? branches : null}
+          employees={employeesForRole(detailRole)}
+          latest={latestAssignment}
+          onClose={() => setAllocationDialog(null)}
+          onSave={saveAllocationPattern}
+        />
+      )}
+
+      {allocationDialog?.action === 'bulk-delete' &&
+        allocationDialog.scope === selectionScope &&
+        canManageAllocation && (
+          <StaffingFormDialog
+            title="Hapus alokasi terpilih?"
+            titleId="staffing-bulk-delete-allocation-title"
+            onClose={() => setAllocationDialog(null)}
+            onSubmit={deleteSelectedAllocations}
+            submitLabel="Hapus yang dipilih"
+            submitColor="error"
+            saving={writing}
+            disabled={hibro.loading}
+            error={allocationDialog.error}
+          >
+            <Typography variant="body2">
+              {allocationDialog.items.length} alokasi untuk {detailRole.role} · {detailRole.campus}{' '}
+              · {selectedMonthLabel} akan dihapus dari perhitungan ketersediaan.
+            </Typography>
+          </StaffingFormDialog>
+        )}
 
       {allocationDialog?.action === 'delete' && canManageAllocation && (
         <StaffingFormDialog
