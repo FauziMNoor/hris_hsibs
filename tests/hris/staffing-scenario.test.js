@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 
 import { EXAMPLE_MANPOWER_POLICY } from '../../src/lib/hris/calc/policy-examples.js';
 import {
+  ALL_BRANCHES_CAMPUS,
   buildRowsCsv,
   academicMonthLabel,
+  campusNeedMatrix,
   computeRoleRow,
   jobGroupTotals,
   monthlySeries,
@@ -491,4 +493,89 @@ test('baris cabang tidak menghitung alokasi cabang lain pada jabatan yang sama',
   assert.equal(row.available, null);
   assert.equal(row.gap, null);
   assert.equal(row.status, 'incomplete');
+});
+
+test('matriks kebutuhan per cabang: kolom Juli–Juni, belum terhitung tidak jadi nol', () => {
+  // needByMonth diindeks bulan kalender: index 6 = Juli, index 0 = Januari.
+  const rows = [
+    {
+      key: 'a',
+      campus: 'Purworejo',
+      role: 'Musyrif Ikhwan',
+      needByMonth: [null, null, null, null, null, null, 3, 3, 4, 4, 4, 5],
+    },
+    {
+      key: 'b',
+      campus: 'Purworejo',
+      role: 'Guru',
+      needByMonth: [null, null, null, null, null, null, 2, 2, 2, 2, 2, 2],
+    },
+    {
+      key: 'c',
+      campus: 'Bekasi',
+      role: 'Guru',
+      needByMonth: new Array(12).fill(null),
+    },
+    {
+      key: 'd',
+      campus: 'Magelang',
+      role: 'Direktur',
+      needByMonth: [null, null, null, null, null, null, 1, 1, 1, 1, 1, 1],
+    },
+    {
+      key: 'e',
+      campus: ALL_BRANCHES_CAMPUS,
+      role: 'Kepala Sekolah',
+      needByMonth: [null, null, null, null, null, null, 1, 1, 1, 1, 1, 1],
+    },
+  ];
+  const matrix = campusNeedMatrix(rows, ['Bekasi', 'Purworejo', 'Sukabumi']);
+  assert.deepEqual(matrix.months, [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]);
+  // Urutan baris mengikuti daftar cabang; cabang tanpa baris tetap tampil.
+  assert.deepEqual(
+    matrix.rows.map((row) => row.campus),
+    ['Bekasi', 'Purworejo', 'Sukabumi']
+  );
+  const purworejo = matrix.rows[1];
+  assert.equal(purworejo.cells[0].total, 6); // Juli: 3 + 2 cabang + 1 bersama
+  assert.equal(purworejo.cells[0].missing, 0);
+  assert.equal(purworejo.cells[0].roles, 3);
+  assert.equal(purworejo.cells[11].total, null); // Juni belum terhitung
+  assert.equal(purworejo.cells[11].missing, 3);
+  // Rincian jabatan: urut nama, sel bulanan per jabatan; jabatan tanpa cabang
+  // (campus "Seluruh lembaga") ikut di setiap cabang.
+  assert.deepEqual(
+    purworejo.jobs.map((job) => job.role),
+    ['Guru', 'Kepala Sekolah', 'Musyrif Ikhwan']
+  );
+  assert.equal(purworejo.jobs[0].cells[0].total, 2); // Guru Juli
+  assert.equal(purworejo.jobs[0].cells[0].roles, 1);
+  assert.equal(purworejo.jobs[1].cells[0].total, 1); // Kepala Sekolah Juli (bersama)
+  assert.equal(purworejo.jobs[2].cells[0].total, 3); // Musyrif Juli
+  assert.equal(purworejo.jobs[2].cells[11].total, null); // Musyrif Juni
+  const bekasi = matrix.rows[0];
+  assert.equal(bekasi.cells[0].total, 1); // Juli: jabatan cabang null + bersama 1
+  assert.equal(bekasi.cells[0].missing, 1);
+  assert.equal(bekasi.cells[0].roles, 2);
+  assert.deepEqual(
+    bekasi.jobs.map((job) => job.role),
+    ['Guru', 'Kepala Sekolah']
+  );
+  assert.equal(bekasi.jobs[0].cells[0].total, null); // jabatan belum terhitung
+  assert.equal(bekasi.jobs[0].cells[0].missing, 1);
+  assert.equal(bekasi.jobs[1].cells[0].total, 1); // jabatan bersama terhitung
+  const sukabumi = matrix.rows[2];
+  assert.equal(sukabumi.cells[0].total, 1); // hanya jabatan bersama
+  assert.equal(sukabumi.cells[0].missing, 0);
+  assert.equal(sukabumi.cells[0].roles, 1);
+  assert.deepEqual(
+    sukabumi.jobs.map((job) => job.role),
+    ['Kepala Sekolah']
+  );
+  // Total menjumlahkan baris cabang dalam daftar (jabatan bersama ikut per
+  // cabang); baris di luar daftar (mis. Magelang) tidak dihitung.
+  assert.equal(matrix.total[0].total, 8); // 6 + 1 + 1, tanpa Magelang
+  assert.equal(matrix.total[0].missing, 1);
+  assert.equal(matrix.total[11].total, null);
+  assert.equal(matrix.total[11].missing, 6);
 });

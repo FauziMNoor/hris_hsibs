@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router';
-import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
+import { useRef, useMemo, Fragment, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
@@ -39,6 +39,7 @@ import {
   summarizeRows,
   computeRoleRow,
   ACADEMIC_MONTHS,
+  campusNeedMatrix,
   academicMonthLabel,
   staffingParameters,
   ALL_BRANCHES_CAMPUS,
@@ -49,7 +50,6 @@ import { Iconify } from 'src/components/iconify';
 import { LoadingScreen } from 'src/components/loading-screen';
 
 import StaffingFormDialog from './staffing-form-dialog';
-import StaffingFilterDialog from './staffing-filter-dialog';
 import CandidateUpdateDialog from './candidate-update-dialog';
 import StaffingParameterHelp from './staffing-parameter-help';
 import RequirementPlanDialog from './requirement-plan-dialog';
@@ -275,6 +275,41 @@ function MonthlyChart({ series, selectedMonth }) {
   );
 }
 
+/**
+ * Sel matriks kebutuhan cabang × bulan. Angka mengikuti penjumlahan sebagian
+ * (belum terhitung tidak dianggap nol); penanda hanya lewat tooltip hover,
+ * tanpa simbol pada angka — mengikuti konvensi tabel kebutuhan.
+ */
+function MatrixCell({ cell, selected, strong = false, job = false }) {
+  const value = cell.total === null ? '—' : cell.total.toLocaleString('id-ID');
+  const hint = job
+    ? cell.total === null
+      ? 'Belum dapat dihitung bulan ini.'
+      : ''
+    : cell.roles === 0
+      ? 'Belum ada jabatan dalam cakupan filter untuk cabang ini.'
+      : cell.missing > 0
+        ? `${cell.missing} jabatan belum terhitung bulan ini.`
+        : '';
+  return (
+    <TableCell
+      align="right"
+      sx={{
+        ...(selected ? { bgcolor: 'action.hover' } : {}),
+        ...(strong ? { fontWeight: 600, borderTop: '1px solid', borderColor: 'divider' } : {}),
+      }}
+    >
+      {hint ? (
+        <Tooltip title={hint}>
+          <span>{value}</span>
+        </Tooltip>
+      ) : (
+        value
+      )}
+    </TableCell>
+  );
+}
+
 export default function StaffingMap() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -294,7 +329,6 @@ export default function StaffingMap() {
     search: '',
   });
   const filter = { ...scopeFilter, year: String(year), month: String(monthValue) };
-  const [filterOpen, setFilterOpen] = useState(false);
   const [onlyShortages, setOnlyShortages] = useState(false);
   // Data contoh tidak lagi dipakai sebagai state awal: HIBRO adalah sumber
   // resmi modul ini dan dimuat otomatis saat halaman dibuka. Kalau HIBRO
@@ -313,6 +347,7 @@ export default function StaffingMap() {
   const [allCandidates, setCandidates] = useState([]);
   const [detailKey, setDetailKey] = useState(null);
   const [roleDraft, setRoleDraft] = useState(null);
+  const [expandedMatrix, setExpandedMatrix] = useState(() => new Set());
   const [parameterError, setParameterError] = useState('');
   const [parameterSaved, setParameterSaved] = useState('');
   const [allocationDialog, setAllocationDialog] = useState(null);
@@ -513,7 +548,6 @@ export default function StaffingMap() {
   useEffect(() => {
     const editing =
       writing ||
-      filterOpen ||
       Boolean(roleDraft) ||
       Boolean(allocationDialog) ||
       Boolean(planDialog) ||
@@ -541,7 +575,6 @@ export default function StaffingMap() {
     year,
     loadHibro,
     writing,
-    filterOpen,
     roleDraft,
     allocationDialog,
     planDialog,
@@ -550,17 +583,43 @@ export default function StaffingMap() {
     returnDialog.open,
   ]);
 
-  const applyFilter = (draft) => {
-    setFilterOpen(false);
+  // ------------------------------------------------------------------
+  // Filter inline: tahun & bulan tersimpan di URL, cakupan (cabang/bidang/
+  // jabatan/cari) di state. Semua diterapkan langsung tanpa dialog.
+  // ------------------------------------------------------------------
+  const resetTransientState = () => {
     setDetailKey(null);
     setRoleDraft(null);
     setAllocationDialog(null);
-    const { year: nextYear, month: nextMonth, ...scope } = draft;
-    setScopeFilter(scope);
+  };
+  const setUrlParam = (key, value) => {
     const next = new URLSearchParams(window.location.search);
-    next.set('tahun', nextYear);
-    next.set('bulan', nextMonth);
+    next.set(key, value);
     setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
+  const changeYear = (event) => {
+    if (event.target.value === String(year)) return;
+    resetTransientState();
+    setUrlParam('tahun', event.target.value);
+  };
+  const changeMonth = (event) => {
+    if (event.target.value === String(monthValue)) return;
+    resetTransientState();
+    setUrlParam('bulan', event.target.value);
+  };
+  const applyScope = (patch) => {
+    resetTransientState();
+    setScopeFilter((previous) => ({ ...previous, ...patch }));
+  };
+
+  // Perluas ciutkan baris cabang pada matriks Pemetaan Kebutuhan.
+  const toggleMatrixCampus = (campus) => {
+    setExpandedMatrix((previous) => {
+      const next = new Set(previous);
+      if (next.has(campus)) next.delete(campus);
+      else next.add(campus);
+      return next;
+    });
   };
 
   // ------------------------------------------------------------------
@@ -601,16 +660,22 @@ export default function StaffingMap() {
   );
 
   const searchLower = filter.search.trim().toLowerCase();
-  const filteredRows = useMemo(
+  const scopeMatchedRows = useMemo(
     () =>
       allRows.filter(
         (row) =>
-          (filter.campus === ALL_SCOPES || row.campus === filter.campus) &&
           (filter.division === ALL_DIVISIONS || row.division === filter.division) &&
           (!filter.job || row.role === filter.job) &&
           (searchLower === '' || `${row.role} ${row.campus}`.toLowerCase().includes(searchLower))
       ),
-    [allRows, filter.campus, filter.division, filter.job, searchLower]
+    [allRows, filter.division, filter.job, searchLower]
+  );
+  const filteredRows = useMemo(
+    () =>
+      scopeMatchedRows.filter(
+        (row) => filter.campus === ALL_SCOPES || row.campus === filter.campus
+      ),
+    [scopeMatchedRows, filter.campus]
   );
 
   const summary = useMemo(() => summarizeRows(filteredRows), [filteredRows]);
@@ -630,14 +695,25 @@ export default function StaffingMap() {
     ? filteredRows.filter((row) => row.status === 'gap' || row.status === 'covered')
     : filteredRows;
 
-  const campusOptions = useMemo(() => {
-    const names =
-      branches.length > 0
+  // Opsi filter cabang: default "Semua cabang" + daftar cabang. Jabatan
+  // lembaga (cabang NULL) TIDAK menjadi opsi filter — opsinya dulu tampak
+  // kembar dengan "Semua cabang". Baris lembaga tetap tampil di tabel dan
+  // matriks saat "Semua cabang" aktif.
+  const campusOptions = useMemo(
+    () => [
+      ALL_SCOPES,
+      ...(branches.length > 0
         ? branches.map((branch) => branch.name)
-        : Array.from(new Set(roles.map((role) => role.campus)));
-    const lembaga = roles.some((role) => role.branchId == null) ? [ALL_BRANCHES_CAMPUS] : [];
-    return [ALL_SCOPES, ...lembaga, ...names];
-  }, [branches, roles]);
+        : Array.from(
+            new Set(
+              roles
+                .map((role) => role.campus)
+                .filter((campus) => campus !== ALL_BRANCHES_CAMPUS)
+            )
+          )),
+    ],
+    [branches, roles]
+  );
   const divisionOptions = [...new Set([...divisiOptions(roles), ...(hibro.divisions ?? [])])];
 
   const yearOptions = useMemo(
@@ -657,6 +733,54 @@ export default function StaffingMap() {
   );
   const academicYear =
     yearOptions.find((option) => option.value === filter.year)?.label ?? `${year}/${year + 1}`;
+
+  // Opsi tahun & jabatan untuk filter inline: nilai aktif tetap tampil
+  // meski tidak ada di daftar (mis. tahun URL belum ada di tahunAjaran).
+  const inlineYearOptions = yearOptions.some((option) => option.value === filter.year)
+    ? yearOptions
+    : [{ value: filter.year, label: academicYear }, ...yearOptions];
+  const jobOptions = useMemo(
+    () => [...new Set(roles.map((role) => role.role))].sort((a, b) => a.localeCompare(b, 'id')),
+    [roles]
+  );
+  const jobChoices = jobOptions.includes(filter.job) || !filter.job
+    ? jobOptions
+    : [filter.job, ...jobOptions];
+
+  // Matriks kebutuhan per cabang × bulan untuk tab Ringkasan: hanya baris
+  // cabang (baris jabatan lembaga tidak ditampilkan); baris Total menjumlahkan
+  // baris cabang yang tampil saja.
+  const matrixCampuses = useMemo(
+    () =>
+      filter.campus !== ALL_SCOPES
+        ? [filter.campus]
+        : branches.length > 0
+          ? branches.map((branch) => branch.name)
+          : Array.from(
+              new Set(
+                roles
+                  .map((role) => role.campus)
+                  .filter((campus) => campus !== ALL_BRANCHES_CAMPUS)
+              )
+            ),
+    [filter.campus, branches, roles]
+  );
+  // Baris sumber matriks: jabatan tanpa cabang (campus "Seluruh lembaga",
+  // berlaku sama di semua cabang) tetap disertakan walau filter cabang
+  // dipersempit, supaya rincian jabatan tiap cabang lengkap.
+  const matrixRows = useMemo(
+    () =>
+      filter.campus === ALL_SCOPES
+        ? scopeMatchedRows
+        : scopeMatchedRows.filter(
+            (row) => row.campus === filter.campus || row.campus === ALL_BRANCHES_CAMPUS
+          ),
+    [scopeMatchedRows, filter.campus]
+  );
+  const needMatrix = useMemo(
+    () => campusNeedMatrix(matrixRows, matrixCampuses),
+    [matrixRows, matrixCampuses]
+  );
 
   // ------------------------------------------------------------------
   // Aksi penulisan HRIS
@@ -1051,34 +1175,94 @@ export default function StaffingMap() {
           </Alert>
         ) : null}
 
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-          <Chip
+        <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" alignItems="center">
+          <TextField
+            select
             size="small"
-            color="primary"
-            variant="outlined"
-            label={
-              yearOnly
-                ? `Tahun Ajaran ${academicYear}`
-                : `${selectedMonthLabel} · TA ${academicYear}`
-            }
-          />
-          <Button
-            size="small"
-            variant="contained"
-            onClick={() => setFilterOpen(true)}
+            label="Tahun Ajaran"
+            value={String(year)}
+            onChange={changeYear}
             disabled={hibro.loading || writing}
-            startIcon={<Iconify icon="solar:settings-bold" />}
+            sx={{ minWidth: 160 }}
           >
-            {yearOnly ? 'Filter tahun' : 'Filter'}
-          </Button>
+            {inlineYearOptions.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+                {option.status === 'aktif' ? ' (Aktif)' : ''}
+              </MenuItem>
+            ))}
+          </TextField>
           {!yearOnly && (
             <>
-              {filter.campus !== ALL_SCOPES && <Chip size="small" label={filter.campus} />}
-              {filter.division !== ALL_DIVISIONS && <Chip size="small" label={filter.division} />}
-              {filter.job && <Chip size="small" label={filter.job} />}
-              {filter.search.trim() && (
-                <Chip size="small" label={`Cari: ${filter.search.trim()}`} sx={{ maxWidth: 220 }} />
-              )}
+              <TextField
+                select
+                size="small"
+                label="Bulan"
+                value={String(monthValue)}
+                onChange={changeMonth}
+                disabled={hibro.loading || writing}
+                sx={{ minWidth: 110 }}
+              >
+                {ACADEMIC_MONTHS.map((month) => (
+                  <MenuItem key={month} value={String(month)}>
+                    {academicMonthLabel(year, month)}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                size="small"
+                label="Cabang"
+                value={filter.campus}
+                onChange={(event) => applyScope({ campus: event.target.value })}
+                disabled={hibro.loading || writing}
+                sx={{ minWidth: 150 }}
+              >
+                {campusOptions.map((campus) => (
+                  <MenuItem key={campus} value={campus}>
+                    {campus}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                size="small"
+                label="Bidang"
+                value={filter.division}
+                onChange={(event) => applyScope({ division: event.target.value })}
+                disabled={hibro.loading || writing}
+                sx={{ minWidth: 160 }}
+              >
+                {divisionOptions.map((division) => (
+                  <MenuItem key={division} value={division}>
+                    {division}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                size="small"
+                label="Jabatan"
+                value={filter.job}
+                onChange={(event) => applyScope({ job: event.target.value })}
+                disabled={hibro.loading || writing}
+                sx={{ minWidth: 180 }}
+              >
+                <MenuItem value="">Semua jabatan</MenuItem>
+                {jobChoices.map((job) => (
+                  <MenuItem key={job} value={job}>
+                    {job}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                size="small"
+                label="Cari jabatan atau cabang"
+                value={filter.search}
+                onChange={(event) => applyScope({ search: event.target.value })}
+                disabled={hibro.loading || writing}
+                sx={{ width: 230 }}
+              />
             </>
           )}
         </Stack>
@@ -1170,6 +1354,153 @@ export default function StaffingMap() {
             <Box sx={{ mt: 3 }}>
               <SectionHeading title="Tren bulanan" />
               <MonthlyChart series={series} selectedMonth={monthValue} />
+            </Box>
+
+            <Box sx={{ mt: 3 }}>
+              <SectionHeading title="Pemetaan Kebutuhan" />
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table size="small" aria-label="Kebutuhan per cabang per bulan">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell
+                        component="th"
+                        scope="col"
+                        sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 2 }}
+                      >
+                        Cabang
+                      </TableCell>
+                      {needMatrix.months.map((month) => (
+                        <TableCell
+                          key={month}
+                          component="th"
+                          scope="col"
+                          align="right"
+                          sx={month === monthValue ? { bgcolor: 'action.hover' } : undefined}
+                        >
+                          {MONTH_LABELS[month - 1]}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {needMatrix.rows.map(({ campus, cells, jobs }) => {
+                      const expanded = expandedMatrix.has(campus);
+                      return (
+                        <Fragment key={campus}>
+                          <TableRow
+                            hover
+                            onClick={() => toggleMatrixCampus(campus)}
+                            sx={{ cursor: 'pointer' }}
+                          >
+                            <TableCell
+                              component="th"
+                              scope="row"
+                              sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper' }}
+                            >
+                              <Button
+                                size="small"
+                                color="inherit"
+                                aria-expanded={expanded}
+                                aria-label={`${expanded ? 'Sembunyikan' : 'Tampilkan'} rincian jabatan ${campus}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleMatrixCampus(campus);
+                                }}
+                                startIcon={
+                                  <Iconify
+                                    icon={expanded ? 'eva:chevron-down-fill' : 'carbon:chevron-right'}
+                                  />
+                                }
+                                sx={{
+                                  px: 0.5,
+                                  minWidth: 0,
+                                  justifyContent: 'flex-start',
+                                  textAlign: 'left',
+                                  overflowWrap: 'anywhere',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {campus}
+                              </Button>
+                            </TableCell>
+                            {cells.map((cell, index) => (
+                              <MatrixCell
+                                key={needMatrix.months[index]}
+                                cell={cell}
+                                selected={needMatrix.months[index] === monthValue}
+                              />
+                            ))}
+                          </TableRow>
+                          {expanded && jobs.length === 0 && (
+                            <TableRow>
+                              <TableCell
+                                colSpan={needMatrix.months.length + 1}
+                                sx={{ pl: 4, color: 'text.secondary' }}
+                              >
+                                <Typography variant="body2" color="text.secondary">
+                                  Belum ada jabatan dalam cakupan filter untuk cabang ini.
+                                </Typography>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                          {expanded &&
+                            jobs.map((job) => (
+                              <TableRow key={job.key}>
+                                <TableCell
+                                  component="th"
+                                  scope="row"
+                                  sx={{
+                                    position: 'sticky',
+                                    left: 0,
+                                    bgcolor: 'background.paper',
+                                    pl: 4,
+                                    maxWidth: { xs: 180, sm: 260 },
+                                  }}
+                                >
+                                  <Typography variant="body2" noWrap sx={{ display: 'block' }}>
+                                    {job.role}
+                                  </Typography>
+                                </TableCell>
+                                {job.cells.map((cell, index) => (
+                                  <MatrixCell
+                                    key={needMatrix.months[index]}
+                                    cell={cell}
+                                    selected={needMatrix.months[index] === monthValue}
+                                    job
+                                  />
+                                ))}
+                              </TableRow>
+                            ))}
+                        </Fragment>
+                      );
+                    })}
+                    <TableRow>
+                      <TableCell
+                        component="th"
+                        scope="row"
+                        sx={{
+                          position: 'sticky',
+                          left: 0,
+                          bgcolor: 'background.paper',
+                          fontWeight: 600,
+                          borderTop: '1px solid',
+                          borderColor: 'divider',
+                        }}
+                      >
+                        Total
+                      </TableCell>
+                      {needMatrix.total.map((cell, index) => (
+                        <MatrixCell
+                          key={needMatrix.months[index]}
+                          cell={cell}
+                          selected={needMatrix.months[index] === monthValue}
+                          strong
+                        />
+                      ))}
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
             </Box>
           </StaffingPanel>
 
@@ -1500,22 +1831,6 @@ export default function StaffingMap() {
         </Card>
       </Stack>
 
-      {filterOpen && (
-        <StaffingFilterDialog
-          initial={filter}
-          campuses={campusOptions}
-          divisions={divisionOptions}
-          tahunOptions={
-            yearOptions.some((option) => option.value === filter.year)
-              ? yearOptions
-              : [{ value: filter.year, label: academicYear }, ...yearOptions]
-          }
-          jobs={[...new Set(roles.map((role) => role.role))].sort()}
-          yearOnly={yearOnly}
-          onClose={() => setFilterOpen(false)}
-          onApply={applyFilter}
-        />
-      )}
       {candidateEdit?.candidate.year === year && (
         <CandidateUpdateDialog
           candidate={candidateEdit.candidate}
@@ -1601,7 +1916,7 @@ export default function StaffingMap() {
 
                 <Stack spacing={1.5}>
                   <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
-                    <Typography variant="subtitle2">Ringkasan kebutuhan</Typography>
+                    <Typography variant="subtitle2">Ringkasan Kebutuhan</Typography>
                     <StatusChip row={detailRow} />
                   </Stack>
 

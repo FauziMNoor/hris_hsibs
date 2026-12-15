@@ -198,6 +198,53 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ### Selesai (tambahan)
 
+- [x] Sumber data HIBRO sepenuhnya otomatis di `/dashboard/perencanaan-pegawai`
+      (15 Des 2026): tombol "Muat data/Muat ulang HIBRO" dihapus; pemuatan
+      tetap otomatis saat halaman dibuka/tahun berubah, kegagalan memuat
+      dicoba ulang otomatis saat jaringan kembali (`online`) atau tab aktif
+      kembali (`visibilitychange`), dan data basi (>5 menit, tanpa draf/dialog
+      terbuka) disegarkan otomatis — stempel waktu diperbarui juga saat
+      penyegaran gagal agar tidak berulang setiap alt-tab. Pesan error
+      menjelaskan perilaku otomatis; `db/hris/README.md` ikut diperbarui.
+- [x] Filter inline menggantikan dialog filter (15 Des 2026): tombol Filter
+      dan `staffing-filter-dialog.jsx` dihapus; Tahun Ajaran, Bulan, Cabang,
+      Bidang, Jabatan, dan Cari kini tampil langsung sebagai field di atas
+      kartu tab dan langsung diterapkan (tahun/bulan tetap di URL `tahun`
+      /`bulan`, cakupan di state). Nilai filter cabang bawaan diganti
+      "Semua cabang" (sebelumnya "Semua cakupan"); chip cabang hanya tampil
+      saat cabang spesifik dipilih, opsi dropdown dan CSV ikut memakai
+      istilah baru.
+- [x] Opsi "Seluruh lembaga" dihapus dari filter cabang (15 Des 2026,
+      keputusan pengguna): dropdown Cabang dan chip filter cepat kini hanya
+      "Semua cabang" + daftar cabang. Sebelumnya konstanta `ALL_BRANCHES_CAMPUS`
+      bernilai "Seluruh Cabang" sehingga tampak kembar dengan "Semua cabang";
+      nilainya kini "Seluruh lembaga" (konsisten dengan RPC 16/18 dan
+      `staffing-access-settings.jsx`) dan hanya dipakai sebagai LABEL baris
+      jabatan lembaga di tabel kebutuhan, usulan, dan kandidat — bukan opsi
+      filter. Baris lembaga juga tidak tampil di matriks Ringkasan;
+      `matrixCampuses` dihitung terpisah dari opsi filter.
+- [x] Matriks "Pemetaan Kebutuhan" di tab Ringkasan (15 Des 2026):
+      tabel baris = cabang saja (baris jabatan lembaga tidak ditampilkan,
+      sesuai keputusan pengguna), kolom = bulan tahun ajaran Juli–Juni ke
+      kanan, sel = jumlah kebutuhan (orang) per bulan dengan penjumlahan
+      sebagian (belum terhitung = "—" + tooltip penyebab, tanpa simbol; baris
+      Total hanya menjumlahkan baris cabang yang tampil; kolom bulan terpilih
+      ditandai; kolom cabang sticky saat scroll horizontal). Jabatan HIBRO
+      tanpa cabang (`campus = 'Seluruh lembaga'`, master jabatan global yang
+      sama di semua cabang) diberlakukan ke setiap baris cabang pada matriks
+      (sel dan rincian jabatan ikut menghitungnya; filter cabang tetap
+      menyertakan jabatan bersama), sementara tab Kebutuhan tidak berubah.
+      Baris cabang
+      dapat diklik (tombol panah selalu tampil di setiap baris cabang, juga
+      saat belum ada jabatan — baris penuh dapat diklik, `aria-expanded`)
+      untuk memperluas rincian jabatan di bawahnya — tiap jabatan memperoleh
+      baris 12 bulan sendiri, urut nama; cabang tanpa jabatan menampilkan
+      pesan saat diperluas. Fungsi murni `campusNeedMatrix` di
+      `staffing-scenario.js` (baris membawa `jobs` ber-sel bulanan) + unit
+      test (total 89 uji). Judul bagian dan teks keterangan di bawah tabel
+      disunting pengguna ("Pemetaan Kebutuhan", keterangan dihapus).
+      Lint, 89 unit test, dan build lulus.
+
 - [x] Audit tab Kebutuhan (15 Des 2026): metode hitung rasio/struktural/beban
       dinilai layak untuk estimasi, tetapi cakupan layanan belum per lokasi/shift
       dan basis jam permintaan vs alokasi belum sama — laporan lengkap di

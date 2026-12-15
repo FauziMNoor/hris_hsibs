@@ -156,7 +156,7 @@ Pemeriksaan individu mengikuti `Input Karyawan!H6:J205` dan `Simulasi UMK!C23:F4
 
 | Menu | Perilaku wajib |
 |---|---|
-| **Perencanaan & Pemetaan Pegawai** | Filter bulan, tahun, kampus, divisi, dan jabatan. Ringkasan kebutuhan, penugasan tersedia, kekurangan, proyeksi dan santri dalam cakupan. Grafik dan tabel memakai sumber hitung yang sama. Klik jabatan untuk melihat input metode, rumus, pegawai yang mengisi, dan kandidat yang relevan. |
+| **Perencanaan & Pemetaan Pegawai** | Filter bulan, tahun, kampus, divisi, dan jabatan. Ringkasan Kebutuhan, penugasan tersedia, kekurangan, proyeksi dan santri dalam cakupan. Grafik dan tabel memakai sumber hitung yang sama. Klik jabatan untuk melihat input metode, rumus, pegawai yang mengisi, dan kandidat yang relevan. |
 | **Rencana Kebutuhan** | Tambah/edit usulan, pilih metode, isi jadwal serta parameter, lihat hasil per bulan, dan ajukan untuk ditinjau. Tampilkan alasan untuk nilai kosong atau konflik. |
 | **Pegawai, Penugasan, dan Rekrutmen** | Pakai master HRIS yang sama. Tautkan kontrak, alokasi, mutasi, dan kandidat ke kampus serta jabatan dengan tanggal efektif. |
 | **Struktur & Skala Upah** | Pengaturan, rubrik dan evaluasi jabatan, tabel rentang, pemeriksaan posisi gaji, dan simulasi UMK. Perubahan input skenario menghitung ulang hasil tanpa mengubah konfigurasi yang sudah berlaku. |

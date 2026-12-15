@@ -15,7 +15,7 @@ import { projectMonthly, requiredByRatio, academicMonthIndex } from './calc/manp
 
 export { academicMonthIndex };
 
-export const ALL_BRANCHES_CAMPUS = 'Seluruh Cabang';
+export const ALL_BRANCHES_CAMPUS = 'Seluruh lembaga';
 
 export const MONTH_LABELS = [
   'Jan',
@@ -721,6 +721,51 @@ export function monthlySeries(rows) {
       : sumKnown(rows.map((row) => row.available))
   );
   return { labels: MONTH_LABELS, need, available };
+}
+
+/**
+ * Matriks kebutuhan bulanan per cabang: baris = cabang (urutan mengikuti
+ * daftar `campuses`), kolom = bulan tahun ajaran Juli–Juni. Nilai sel
+ * mengikuti partialSum — hanya menjumlahkan yang diketahui; cabang tanpa
+ * jabatan dan bulan yang belum terhitung tidak dianggap nol. Setiap baris
+ * cabang membawa rincian `jobs` (baris jabatan, urut nama) dengan sel
+ * bulanannya sendiri untuk tampilan yang dapat diperluas.
+ *
+ * Jabatan HIBRO tanpa cabang (`campus === ALL_BRANCHES_CAMPUS`, mis. master
+ * jabatan global yang dipakai sama di setiap cabang) diberlakukan ke semua
+ * cabang dalam daftar, sehingga rincian jabatan tiap cabang memuat jabatan
+ * bersama itu. Baris total menjumlahkan baris cabang yang tampil; baris di
+ * luar daftar `campuses` tidak dihitung.
+ */
+export function campusNeedMatrix(rows, campuses = []) {
+  const shared = rows.filter((row) => row.campus === ALL_BRANCHES_CAMPUS);
+  const byCampus = new Map();
+  for (const row of rows) {
+    if (row.campus === ALL_BRANCHES_CAMPUS) continue;
+    const group = byCampus.get(row.campus) ?? [];
+    group.push(row);
+    byCampus.set(row.campus, group);
+  }
+  const groupOf = (campus) => [...(byCampus.get(campus) ?? []), ...shared];
+  const cellsOf = (group) =>
+    ACADEMIC_MONTHS.map((month) => ({
+      ...partialSum(group.map((row) => row.needByMonth?.[month - 1] ?? null)),
+      roles: group.length,
+    }));
+  const jobsOf = (group) =>
+    [...group]
+      .sort((a, b) => a.role.localeCompare(b.role, 'id') || a.key.localeCompare(b.key))
+      .map((row) => ({ key: row.key, role: row.role, cells: cellsOf([row]) }));
+  const groups = campuses.map((campus) => groupOf(campus));
+  return {
+    months: ACADEMIC_MONTHS,
+    rows: campuses.map((campus, index) => ({
+      campus,
+      cells: cellsOf(groups[index]),
+      jobs: jobsOf(groups[index]),
+    })),
+    total: cellsOf(groups.flat()),
+  };
 }
 
 function uniqueEmployees(assignments) {
