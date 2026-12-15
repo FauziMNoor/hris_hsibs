@@ -10,6 +10,7 @@
 import { useId, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
 import Table from '@mui/material/Table';
 import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
@@ -88,6 +89,10 @@ export default function StaffingCoverageDaysField({
             tanggal tersebut. Kekurangan di tabel adalah kekurangan pada tanggal tersulit.
           </Typography>
           <Typography component="li" variant="body2">
+            Alokasi penuh bisa berarti seluruh 2 jam kontrak PT. Untuk layanan asrama, periksa
+            juga lokasi, jam mulai/selesai, dan kecukupan petugas pada setiap shift di roster.
+          </Typography>
+          <Typography component="li" variant="body2">
             Kosongkan jika belum diketahui — status baris menjadi &quot;Cakupan belum
             diketahui&quot;, bukan nol.
           </Typography>
@@ -121,6 +126,14 @@ export default function StaffingCoverageDaysField({
             </TableBody>
           </Table>
         </TableContainer>
+        <Link
+          href="https://www.gov.uk/government/publications/boarding-schools-national-minimum-standards"
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="body2"
+        >
+          Pembanding pengawasan asrama — DfE Inggris, Standard 20
+        </Link>
       </StaffingFormDialog>
     </>
   );

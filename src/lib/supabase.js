@@ -13,7 +13,8 @@ export async function hrisRpc(name, args) {
   if (error) {
     if (error.code === 'PGRST106' || error.code === 'PGRST202') {
       throw new Error(
-        'API database HRIS belum tersedia di Supabase yang terhubung.'
+        'API database HRIS belum tersedia di Supabase yang terhubung.',
+        { cause: error }
       );
     }
     if (error.code === '42501') throw new Error('Mandat HRIS tidak mengizinkan tindakan ini.');

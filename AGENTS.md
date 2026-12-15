@@ -196,6 +196,34 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       `docs/RENCANA-PERBAIKAN-TEMPLATE.md` §3. Schema belum pernah terpasang,
       jadi perubahan = menyunting DDL, bukan migrasi DROP.
 
+### Selesai (tambahan)
+
+- [x] Audit tab Kebutuhan (15 Des 2026): metode hitung rasio/struktural/beban
+      dinilai layak untuk estimasi, tetapi cakupan layanan belum per lokasi/shift
+      dan basis jam permintaan vs alokasi belum sama — laporan lengkap di
+      `docs/AUDIT-PERENCANAAN-PEGAWAI.md`. Panduan form + rujukan eksternal
+      (PermenPANRB 1/2020, WHO WISN, CIPD, Permendikdasmen 11/2025, DfE NMS)
+      ditambahkan di form parameter, tanggal layanan, dan alokasi.
+- [x] Perbaikan "parameter tidak tersimpan" (15 Des 2026): semua kondisi yang
+      memblokir simpan parameter kini menampilkan pesan eksplisit (migrasi 17
+      belum terpasang, pemuatan HIBRO berjalan, tahun tidak termuat, mandat,
+      validasi form); simpan sukses menampilkan konfirmasi revisi lalu memuat
+      ulang data dari server; helper "Proyeksi jumlah santri" menjelaskan
+      cakupan bulan. Pengguna menjalankan ulang migrasi 17 dan mendapat 42P07
+      (tabel sudah ada) — artinya migrasi 17 **sudah terpasang** di Supabase
+      target dan penyebab keluhan bukan migrasi hilang. Skrip 17 dibuat
+      idempotent (create table if not exists, add column if not exists,
+      create or replace function/trigger) supaya aman dijalankan ulang.
+- [x] Basis selisih "Ketersediaan bulanan" (15 Des 2026, keputusan pengguna:
+      pegawai unik teralokasi): baris rasio/struktural tanpa jadwal dinas
+      (mis. direktur lintas cabang) kini dapat berhitung — selisih =
+      kebutuhan − pegawai unik teralokasi bulan itu; kolom Tanggal layanan
+      disembunyikan pada basis ini; rincian menampilkan "Basis selisih" dan
+      "Jam teralokasi bulan ini"; CSV menambah kolom Basis selisih; versi
+      formula staffing-v2; migrasi 17 menerima kunci `coverageBasis`
+      (jalankan ulang 17). Default tetap per tanggal layanan sehingga baris
+      lama tidak berubah perilaku. 85 unit test, lint, build lulus.
+
 ### Belum selesai
 
 - [x] `/dashboard/perencanaan-pegawai`: filter, KPI, grafik bulanan, rincian

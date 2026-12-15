@@ -37,6 +37,7 @@ import {
   computeRoleRow,
   ACADEMIC_MONTHS,
   academicMonthLabel,
+  staffingParameters,
   academicCalendarYear,
 } from 'src/lib/hris/staffing-scenario';
 
@@ -140,8 +141,7 @@ function allocationDate(date) {
 }
 
 /** Nama cabang alokasi untuk baris lembaga (a.l. rincian alokasi harian). */
-const branchNameOf = (branches, id) =>
-  branches.find((branch) => branch.id === id)?.name ?? '—';
+const branchNameOf = (branches, id) => branches.find((branch) => branch.id === id)?.name ?? '—';
 
 function SectionHeading({ title, children }) {
   return (
@@ -300,6 +300,8 @@ export default function StaffingMap() {
   const [allCandidates, setCandidates] = useState([]);
   const [detailKey, setDetailKey] = useState(null);
   const [roleDraft, setRoleDraft] = useState(null);
+  const [parameterError, setParameterError] = useState('');
+  const [parameterSaved, setParameterSaved] = useState('');
   const [allocationDialog, setAllocationDialog] = useState(null);
   const [planDialog, setPlanDialog] = useState(null);
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
@@ -337,16 +339,23 @@ export default function StaffingMap() {
       const request = ++loadRequest.current;
       setHibro((prev) => ({ ...prev, loading: true, error: '' }));
       try {
-        const data = await hrisRpc('hris_staffing_workspace', { p_year: requestedYear });
+        const args = { p_year: requestedYear };
+        const [data, savedParameters] = await Promise.all([
+          hrisRpc('hris_staffing_workspace', args),
+          hrisRpc('hris_get_staffing_parameters', args).catch((error) => {
+            if (error.cause?.code === 'PGRST202') return null;
+            throw error;
+          }),
+        ]);
         if (request !== loadRequest.current) return;
         if (!data.branches.length) throw new Error('Akun ini belum memiliki mandat manpower.');
         const branchList = data.branches.map((branch) => ({ ...branch, name: branch.cabang }));
         const branchById = new Map(branchList.map((branch) => [branch.id, branch]));
+        const parametersByRole = new Map(savedParameters?.map((item) => [item.roleKey, item]));
         setScopeFilter((previous) => ({
           ...previous,
           campus:
-            previous.campus === 'Seluruh lembaga' &&
-            data.jobs.some((job) => job.branchId == null)
+            previous.campus === 'Seluruh lembaga' && data.jobs.some((job) => job.branchId == null)
               ? previous.campus
               : branchList.some((branch) => branch.name === previous.campus)
                 ? previous.campus
@@ -361,7 +370,7 @@ export default function StaffingMap() {
         setBranches(branchList);
         setTahunAjaran(data.tahunAjaran ?? []);
         setStudentCounts({});
-        setRoles((previous) =>
+        setRoles(
           data.jobs.map((job) => {
             const key = `${job.branchId}:${job.id}`;
             const branch = branchById.get(job.branchId);
@@ -369,26 +378,20 @@ export default function StaffingMap() {
             const approved = data.plans.findLast(
               (plan) => plan.roleKey === key && plan.status === 'approved'
             );
-            const local = previous.find(
-              (role) => role.key === key && role.year === requestedYear && role.localParameters
-            );
+            const saved = parametersByRole.get(key) ?? approved;
             return {
-              ...approved?.parameters,
-              method: approved?.method,
-              ...local,
+              ...saved?.parameters,
+              method: saved?.method,
+              parameterRevision: parametersByRole.get(key)?.revision ?? 0,
               year: requestedYear,
               key,
               branchId: job.branchId,
               jobId: job.id,
               campus: lembaga ? 'Seluruh lembaga' : branch.name,
-              division: local?.division ?? approved?.division ?? 'Belum dipetakan',
+              division: saved?.division ?? 'Belum dipetakan',
               role: job.name,
-              canManage: lembaga
-                ? Boolean(data.lembaga?.can_manage)
-                : Boolean(branch?.can_manage),
-              canReview: lembaga
-                ? Boolean(data.lembaga?.can_review)
-                : Boolean(branch?.can_review),
+              canManage: lembaga ? Boolean(data.lembaga?.can_manage) : Boolean(branch?.can_manage),
+              canReview: lembaga ? Boolean(data.lembaga?.can_review) : Boolean(branch?.can_review),
               canApprove: lembaga
                 ? Boolean(data.lembaga?.can_approve)
                 : Boolean(branch?.can_approve),
@@ -406,6 +409,7 @@ export default function StaffingMap() {
           students: data.students,
           allocations: data.allocations,
           divisions: data.divisions,
+          parametersAvailable: savedParameters !== null,
         });
       } catch (error) {
         if (request !== loadRequest.current) return;
@@ -581,11 +585,8 @@ export default function StaffingMap() {
     yearOptions.find((option) => option.value === filter.year)?.label ?? `${year}/${year + 1}`;
 
   // ------------------------------------------------------------------
-  // Aksi state (sesi browser) — RPC resmi menyusul
+  // Aksi penulisan HRIS
   // ------------------------------------------------------------------
-  const updateRole = (key, patch) =>
-    setRoles((prev) => prev.map((role) => (role.key === key ? { ...role, ...patch } : role)));
-
   const runAction = async (action, id, data = {}, rpc = 'hris_staffing_action') => {
     if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) return false;
     writeLock.current = true;
@@ -724,9 +725,7 @@ export default function StaffingMap() {
           )
           .map((employee) => [employee.id, employee])
       ).values(),
-    ].sort(
-      (a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id)
-    );
+    ].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id));
   const manageableRows = allRows.filter(
     (row) =>
       !sourceUnavailable && (!hibro.loaded || roles.find((role) => role.key === row.key)?.canManage)
@@ -777,6 +776,7 @@ export default function StaffingMap() {
   const coverageDays = roleDraft?.coverageDaysByMonth?.[monthValue]?.trim();
   const invalidCoverageDays =
     hibro.loaded &&
+    roleDraft?.coverageBasis !== 'monthly' &&
     ['ratio', 'structural'].includes(roleDraft?.method) &&
     Boolean(coverageDays) &&
     !coverageDays
@@ -789,6 +789,76 @@ export default function StaffingMap() {
     invalidCoverageDays ||
     (roleDraft.method === 'workload' && roleDraft.activities?.some(isActivityScheduleReversed)) ||
     sourceUnavailable;
+
+  const saveRoleParameters = async (event) => {
+    event.preventDefault();
+    if (writeLock.current) return;
+    // Setiap kondisi yang memblokir penyimpanan wajib dilaporkan: guard senyap
+    // atau tombol nonaktif tanpa pesan menimbulkan kesan "tidak tersimpan".
+    const blockReason = !roleDraft?.method
+      ? 'Pilih metode kebutuhan (rasio, beban kerja, atau posisi struktural) sebelum menyimpan.'
+      : !hibro.parametersAvailable
+        ? 'Penyimpanan belum aktif: migrasi 17 (17_staffing_parameters.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.'
+        : hibro.loading
+          ? 'Selesaikan pemuatan data HIBRO terlebih dahulu, lalu simpan lagi.'
+          : sourceUnavailable || roleDraft.year !== year
+            ? 'Data HIBRO untuk tahun ajaran ini belum termuat. Klik Muat ulang HIBRO, lalu simpan lagi.'
+            : !roleDraft.canManage
+              ? 'Mandat Anda tidak mengizinkan perubahan parameter untuk jabatan ini.'
+              : invalidCoverageDays
+                ? `Perbaiki Tanggal layanan: isi angka tanggal 1–${lastDay} bulan ini, dipisah koma.`
+                : roleDraft.method === 'workload' &&
+                    roleDraft.activities?.some(isActivityScheduleReversed)
+                  ? 'Perbaiki aktivitas yang bulan selesainya mendahului bulan mulai.'
+                  : '';
+    if (blockReason) {
+      setParameterError(blockReason);
+      return;
+    }
+
+    const { key, jobId, branchId, parameterRevision, method, division, activities } = roleDraft;
+    const parameters = staffingParameters({
+      ...roleDraft,
+      activities: activities?.map((activity) => ({
+        ...activity,
+        name: activity.name?.trim() ?? '',
+      })),
+    });
+    setParameterError('');
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      const revision = await hrisRpc('hris_save_staffing_parameters', {
+        p_year: year,
+        p_job: jobId,
+        p_branch: branchId,
+        p_revision: parameterRevision,
+        p_method: method,
+        p_division: division,
+        p_parameters: parameters,
+      });
+      setRoles((previous) =>
+        previous.map((role) =>
+          role.key === key && role.year === year
+            ? { ...role, ...parameters, method, division, parameterRevision: revision }
+            : role
+        )
+      );
+      setParameterError('');
+      setParameterSaved(
+        `Parameter tersimpan (revisi ${revision}) untuk tahun ajaran ${academicYear}.`
+      );
+      setRoleDraft(null);
+      // Muat ulang dari server supaya layar menampilkan data yang benar-benar
+      // tersimpan, bukan hanya pembaruan state lokal.
+      await loadHibro(year);
+    } catch (error) {
+      setParameterError(error.message);
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
 
   // Gate loading tunggal untuk pemuatan pertama; pergantian tahun tetap
   // menampilkan data terakhir sambil memuat.
@@ -987,6 +1057,11 @@ export default function StaffingMap() {
                 </Button>
               </Stack>
             </SectionHeading>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              Tersedia = pegawai unik dengan alokasi tercatat dalam bulan ini. Selisih rasio dan
+              formasi memakai kekurangan tertinggi per tanggal pada tiap baris. Selisih beban kerja
+              memakai jam per bulan.
+            </Typography>
             <StaffingNeedsTable
               rows={needsRows}
               onlyShortages={onlyShortages}
@@ -1289,25 +1364,11 @@ export default function StaffingMap() {
         title={roleDraft ? 'Ubah parameter kebutuhan' : (detailRow?.role ?? 'Rincian jabatan')}
         titleId="staffing-detail-title"
         onClose={closeDetail}
-        submitLabel="Terapkan"
-        disabled={invalidRoleDraft}
-        onSubmit={
-          roleDraft
-            ? (event) => {
-                event.preventDefault();
-                if (invalidRoleDraft) return;
-                updateRole(detailKey, {
-                  ...roleDraft,
-                  activities: roleDraft.activities?.map((activity) => ({
-                    ...activity,
-                    name: activity.name?.trim() ?? '',
-                  })),
-                  localParameters: true,
-                });
-                setRoleDraft(null);
-              }
-            : undefined
-        }
+        submitLabel="Simpan parameter"
+        disabled={invalidRoleDraft || !hibro.parametersAvailable || hibro.loading}
+        saving={Boolean(roleDraft) && writing}
+        error={roleDraft ? parameterError : ''}
+        onSubmit={roleDraft ? saveRoleParameters : undefined}
         actions={
           roleDraft ? undefined : (
             <>
@@ -1317,7 +1378,11 @@ export default function StaffingMap() {
               {detailRole && (!hibro.loaded || detailRole.canManage) && (
                 <Button
                   variant="outlined"
-                  onClick={() => setRoleDraft(detailRole)}
+                  onClick={() => {
+                    setParameterError('');
+                    setParameterSaved('');
+                    setRoleDraft(detailRole);
+                  }}
                   disabled={hibro.loading || writing || sourceUnavailable}
                 >
                   Ubah parameter
@@ -1357,6 +1422,12 @@ export default function StaffingMap() {
                     </Typography>
                   )}
                 </Stack>
+
+                {!roleDraft && parameterSaved && (
+                  <Alert severity="success" onClose={() => setParameterSaved('')}>
+                    {parameterSaved}
+                  </Alert>
+                )}
 
                 <Stack spacing={1.5}>
                   <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
@@ -1398,6 +1469,16 @@ export default function StaffingMap() {
                               ? '—'
                               : `${detailRow.projectedGap} orang`,
                       },
+                      ...(detailRow.coverageBasis === 'monthly' && detailRow.assignments.length
+                        ? [
+                            {
+                              label: 'Jam teralokasi bulan ini',
+                              value: `${detailRow.allocatedHours.toLocaleString('id-ID', {
+                                maximumFractionDigits: 2,
+                              })} jam`,
+                            },
+                          ]
+                        : []),
                     ].map((stat) => (
                       <Box
                         key={stat.label}
@@ -1447,6 +1528,17 @@ export default function StaffingMap() {
                   >
                     {[
                       { label: 'Dasar hitung', value: detailRow.basisLabel },
+                      ...(['ratio', 'structural'].includes(detailRow.method)
+                        ? [
+                            {
+                              label: 'Basis selisih',
+                              value:
+                                detailRow.coverageBasis === 'monthly'
+                                  ? 'Ketersediaan bulanan'
+                                  : 'Per tanggal layanan',
+                            },
+                          ]
+                        : []),
                       { label: 'Metode', value: detailRow.methodText || '—' },
                       {
                         label: 'Santri dalam cakupan',
@@ -1456,9 +1548,9 @@ export default function StaffingMap() {
                         label: 'Standar rasio / formasi',
                         value: detailRow.ratio
                           ? `1 : ${detailRow.ratio}`
-                            : detailRow.formation != null
-                              ? `Formasi ${detailRow.formation}`
-                              : '—',
+                          : detailRow.formation != null
+                            ? `Formasi ${detailRow.formation}`
+                            : '—',
                       },
                       {
                         label: 'Tambahan proyeksi',
@@ -1497,7 +1589,7 @@ export default function StaffingMap() {
                       useFlexGap
                       spacing={1}
                     >
-                      <Typography variant="subtitle2">Alokasi aktual tercatat</Typography>
+                      <Typography variant="subtitle2">Alokasi harian tercatat</Typography>
                       {canManageAllocation && (
                         <Button
                           size="small"
@@ -1591,13 +1683,25 @@ export default function StaffingMap() {
             )}
 
             {roleDraft && (
-              <Stack spacing={2.5}>
+              <Stack
+                component="fieldset"
+                disabled={writing}
+                spacing={2.5}
+                sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}
+              >
                 <Stack spacing={0.5} sx={{ overflowWrap: 'anywhere' }}>
                   <Typography variant="subtitle2">{detailRow.role}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {detailRow.campus} · {selectedMonthLabel}
                   </Typography>
                 </Stack>
+                {!hibro.parametersAvailable && (
+                  <Alert severity="warning">
+                    Simpan parameter belum aktif: migrasi 17 (hris_save_staffing_parameters) belum
+                    terpasang di database HRIS. Jalankan berkas db/hris/17_staffing_parameters.sql
+                    lewat SQL Editor Supabase, lalu muat ulang halaman ini.
+                  </Alert>
+                )}
                 <Grid container spacing={2.5}>
                   <Grid size={{ xs: 12, sm: hibro.loaded ? 6 : 12 }}>
                     <TextField
@@ -1682,7 +1786,7 @@ export default function StaffingMap() {
                           fullWidth
                           type="number"
                           label="Proyeksi jumlah santri"
-                          helperText="Kosongkan jika belum ada proyeksi."
+                          helperText={`Berlaku untuk ${selectedMonthLabel}; bulan lain diisi saat dibuka. Kosongkan untuk memakai jumlah aktual bila bulan ini bulan berjalan.`}
                           slotProps={{ htmlInput: { min: 0, step: 1 } }}
                           value={roleDraft.populationByMonth?.[monthValue] ?? ''}
                           onChange={(event) =>
@@ -1715,22 +1819,43 @@ export default function StaffingMap() {
                   ) : null}
                   {hibro.loaded && ['ratio', 'structural'].includes(roleDraft.method) && (
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <StaffingCoverageDaysField
-                        value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
-                        onChange={(value) =>
-                          updateRoleDraft({
-                            coverageDaysByMonth: {
-                              ...roleDraft.coverageDaysByMonth,
-                              [monthValue]: value,
-                            },
-                          })
+                      <TextField
+                        fullWidth
+                        select
+                        label="Basis selisih"
+                        value={roleDraft.coverageBasis ?? 'service-days'}
+                        onChange={(event) => updateRoleDraft({ coverageBasis: event.target.value })}
+                        helperText={
+                          roleDraft.coverageBasis === 'monthly'
+                            ? 'Selisih = kebutuhan − pegawai unik teralokasi bulan ini.'
+                            : 'Selisih = kekurangan pada tanggal layanan tersulit.'
                         }
-                        error={invalidCoverageDays}
-                        lastDay={lastDay}
-                        monthLabel={selectedMonthLabel}
-                      />
+                      >
+                        <MenuItem value="service-days">Per tanggal layanan</MenuItem>
+                        <MenuItem value="monthly">Ketersediaan bulanan</MenuItem>
+                      </TextField>
                     </Grid>
                   )}
+                  {hibro.loaded &&
+                    ['ratio', 'structural'].includes(roleDraft.method) &&
+                    roleDraft.coverageBasis !== 'monthly' && (
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <StaffingCoverageDaysField
+                          value={roleDraft.coverageDaysByMonth?.[monthValue] ?? ''}
+                          onChange={(value) =>
+                            updateRoleDraft({
+                              coverageDaysByMonth: {
+                                ...roleDraft.coverageDaysByMonth,
+                                [monthValue]: value,
+                              },
+                            })
+                          }
+                          error={invalidCoverageDays}
+                          lastDay={lastDay}
+                          monthLabel={selectedMonthLabel}
+                        />
+                      </Grid>
+                    )}
                   {!hibro.loaded && (
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField

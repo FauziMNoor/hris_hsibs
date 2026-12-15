@@ -424,6 +424,21 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
   return { total, represented: total, hours };
 }
 
+export function staffingParameters(role) {
+  return {
+    studentsPerStaff: role.studentsPerStaff,
+    formation: role.formation,
+    activities: role.activities,
+    policy: role.policy,
+    daysByMonth: role.daysByMonth,
+    coverageDaysByMonth: role.coverageDaysByMonth,
+    coverageBasis: role.coverageBasis,
+    populationByMonth: role.populationByMonth,
+    genderGroup: role.genderGroup,
+    version: 'staffing-v2',
+  };
+}
+
 /**
  * Baris hasil peran untuk bulan terpilih.
  *
@@ -435,18 +450,19 @@ export function computeRoleRow(role, month, context = {}) {
   const snapshotRows = context.studentSnapshot?.rows ?? [];
   // Baris lembaga (branchId null, jabatan HIBRO tanpa cabang) menjumlahkan
   // populasi seluruh cabang dalam cakupan; baris cabang membaca cabangnya.
-  const snapshot = role.branchId == null
-    ? snapshotRows.length
-      ? snapshotRows.reduce(
-          (totals, entry) => ({
-            total: (totals.total ?? 0) + (entry.total ?? 0),
-            ikhwan: (totals.ikhwan ?? 0) + (entry.ikhwan ?? 0),
-            akhwat: (totals.akhwat ?? 0) + (entry.akhwat ?? 0),
-          }),
-          {}
-        )
-      : null
-    : snapshotRows.find((entry) => entry.branch_id === role.branchId);
+  const snapshot =
+    role.branchId == null
+      ? snapshotRows.length
+        ? snapshotRows.reduce(
+            (totals, entry) => ({
+              total: (totals.total ?? 0) + (entry.total ?? 0),
+              ikhwan: (totals.ikhwan ?? 0) + (entry.ikhwan ?? 0),
+              akhwat: (totals.akhwat ?? 0) + (entry.akhwat ?? 0),
+            }),
+            {}
+          )
+        : null
+      : snapshotRows.find((entry) => entry.branch_id === role.branchId);
   const snapshotStudents = snapshot ? snapshot[role.genderGroup || 'total'] : null;
   const exampleStudents = studentsInScope(context.studentCounts, role.campus, role.genderGroup);
   const populationFor = (period) =>
@@ -489,6 +505,11 @@ export function computeRoleRow(role, month, context = {}) {
   let availableByMonth = null;
   let uncoveredDays = null;
   let coverageGap = null;
+  // Basis ketersediaan bulanan: selisih = kebutuhan - pegawai unik teralokasi
+  // bulan itu. Dipakai untuk jabatan tanpa jadwal dinas per tanggal (mis.
+  // direktur lintas cabang); tanggal layanan tidak dipakai pada basis ini.
+  const monthlyBasis =
+    role.coverageBasis === 'monthly' && ['ratio', 'structural'].includes(role.method);
   const projected = projectedAdditions(role.key, month, context.plans, context.candidates);
   if (context.hibro?.loaded) {
     // Alokasi baris lembaga mencakup semua cabang untuk jabatan itu
@@ -506,7 +527,7 @@ export function computeRoleRow(role, month, context = {}) {
     available = assignments.length
       ? new Set(assignments.map((item) => item.employee_id)).size
       : null;
-    if (['ratio', 'structural'].includes(role.method) && need !== null) {
+    if (!monthlyBasis && ['ratio', 'structural'].includes(role.method) && need !== null) {
       const lastDay = new Date(
         Date.UTC(academicCalendarYear(role.year, month), month, 0)
       ).getUTCDate();
@@ -545,7 +566,11 @@ export function computeRoleRow(role, month, context = {}) {
   }
 
   const gap = context.hibro?.loaded
-    ? coverageGap
+    ? monthlyBasis
+      ? need === null || available === null
+        ? null
+        : Math.max(0, need - available)
+      : coverageGap
     : need === null || available === null
       ? null
       : Math.max(0, need - available);
@@ -573,17 +598,7 @@ export function computeRoleRow(role, month, context = {}) {
     division: role.division,
     role: role.role,
     method: role.method,
-    parameters: {
-      studentsPerStaff: role.studentsPerStaff,
-      formation: role.formation,
-      activities: calculationRole.activities,
-      policy: role.policy,
-      daysByMonth: role.daysByMonth,
-      coverageDaysByMonth: role.coverageDaysByMonth,
-      populationByMonth: role.populationByMonth,
-      genderGroup: role.genderGroup,
-      version: 'staffing-v1',
-    },
+    parameters: staffingParameters(calculationRole),
     basisLabel: BASIS_LABELS[role.method] ?? 'Belum ditetapkan',
     methodText: role.methodText ?? '',
     note: role.note ?? '',
@@ -597,6 +612,8 @@ export function computeRoleRow(role, month, context = {}) {
     availableByMonth,
     assignments,
     availableSource,
+    allocatedHours: assignments.reduce((sum, item) => sum + Number(item.allocated_hours ?? 0), 0),
+    coverageBasis: role.coverageBasis ?? null,
     gap,
     uncoveredDays,
     gapsHours,
@@ -613,7 +630,9 @@ export function computeRoleRow(role, month, context = {}) {
             message:
               role.method === 'workload'
                 ? 'Belum ada alokasi jam yang tercatat untuk bulan ini. Selisih belum bisa dihitung.'
-                : 'Tanggal layanan belum diisi atau belum valid. Selisih belum bisa dihitung.',
+                : monthlyBasis
+                  ? 'Belum ada alokasi pegawai yang tercatat untuk bulan ini. Selisih belum bisa dihitung.'
+                  : 'Tanggal layanan belum diisi atau belum valid. Selisih belum bisa dihitung.',
           },
         ]
       : needResult.reasons,
@@ -785,6 +804,12 @@ export function buildRowsCsv(rows, meta = {}) {
     if (row.formation !== null && row.formation !== undefined) return `formasi ${row.formation}`;
     return '';
   };
+  const coverageBasisText = (row) =>
+    ['ratio', 'structural'].includes(row.method)
+      ? row.coverageBasis === 'monthly'
+        ? 'Ketersediaan bulanan'
+        : 'Per tanggal layanan'
+      : '';
 
   const lines = [
     ['Laporan Pemetaan Pegawai'],
@@ -793,7 +818,7 @@ export function buildRowsCsv(rows, meta = {}) {
     ['Kampus', meta.campus ?? 'Semua kampus'],
     ['Divisi', meta.division ?? 'Semua divisi'],
     ['Jabatan', meta.job || 'Semua jabatan'],
-    ['Versi formula', 'staffing-v1'],
+    ['Versi formula', 'staffing-v2'],
     ['Tanggal ekspor', meta.exportedAt ?? ''],
     [
       'Sumber pegawai tersedia',
@@ -807,6 +832,7 @@ export function buildRowsCsv(rows, meta = {}) {
       'Bidang',
       'Peran/Jabatan',
       'Dasar hitung',
+      'Basis selisih',
       'Santri',
       'Standar rasio',
       'Butuh',
@@ -825,6 +851,7 @@ export function buildRowsCsv(rows, meta = {}) {
       row.division,
       row.role,
       row.basisLabel,
+      coverageBasisText(row),
       row.students ?? '',
       ratioText(row),
       row.need ?? '',

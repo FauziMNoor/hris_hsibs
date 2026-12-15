@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -97,6 +98,10 @@ export default function StaffingAllocationForm({
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
         {context}
       </Typography>
+      <Typography variant="body2" color="text.secondary">
+        Catat jam yang direncanakan untuk jabatan dan tanggal ini. Untuk Beban kerja, gunakan jam
+        efektif yang bisa dipakai pada aktivitas tersebut dan pilih jenis kerja yang sesuai.
+      </Typography>
       {branches && (
         <TextField
           select
@@ -175,6 +180,7 @@ export default function StaffingAllocationForm({
             label="Kapasitas kontrak (jam/hari)"
             value={input.capacityHours}
             onChange={change('capacityHours')}
+            helperText="Total batas kapasitas pegawai pada tanggal ini, termasuk penugasan di cabang lain."
             slotProps={{ htmlInput: { min: 0.01, max: 24, step: 0.01 } }}
           />
         </Grid>
@@ -191,7 +197,7 @@ export default function StaffingAllocationForm({
               Number(input.allocatedHours) > Number(input.capacityHours) &&
               input.capacityHours !== ''
             }
-            helperText="Maksimal sebesar kapasitas kontrak."
+            helperText="Bagian kapasitas untuk penugasan ini. Contoh: dari kapasitas 8 jam, alokasikan 3 jam ke tugas ini."
             slotProps={{
               htmlInput: { min: 0.01, max: Number(input.capacityHours) || 24, step: 0.01 },
             }}
@@ -209,6 +215,14 @@ export default function StaffingAllocationForm({
         required
         slotProps={{ htmlInput: { maxLength: 4000 } }}
       />
+      <Link
+        href="https://www.cipd.org/en/knowledge/factsheets/workforce-planning-factsheet/"
+        target="_blank"
+        rel="noopener noreferrer"
+        variant="body2"
+      >
+        Rujukan kebutuhan, ketersediaan, dan selisih tenaga — CIPD
+      </Link>
     </StaffingFormDialog>
   );
 }

@@ -29,6 +29,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `14_staffing_academic_year.sql` | Pembaruan dua RPC perencanaan untuk Tahun Ajaran Juli–Juni | 11 |
 | `15_staffing_allocation_changes.sql` | Koreksi dan penghapusan alokasi harian dengan pemeriksaan izin, versi, dan audit | 14 |
 | `16_staffing_lembaga_scope.sql` | Jabatan lembaga (cabang NULL) menjadi satu baris seluruh lembaga; usulan lingkup lembaga | 15 |
+| `17_staffing_parameters.sql` | Penyimpanan parameter kebutuhan per jabatan dan tahun ajaran | 16 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -39,10 +40,18 @@ contoh ke workspace bermandat. Tidak diperlukan perubahan pada tabel HIBRO.
 Jika `11_staffing_workflow.sql` sudah terpasang, jalankan migrasi yang belum
 terpasang secara berurutan: [`14_staffing_academic_year.sql`](14_staffing_academic_year.sql),
 lalu [`15_staffing_allocation_changes.sql`](15_staffing_allocation_changes.sql),
-lalu [`16_staffing_lembaga_scope.sql`](16_staffing_lembaga_scope.sql).
+lalu [`16_staffing_lembaga_scope.sql`](16_staffing_lembaga_scope.sql) dan
+[`17_staffing_parameters.sql`](17_staffing_parameters.sql).
 Migrasi `15` menambahkan revisi ke alokasi lama dan RPC koreksi/penghapusan;
 migrasi `16` mengubah kolom usulan menjadi boleh NULL dan mengganti dua RPC
 perencanaan. Keduanya tidak menghapus data saat pemasangan.
+
+Jika migrasi `16` sudah terpasang, jalankan `17` untuk mengaktifkan **Simpan
+parameter**. Skrip 17 aman dijalankan ulang: tabel dibuat bila belum ada dan
+fungsi ditimpa dengan definisi terbaru, tanpa mengubah data parameter yang
+sudah tersimpan. Perubahan tercatat di audit dan memakai mandat `manpower.manage`
+sesuai cakupan jabatan. Untuk jabatan yang belum punya parameter tersimpan,
+aplikasi tetap memakai parameter dari usulan terakhir yang disetujui, jika ada.
 
 #### Jabatan lembaga (seluruh cabang)
 
@@ -100,7 +109,11 @@ Untuk bulan lain, masukkan proyeksi. Keanggotaan cabang bukan penugasan
 efektif: catat jam kontrak efektif, alokasi, dan sumber per tanggal di rincian
 jabatan. Alokasi harian lintas cabang/jabatan tidak dapat melampaui jam
 kapasitas pegawai pada tanggal itu. Beban kerja membandingkan jam FT/PT
-secara terpisah; cakupan rasio/formasi memakai tanggal layanan yang diisi.
+secara terpisah; cakupan rasio/formasi memakai tanggal layanan yang diisi,
+atau Basis selisih **Ketersediaan bulanan** (selisih = kebutuhan − pegawai
+unik teralokasi bulan itu) untuk jabatan tanpa jadwal dinas per tanggal,
+mis. direktur lintas cabang. Versi formula staffing-v2; jalankan ulang
+migrasi 17 setelah memperbarui berkasnya agar kunci `coverageBasis` sah.
 Alur ini belum mengambil kalender, kontrak efektif, atau shift secara
 otomatis dari HIBRO. Horizon perencanaan adalah satu Tahun Ajaran (Juli–Juni).
 

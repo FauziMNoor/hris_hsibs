@@ -87,7 +87,9 @@ const guru = {
 test('aktivitas Tahun Ajaran aktif hanya pada bulan yang termasuk jadwal lintas tahun', () => {
   const role = {
     ...guru,
-    activities: [{ ...guru.activities[0], startMonth: 11, endMonth: 1, interval: 1, academic: true }],
+    activities: [
+      { ...guru.activities[0], startMonth: 11, endMonth: 1, interval: 1, academic: true },
+    ],
   };
   const context = { policy: EXAMPLE_MANPOWER_POLICY };
   assert.equal(computeRoleRow(role, 12, context).needHours, 180);
@@ -197,12 +199,54 @@ test('formasi dua tanggal tidak tertutup oleh satu penugasan penuh dan satu penu
   assert.equal(row.gap, 1);
 });
 
+test('basis ketersediaan bulanan: selisih dari pegawai unik teralokasi', () => {
+  const role = {
+    ...guru,
+    year: 2027,
+    method: 'structural',
+    formation: 1,
+    coverageBasis: 'monthly',
+  };
+  const base = {
+    cabang_id: 'campus',
+    jabatan_id: 'job',
+    capacity_hours: 8,
+    work_type: 'FT',
+  };
+  const allocations = [
+    { ...base, employee_id: 'employee', work_date: '2027-05-04', allocated_hours: 4 },
+    { ...base, employee_id: 'employee', work_date: '2027-05-05', allocated_hours: 4 },
+    { ...base, employee_id: 'employee2', work_date: '2027-05-05', allocated_hours: 6 },
+  ];
+  const context = { hibro: { loaded: true, allocations } };
+  const row = computeRoleRow(role, 5, context);
+  assert.equal(row.available, 2);
+  assert.equal(row.allocatedHours, 14);
+  assert.equal(row.gap, 0);
+  assert.equal(row.status, 'ok');
+  assert.equal(row.uncoveredDays, null);
+
+  const empty = computeRoleRow(role, 5, { hibro: { loaded: true, allocations: [] } });
+  assert.equal(empty.gap, null);
+  assert.equal(empty.status, 'incomplete');
+  assert.match(empty.reasons[0].message, /alokasi pegawai/);
+
+  const ratio = computeRoleRow(
+    { ...role, method: 'ratio', studentsPerStaff: 10, populationByMonth: { 5: 25 } },
+    5,
+    context
+  );
+  assert.equal(ratio.need, 3);
+  assert.equal(ratio.gap, 1);
+  assert.equal(summarizeRows([ratio]).gap, 1);
+});
+
 test('laporan mempertahankan data kosong dan menetralkan teks formula spreadsheet', () => {
   const row = computeRoleRow({ ...guru, role: '=RUMUS()', method: 'structural' }, 5);
   const csv = buildRowsCsv([row], { job: 'Guru', year: 2027 });
   assert.ok(csv.includes(`"'=RUMUS()"`));
   assert.ok(csv.includes('"Jabatan";"Guru"'));
-  assert.ok(csv.includes('"staffing-v1"'));
+  assert.ok(csv.includes('"staffing-v2"'));
 });
 
 test('total grup jabatan menjumlahkan cabang yang terhitung dan menandai yang belum', () => {
