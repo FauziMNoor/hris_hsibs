@@ -29,7 +29,16 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { EXAMPLE_MANPOWER_POLICY } from 'src/lib/hris/calc/policy-examples';
-import { latestAllocation, allocationUsageByBranch } from 'src/lib/hris/allocation-pattern';
+import {
+  monthLastDay,
+  invalidCoverageMonths,
+  previousAllocationPeriod,
+} from 'src/lib/hris/staffing-parameters';
+import {
+  latestAllocation,
+  allocationUsageByBranch,
+  summarizeAllocationMonths,
+} from 'src/lib/hris/allocation-pattern';
 import {
   PLAN_LABELS,
   MONTH_LABELS,
@@ -54,6 +63,7 @@ import CandidateUpdateDialog from './candidate-update-dialog';
 import StaffingParameterHelp from './staffing-parameter-help';
 import RequirementPlanDialog from './requirement-plan-dialog';
 import StaffingAllocationForm from './staffing-allocation-form';
+import StaffingParameterMonths from './staffing-parameter-months';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
 import StaffingCoverageDaysField from './staffing-coverage-days-field';
 import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
@@ -347,6 +357,7 @@ export default function StaffingMap() {
   const [allCandidates, setCandidates] = useState([]);
   const [detailKey, setDetailKey] = useState(null);
   const [roleDraft, setRoleDraft] = useState(null);
+  const [parameterScope, setParameterScope] = useState('month');
   const [expandedMatrix, setExpandedMatrix] = useState(() => new Set());
   const [parameterError, setParameterError] = useState('');
   const [parameterSaved, setParameterSaved] = useState('');
@@ -590,6 +601,7 @@ export default function StaffingMap() {
   const resetTransientState = () => {
     setDetailKey(null);
     setRoleDraft(null);
+    setParameterScope('month');
     setAllocationDialog(null);
   };
   const setUrlParam = (key, value) => {
@@ -905,6 +917,19 @@ export default function StaffingMap() {
     detailRow && detailRole?.canManage && hibro.loaded && !sourceUnavailable;
   const selectedAllocation = allocationDialog?.item;
   const allocationPeriod = `${calendarYear}-${String(monthValue).padStart(2, '0')}`;
+  const previousPeriod = previousAllocationPeriod(year, monthValue);
+  const copySourceAllocations =
+    previousPeriod && detailRole
+      ? hibro.allocations.filter(
+          (item) =>
+            item.jabatan_id === detailRole.jobId &&
+            (detailRole.branchId == null || item.cabang_id === detailRole.branchId) &&
+            String(item.work_date).slice(0, 7) === previousPeriod.key
+        )
+      : [];
+  const copySourceEmployeeCount = new Set(
+    copySourceAllocations.map((item) => item.employee_id)
+  ).size;
   const selectionScope = `${detailKey}:${allocationPeriod}`;
   const selectableAllocations = canManageAllocation
     ? detailRow.assignments.filter((item) => item.revision != null)
@@ -952,6 +977,45 @@ export default function StaffingMap() {
       setWriting(false);
     }
   };
+  const copyPreviousAllocations = async (event) => {
+    event.preventDefault();
+    if (writeLock.current || hibro.loading || !canManageAllocation || !previousPeriod) return;
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      const result = await hrisRpc('hris_staffing_copy_month_allocations', {
+        p_data: {
+          year,
+          jobId: detailRole.jobId,
+          branchId: detailRole.branchId,
+          fromPeriod: previousPeriod.key,
+          toPeriod: allocationPeriod,
+        },
+      });
+      await loadHibro(year);
+      setAllocationDialog(null);
+      setAllocationResult({
+        ...result,
+        roleKey: detailRole.key,
+        year,
+        month: monthValue,
+        copiedFrom: { period: previousPeriod.key, label: previousPeriod.label },
+      });
+    } catch (error) {
+      if (error.cause?.code === 'PGRST202') {
+        setAllocationDialog((previous) => ({
+          ...previous,
+          error:
+            'Fitur salin bulan sebelumnya belum aktif: migrasi 20 (20_staffing_cross_month_allocations.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.',
+        }));
+      } else {
+        setAllocationDialog((previous) => ({ ...previous, error: error.message }));
+      }
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
   // Prakisi form Tambah/Isi berpola dari alokasi terbaru jabatan ini agar
   // pengisian berulang tidak selalu mulai dari kosong.
   const latestAssignment = latestAllocation(hibro.allocations, {
@@ -973,15 +1037,102 @@ export default function StaffingMap() {
     writeLock.current = true;
     setWriting(true);
     try {
-      const result = await hrisRpc('hris_staffing_bulk_allocation', {
-        p_data: {
-          ...payload,
-          branchId: detailRole.branchId ?? payload.branchId,
-          jobId: detailRole.jobId,
-        },
-      });
+      const branchId = detailRole.branchId ?? payload.branchId;
+      const crossMonth = payload.dates.some((date) => date.slice(0, 7) !== allocationPeriod);
+      let result;
+      try {
+        result = crossMonth
+          ? await hrisRpc('hris_staffing_bulk_allocation_range', {
+              p_data: {
+                ...payload,
+                branchId,
+                jobId: detailRole.jobId,
+                year,
+                period: allocationPeriod,
+              },
+            })
+          : await hrisRpc('hris_staffing_bulk_allocation', {
+              p_data: {
+                ...payload,
+                branchId,
+                jobId: detailRole.jobId,
+              },
+            });
+      } catch (error) {
+        if (crossMonth && error.cause?.code === 'PGRST202') {
+          throw new Error(
+            'Penyimpanan alokasi lintas bulan belum aktif: migrasi 20 (20_staffing_cross_month_allocations.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.'
+          );
+        }
+        throw error;
+      }
       await loadHibro(year);
-      setAllocationResult({ ...result, roleKey: detailRole.key, year, month: monthValue });
+      setAllocationResult({
+        ...result,
+        roleKey: detailRole.key,
+        year,
+        month: monthValue,
+        monthly: summarizeAllocationMonths(payload.dates, result.skippedDates ?? []),
+      });
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
+  // Menyimpan satu nilai alokasi ke beberapa bulan sekaligus dari form
+  // Tambah/Ubah alokasi harian. Tambah memakai RPC rentang; Ubah memakai RPC
+  // yang mengubah baris saat ini lalu membuat alokasi baru di bulan lain.
+  const saveAllocationMonths = async (action, payload) => {
+    if (writeLock.current || hibro.loading || !hibro.loaded || hibro.year !== year) {
+      throw new Error('Data HIBRO belum siap. Muat ulang halaman lalu coba lagi.');
+    }
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      const branchId = detailRole.branchId ?? payload.branchId;
+      const common = {
+        year,
+        branchId,
+        jobId: detailRole.jobId,
+        employeeId: payload.employeeId,
+        workType: payload.workType,
+        capacityHours: payload.capacityHours,
+        allocatedHours: payload.allocatedHours,
+        note: payload.note,
+      };
+      let result;
+      try {
+        result =
+          action === 'edit'
+            ? await hrisRpc('hris_staffing_apply_allocation_range', {
+                p_data: {
+                  ...common,
+                  currentId: selectedAllocation.id,
+                  revision: selectedAllocation.revision,
+                  workDate: payload.workDate,
+                  dates: payload.dates,
+                },
+              })
+            : await hrisRpc('hris_staffing_bulk_allocation_range', {
+                p_data: { ...common, dates: payload.dates },
+              });
+      } catch (error) {
+        if (error.cause?.code === 'PGRST202') {
+          throw new Error(
+            'Penyimpanan alokasi lintas bulan belum aktif: migrasi 20 (20_staffing_cross_month_allocations.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.'
+          );
+        }
+        throw error;
+      }
+      await loadHibro(year);
+      setAllocationResult({
+        ...result,
+        roleKey: detailRole.key,
+        year,
+        month: monthValue,
+        monthly: summarizeAllocationMonths(payload.dates, result.skippedDates ?? []),
+      });
+      return true;
     } finally {
       writeLock.current = false;
       setWriting(false);
@@ -1053,21 +1204,14 @@ export default function StaffingMap() {
 
   const parseEditableNumber = (value) =>
     value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
-  const lastDay = new Date(calendarYear, monthValue, 0).getDate();
-  const coverageDays = roleDraft?.coverageDaysByMonth?.[monthValue]?.trim();
-  const invalidCoverageDays =
-    hibro.loaded &&
-    roleDraft?.coverageBasis !== 'monthly' &&
-    ['ratio', 'structural'].includes(roleDraft?.method) &&
-    Boolean(coverageDays) &&
-    !coverageDays
-      .split(',')
-      .every(
-        (part) => /^\d{1,2}$/.test(part.trim()) && Number(part) >= 1 && Number(part) <= lastDay
-      );
+  const lastDay = monthLastDay(year, monthValue);
+  const invalidCoverageMonthList =
+    hibro.loaded && roleDraft ? invalidCoverageMonths(roleDraft.coverageDaysByMonth, year) : [];
+  const invalidCoverageDays = invalidCoverageMonthList.includes(monthValue);
+  const firstInvalidCoverageMonth = invalidCoverageMonthList[0] ?? null;
   const invalidRoleDraft =
     !roleDraft?.method ||
-    invalidCoverageDays ||
+    invalidCoverageMonthList.length > 0 ||
     (roleDraft.method === 'workload' && roleDraft.activities?.some(isActivityScheduleReversed)) ||
     sourceUnavailable;
 
@@ -1086,8 +1230,8 @@ export default function StaffingMap() {
             ? 'Data HIBRO untuk tahun ajaran ini belum termuat. Tunggu pemuatan ulang otomatis selesai atau buka ulang halaman, lalu simpan lagi.'
             : !roleDraft.canManage
               ? 'Mandat Anda tidak mengizinkan perubahan parameter untuk jabatan ini.'
-              : invalidCoverageDays
-                ? `Perbaiki Tanggal layanan: isi angka tanggal 1–${lastDay} bulan ini, dipisah koma.`
+              : firstInvalidCoverageMonth
+                ? `Perbaiki Tanggal layanan ${academicMonthLabel(year, firstInvalidCoverageMonth)}: isi angka tanggal 1–${monthLastDay(year, firstInvalidCoverageMonth)}, dipisah koma.`
                 : roleDraft.method === 'workload' &&
                     roleDraft.activities?.some(isActivityScheduleReversed)
                   ? 'Perbaiki aktivitas yang bulan selesainya mendahului bulan mulai.'
@@ -1866,6 +2010,7 @@ export default function StaffingMap() {
                   onClick={() => {
                     setParameterError('');
                     setParameterSaved('');
+                    setParameterScope('month');
                     setRoleDraft(detailRole);
                   }}
                   disabled={hibro.loading || writing || sourceUnavailable}
@@ -2099,6 +2244,31 @@ export default function StaffingMap() {
                           >
                             Isi berpola
                           </Button>
+                          {previousPeriod && (
+                            <Tooltip
+                              title={
+                                copySourceAllocations.length
+                                  ? `Salin ${copySourceAllocations.length} alokasi ${previousPeriod.label} ke ${selectedMonthLabel} (angka tanggal sama; bentrok dilewati)`
+                                  : `Belum ada alokasi tercatat pada ${previousPeriod.label}.`
+                              }
+                            >
+                              <span>
+                                <Button
+                                  size="small"
+                                  variant="outlined"
+                                  disabled={
+                                    writing || hibro.loading || !copySourceAllocations.length
+                                  }
+                                  onClick={() => {
+                                    setAllocationResult(null);
+                                    setAllocationDialog({ action: 'copy' });
+                                  }}
+                                >
+                                  Salin bulan sebelumnya
+                                </Button>
+                              </span>
+                            </Tooltip>
+                          )}
                           <Tooltip title={`Hapus alokasi terpilih (${selectedAllocations.length})`}>
                             <span>
                               <IconButton
@@ -2122,15 +2292,38 @@ export default function StaffingMap() {
                           severity={allocationResult.skipped ? 'warning' : 'success'}
                           onClose={() => setAllocationResult(null)}
                         >
-                          {allocationResult.deleted !== undefined
-                            ? `${allocationResult.deleted} alokasi dihapus.`
-                            : `${allocationResult.created} alokasi tersimpan.`}
+                          {allocationResult.copiedFrom
+                            ? `${allocationResult.created} alokasi disalin dari ${allocationResult.copiedFrom.label}.`
+                            : allocationResult.deleted !== undefined
+                              ? `${allocationResult.deleted} alokasi dihapus.`
+                              : allocationResult.updated !== undefined
+                                ? `${allocationResult.updated} alokasi diubah${
+                                    allocationResult.created
+                                      ? `; ${allocationResult.created} alokasi ditambahkan di bulan lain`
+                                      : ''
+                                  }.`
+                                : `${allocationResult.created} alokasi tersimpan.`}
+                          {allocationResult.monthly && allocationResult.monthly.length > 1 && (
+                            <>
+                              {' '}
+                              Rincian:{' '}
+                              {allocationResult.monthly
+                                .map(
+                                  (entry) =>
+                                    `${entry.label}: ${entry.created} dibuat${entry.skipped ? `, ${entry.skipped} dilewati` : ''}`
+                                )
+                                .join('; ')}
+                              .
+                            </>
+                          )}
                           {allocationResult.skipped > 0 && (
                             <>
                               {' '}
                               {allocationResult.deleted !== undefined
                                 ? `${allocationResult.skipped} alokasi dilewati karena sudah berubah, tidak tersedia, atau di luar izin.`
-                                : `${allocationResult.skipped} tanggal dilewati karena sudah tercatat atau ada konflik kapasitas: ${allocationResult.skippedDates.map(allocationDate).join(', ')}.`}
+                                : allocationResult.copiedFrom
+                                  ? `${allocationResult.skipped} alokasi dilewati karena sudah tercatat, konflik kapasitas, atau tanggal tidak ada di bulan tujuan.`
+                                  : `${allocationResult.skipped} tanggal dilewati karena sudah tercatat atau ada konflik kapasitas: ${allocationResult.skippedDates.map(allocationDate).join(', ')}.`}
                             </>
                           )}
                         </Alert>
@@ -2366,6 +2559,16 @@ export default function StaffingMap() {
                   )}
                 </Grid>
                 <Divider />
+                <Tabs
+                  value={parameterScope}
+                  onChange={(event, value) => setParameterScope(value)}
+                  aria-label="Cakupan bulan parameter kebutuhan"
+                  variant="scrollable"
+                  allowScrollButtonsMobile
+                >
+                  <Tab value="month" label={`Bulan terpilih (${selectedMonthLabel})`} />
+                  <Tab value="all" label={`Semua bulan (${academicYear})`} />
+                </Tabs>
                 <StaffingParameterHelp
                   method={roleDraft.method}
                   hibro={hibro.loaded}
@@ -2402,24 +2605,26 @@ export default function StaffingMap() {
                           <MenuItem value="akhwat">Akhwat</MenuItem>
                         </TextField>
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          fullWidth
-                          type="number"
-                          label="Proyeksi jumlah santri"
-                          helperText={`Berlaku untuk ${selectedMonthLabel}; bulan lain diisi saat dibuka. Kosongkan untuk memakai jumlah aktual bila bulan ini bulan berjalan.`}
-                          slotProps={{ htmlInput: { min: 0, step: 1 } }}
-                          value={roleDraft.populationByMonth?.[monthValue] ?? ''}
-                          onChange={(event) =>
-                            updateRoleDraft({
-                              populationByMonth: {
-                                ...roleDraft.populationByMonth,
-                                [monthValue]: parseEditableNumber(event.target.value),
-                              },
-                            })
-                          }
-                        />
-                      </Grid>
+                      {parameterScope === 'month' && (
+                        <Grid size={{ xs: 12, sm: 6 }}>
+                          <TextField
+                            fullWidth
+                            type="number"
+                            label="Proyeksi jumlah santri"
+                            helperText={`Berlaku untuk ${selectedMonthLabel}; isi bulan lain lewat tab "Semua bulan". Kosongkan untuk memakai jumlah aktual bila bulan ini bulan berjalan.`}
+                            slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                            value={roleDraft.populationByMonth?.[monthValue] ?? ''}
+                            onChange={(event) =>
+                              updateRoleDraft({
+                                populationByMonth: {
+                                  ...roleDraft.populationByMonth,
+                                  [monthValue]: parseEditableNumber(event.target.value),
+                                },
+                              })
+                            }
+                          />
+                        </Grid>
+                      )}
                     </>
                   ) : null}
                   {roleDraft.method === 'structural' ? (
@@ -2446,14 +2651,14 @@ export default function StaffingMap() {
                         label="Basis selisih"
                         value={roleDraft.coverageBasis ?? 'service-days'}
                         onChange={(event) => updateRoleDraft({ coverageBasis: event.target.value })}
-                
                       >
                         <MenuItem value="service-days">Per tanggal layanan</MenuItem>
                         <MenuItem value="monthly">Ketersediaan bulanan</MenuItem>
                       </TextField>
                     </Grid>
                   )}
-                  {hibro.loaded &&
+                  {parameterScope === 'month' &&
+                    hibro.loaded &&
                     ['ratio', 'structural'].includes(roleDraft.method) &&
                     roleDraft.coverageBasis !== 'monthly' && (
                       <Grid size={{ xs: 12, sm: 6 }}>
@@ -2489,7 +2694,7 @@ export default function StaffingMap() {
                       />
                     </Grid>
                   )}
-                  {roleDraft.method === 'workload' && (
+                  {parameterScope === 'month' && roleDraft.method === 'workload' && (
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
                         fullWidth
@@ -2509,6 +2714,18 @@ export default function StaffingMap() {
                     </Grid>
                   )}
                 </Grid>
+                {parameterScope === 'all' && (
+                  <StaffingParameterMonths
+                    year={year}
+                    selectedMonth={monthValue}
+                    roleDraft={roleDraft}
+                    hibroLoaded={hibro.loaded}
+                    academicYearLabel={academicYear}
+                    invalidMonths={invalidCoverageMonthList}
+                    onChange={updateRoleDraft}
+                    disabled={writing}
+                  />
+                )}
                 {roleDraft.method === 'workload' && (
                   <StaffingWorkloadFields
                     role={roleDraft}
@@ -2571,6 +2788,7 @@ export default function StaffingMap() {
         <StaffingAllocationForm
           key={selectedAllocation?.id ?? `${detailRole.key}-${calendarYear}-${monthValue}`}
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
+          academicYear={year}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           // Baris lembaga memilih cabang penugasan per tanggal; baris cabang
           // memakai cabangnya sendiri. Pegawai pemegang jabatan tidak disaring
@@ -2580,21 +2798,29 @@ export default function StaffingMap() {
           allocation={selectedAllocation}
           latest={latestAssignment}
           onClose={() => setAllocationDialog(null)}
-          onSave={(data) =>
-            selectedAllocation
-              ? changeAllocation('edit', data)
+          onSave={(data) => {
+            if (selectedAllocation) {
+              return data.dates?.length
+                ? saveAllocationMonths('edit', data)
+                : changeAllocation('edit', data);
+            }
+            const { dates, ...single } = data;
+            // Satu tanggal yang sama dengan tanggal form tetap memakai jalur
+            // lama; selain itu alokasi dibuat untuk seluruh bulan terpilih.
+            return dates?.length && !(dates.length === 1 && dates[0] === data.workDate)
+              ? saveAllocationMonths('add', data)
               : runAction(
                   'allocation-save',
                   crypto.randomUUID(),
                   {
-                    ...data,
-                    branchId: detailRole.branchId ?? data.branchId,
+                    ...single,
+                    branchId: detailRole.branchId ?? single.branchId,
                     jobId: detailRole.jobId,
                   },
                   'hris_staffing_action',
                   true
-                )
-          }
+                );
+          }}
         />
       )}
 
@@ -2602,6 +2828,7 @@ export default function StaffingMap() {
         <StaffingAllocationPatternForm
           key={`${detailRole.key}-${calendarYear}-${monthValue}`}
           period={`${calendarYear}-${String(monthValue).padStart(2, '0')}`}
+          academicYear={year}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           branches={detailRole.branchId == null ? branches : null}
           employees={employeesForRole(detailRole)}
@@ -2631,6 +2858,30 @@ export default function StaffingMap() {
             </Typography>
           </StaffingFormDialog>
         )}
+
+      {allocationDialog?.action === 'copy' && canManageAllocation && previousPeriod && (
+        <StaffingFormDialog
+          title="Salin alokasi bulan sebelumnya?"
+          titleId="staffing-copy-allocation-title"
+          onClose={() => setAllocationDialog(null)}
+          onSubmit={copyPreviousAllocations}
+          submitLabel="Salin alokasi"
+          saving={writing}
+          disabled={hibro.loading}
+          error={allocationDialog.error ?? ''}
+        >
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            {copySourceAllocations.length} alokasi untuk {detailRole.role} · {detailRole.campus}{' '}
+            dari {previousPeriod.label} ({copySourceEmployeeCount} pegawai) akan disalin ke{' '}
+            {selectedMonthLabel}.
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Angka tanggal yang sama dipakai di bulan tujuan. Tanggal yang tidak ada di bulan tujuan,
+            sudah tercatat, atau berkonflik kapasitas dilewati dan dilaporkan setelah simpan.
+            Alokasi yang dibuat tetap dapat diubah atau dihapus.
+          </Typography>
+        </StaffingFormDialog>
+      )}
 
       {allocationDialog?.action === 'delete' && canManageAllocation && (
         <StaffingFormDialog

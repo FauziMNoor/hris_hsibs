@@ -95,7 +95,8 @@ export default function StaffingParameterHelp({ method, hibro, lastDay }) {
                   <Typography component="li" variant="body2">
                     Isi Tanggal layanan dengan tanggal di bulan yang sedang dibuka (1–{lastDay}),
                     dipisahkan koma. Klik ikon (i) di samping kolom Tanggal layanan untuk contoh
-                    pengisian per pola layanan.
+                    pengisian per pola layanan. Untuk mengisi bulan lain sekaligus dalam tahun
+                    ajaran ini, buka tab &quot;Semua bulan&quot;.
                   </Typography>
                 )}
                 {hibro && (method === 'structural' || method === 'ratio') && (

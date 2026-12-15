@@ -1,9 +1,16 @@
 import { useState } from 'react';
 
+import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
+import Checkbox from '@mui/material/Checkbox';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import FormControlLabel from '@mui/material/FormControlLabel';
+
+import { ACADEMIC_MONTHS, academicMonthLabel } from 'src/lib/hris/staffing-scenario';
+import { monthLastDay, allocationDatesForMonths } from 'src/lib/hris/staffing-parameters';
 
 import StaffingFormDialog from './staffing-form-dialog';
 
@@ -11,6 +18,7 @@ export default function StaffingAllocationForm({
   employees,
   branches,
   period,
+  academicYear,
   context,
   allocation,
   latest,
@@ -34,12 +42,19 @@ export default function StaffingAllocationForm({
     allocatedHours: allocation?.allocated_hours ?? latest?.allocated_hours ?? '',
     note: allocation?.source_note ?? latest?.source_note ?? '',
   }));
+  const [selectedMonths, setSelectedMonths] = useState(() => [Number(period.slice(5, 7))]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [year, month] = period.split('-').map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
+  const [, month] = period.split('-').map(Number);
+  const lastDay = monthLastDay(academicYear, month);
   const minDate = allocation ? undefined : `${period}-01`;
   const maxDate = allocation ? undefined : `${period}-${lastDay}`;
+  const day = Number(String(input.workDate).slice(8, 10));
+  // Satu tanggal acuan (hari ke-N) diterapkan ke setiap bulan terpilih.
+  const { dates: monthDates } = allocationDatesForMonths(academicYear, selectedMonths, day);
+  // Mode Ubah: baris yang diedit tetap di tanggalnya; bulan lain hanya dibuatkan
+  // alokasi baru bila belum ada. Mode Tambah: seluruh tanggal terpilih dibuat.
+  const otherDates = allocation ? monthDates.filter((date) => date !== input.workDate) : monthDates;
   // Pegawai pemegang jabatan, unik per orang. Baris lembaga (cabang dipilih
   // per tanggal) tidak menyaring pegawai menurut cabang terpilih.
   const employeeOptions =
@@ -54,12 +69,20 @@ export default function StaffingAllocationForm({
     const { value } = event.target;
     setInput((previous) => ({ ...previous, [field]: value }));
   };
+  const toggleMonth = (value) => (event) => {
+    setSelectedMonths((previous) =>
+      event.target.checked
+        ? ACADEMIC_MONTHS.filter((item) => item === value || previous.includes(item))
+        : previous.filter((item) => item !== value)
+    );
+  };
   const valid =
     (!branches || input.branchId) &&
     selectedEmployee &&
     input.workDate &&
     (!minDate || input.workDate >= minDate) &&
     (!maxDate || input.workDate <= maxDate) &&
+    monthDates.length > 0 &&
     Number(input.capacityHours) > 0 &&
     Number(input.capacityHours) <= 24 &&
     Number(input.allocatedHours) > 0 &&
@@ -78,6 +101,7 @@ export default function StaffingAllocationForm({
         capacityHours: Number(input.capacityHours),
         allocatedHours: Number(input.allocatedHours),
         note: input.note.trim(),
+        dates: otherDates,
       });
       if (saved) onClose();
       else setError('Alokasi gagal disimpan. Muat ulang data lalu coba lagi.');
@@ -201,6 +225,38 @@ export default function StaffingAllocationForm({
           />
         </Grid>
       </Grid>
+      <Stack
+        spacing={1}
+        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5 }}
+      >
+        <Typography variant="subtitle2">Bulan tujuan</Typography>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'repeat(2, minmax(0, 1fr))',
+              sm: 'repeat(3, minmax(0, 1fr))',
+            },
+            columnGap: 1,
+          }}
+        >
+          {ACADEMIC_MONTHS.map((value) => (
+            <FormControlLabel
+              key={value}
+              sx={{ m: 0, minWidth: 0 }}
+              control={
+                <Checkbox
+                  size="small"
+                  checked={selectedMonths.includes(value)}
+                  onChange={toggleMonth(value)}
+                  disabled={saving}
+                />
+              }
+              label={<Typography variant="body2">{academicMonthLabel(academicYear, value)}</Typography>}
+            />
+          ))}
+        </Box>
+      </Stack>
       <TextField
         fullWidth
         multiline

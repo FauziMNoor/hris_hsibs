@@ -80,8 +80,9 @@ export default function StaffingCoverageDaysField({
       >
         <Typography variant="body2">
           Tulis tanggal pada {monthLabel ?? 'bulan yang dibuka'} ketika layanan jabatan ini harus
-          ada petugas bertugas, dipisahkan koma. Nilai hanya berlaku untuk bulan ini; bulan lain
-          diisi saat bulannya dibuka.
+          ada petugas bertugas, dipisahkan koma. Nilai ini berlaku untuk bulan tersebut; untuk
+          mengisi bulan lain sekaligus dalam tahun ajaran, gunakan tab &quot;Semua bulan&quot; pada
+          form parameter.
         </Typography>
         <Box component="ul" sx={{ display: 'grid', gap: 0.75, m: 0, pl: 2.5 }}>
           <Typography component="li" variant="body2">

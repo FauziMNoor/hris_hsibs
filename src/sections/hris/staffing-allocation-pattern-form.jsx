@@ -10,8 +10,14 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
-import { MONTH_LABELS } from 'src/lib/hris/staffing-scenario';
-import { parseExcludedDates, expandAllocationDates } from 'src/lib/hris/allocation-pattern';
+import { academicMonthLabel } from 'src/lib/hris/staffing-scenario';
+import { academicYearBounds } from 'src/lib/hris/staffing-parameters';
+import {
+  groupDatesByMonth,
+  parseExcludedDates,
+  expandAllocationDateRange,
+  MAX_ALLOCATION_RANGE_DATES,
+} from 'src/lib/hris/allocation-pattern';
 
 import StaffingFormDialog from './staffing-form-dialog';
 
@@ -29,23 +35,35 @@ export default function StaffingAllocationPatternForm({
   employees,
   branches,
   period,
+  academicYear,
   context,
   latest,
   onClose,
   onSave,
 }) {
-  const [year, month] = period.split('-').map(Number);
-  const minDate = `${period}-01`;
-  const maxDate = `${period}-${new Date(year, month, 0).getDate()}`;
+  const [calendarYear, month] = period.split('-').map(Number);
+  const minMonthDate = `${period}-01`;
+  const maxMonthDate = `${period}-${new Date(calendarYear, month, 0).getDate()}`;
+  const monthLabel = academicMonthLabel(academicYear, month);
+  const { startDate: academicStart, endDate: academicEnd } = academicYearBounds(academicYear);
+  const scopeOptions = [
+    { value: 'month', label: `Bulan ini (${monthLabel})` },
+    { value: 'rest', label: `Sampai akhir TA (${monthLabel}–Jun ${academicYear + 1})` },
+    {
+      value: 'academic',
+      label: `Seluruh TA (Jul ${academicYear}–Jun ${academicYear + 1})`,
+    },
+  ];
   // Prakisi dari alokasi terakhir jabatan ini: pegawai, cabang, jenis kerja,
-  // jam, dan catatan. Tanggal tetap rentang bulan yang dibuka karena pola
-  // tanggal dan pengecualian adalah parameter baru setiap pengisian.
+  // jam, dan catatan. Tanggal tetap rentang yang dipilih karena pola tanggal
+  // dan pengecualian adalah parameter baru setiap pengisian.
   const [input, setInput] = useState(() => ({
     employeeId: latest?.employee_id ?? '',
     branchId:
       latest && branches?.some((branch) => branch.id === latest.cabang_id) ? latest.cabang_id : '',
-    dateFrom: minDate,
-    dateTo: maxDate,
+    scope: 'month',
+    dateFrom: minMonthDate,
+    dateTo: maxMonthDate,
     workType: latest?.work_type ?? 'FT',
     capacityHours: latest?.capacity_hours ?? '',
     allocatedHours: latest?.allocated_hours ?? '',
@@ -60,28 +78,45 @@ export default function StaffingAllocationPatternForm({
     const { value } = event.target;
     setInput((previous) => ({ ...previous, [field]: value }));
   };
+  const changeScope = (event) => {
+    const scope = event.target.value;
+    setInput((previous) => ({
+      ...previous,
+      scope,
+      dateFrom: scope === 'academic' ? academicStart : minMonthDate,
+      dateTo: scope === 'month' ? maxMonthDate : academicEnd,
+    }));
+  };
 
   const selectedEmployee = employees.some((employee) => employee.id === input.employeeId);
   const excludes = parseExcludedDates(input.excludeDates);
+  const rangeMin = input.scope === 'academic' ? academicStart : minMonthDate;
+  const rangeMax = input.scope === 'month' ? maxMonthDate : academicEnd;
   const dates =
     excludes &&
-    expandAllocationDates({
+    expandAllocationDateRange({
       from: input.dateFrom,
       to: input.dateTo,
       weekdays,
       excludeDates: excludes,
     });
+  const monthGroups = dates ? groupDatesByMonth(dates) : [];
+  const datesWithinBounds =
+    Boolean(dates) && dates.every((date) => date >= rangeMin && date <= rangeMax);
+  const tooManyDates = Boolean(dates) && dates.length > MAX_ALLOCATION_RANGE_DATES;
 
   const valid =
     (!branches || input.branchId) &&
     selectedEmployee &&
-    input.dateFrom >= minDate &&
-    input.dateFrom <= maxDate &&
-    input.dateTo >= minDate &&
-    input.dateTo <= maxDate &&
+    input.dateFrom >= rangeMin &&
+    input.dateFrom <= rangeMax &&
+    input.dateTo >= rangeMin &&
+    input.dateTo <= rangeMax &&
     input.dateFrom <= input.dateTo &&
     excludes !== null &&
     dates !== null &&
+    datesWithinBounds &&
+    !tooManyDates &&
     Number(input.capacityHours) > 0 &&
     Number(input.capacityHours) <= 24 &&
     Number(input.allocatedHours) > 0 &&
@@ -127,8 +162,9 @@ export default function StaffingAllocationPatternForm({
         {context}
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        Isi banyak tanggal sekaligus dengan jam yang sama. Alokasi yang sudah ada untuk pegawai,
-        cabang, dan jabatan yang sama serta tanggal dengan konflik kapasitas akan dilewati.
+        Isi banyak tanggal sekaligus dengan jam yang sama, untuk bulan ini atau lintas bulan dalam
+        satu tahun ajaran. Alokasi yang sudah ada untuk pegawai, cabang, dan jabatan yang sama serta
+        tanggal dengan konflik kapasitas akan dilewati.
       </Typography>
       {branches && (
         <TextField
@@ -169,6 +205,22 @@ export default function StaffingAllocationPatternForm({
           </MenuItem>
         ))}
       </TextField>
+      <TextField
+        select
+        fullWidth
+        required
+        disabled={saving}
+        label="Cakupan bulan"
+        value={input.scope}
+        onChange={changeScope}
+        helperText="Pilih lintas bulan untuk mengisi beberapa bulan sekaligus dalam tahun ajaran ini."
+      >
+        {scopeOptions.map((option) => (
+          <MenuItem key={option.value} value={option.value}>
+            {option.label}
+          </MenuItem>
+        ))}
+      </TextField>
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, sm: 6 }}>
           <TextField
@@ -181,7 +233,7 @@ export default function StaffingAllocationPatternForm({
             onChange={change('dateFrom')}
             slotProps={{
               inputLabel: { shrink: true },
-              htmlInput: { min: minDate, max: maxDate },
+              htmlInput: { min: rangeMin, max: rangeMax },
             }}
           />
         </Grid>
@@ -196,7 +248,7 @@ export default function StaffingAllocationPatternForm({
             onChange={change('dateTo')}
             slotProps={{
               inputLabel: { shrink: true },
-              htmlInput: { min: input.dateFrom || minDate, max: maxDate },
+              htmlInput: { min: rangeMin, max: rangeMax },
             }}
           />
         </Grid>
@@ -306,14 +358,24 @@ export default function StaffingAllocationPatternForm({
         onChange={change('note')}
         slotProps={{ htmlInput: { maxLength: 4000 } }}
       />
-      {dates ? (
+      {dates && datesWithinBounds && !tooManyDates ? (
         <Alert severity="info">
-          Akan mengisi {dates.length} tanggal ({dates[0]} s.d. {dates[dates.length - 1]}) pada{' '}
-          {MONTH_LABELS[month - 1]} {year}.
+          Akan mengisi {dates.length} tanggal
+          {monthGroups.length > 1
+            ? ` pada ${monthGroups.map((entry) => `${entry.label} (${entry.count})`).join(', ')}.`
+            : ` pada ${monthGroups[0]?.label ?? monthLabel}.`}
         </Alert>
       ) : (
         <Alert severity="warning">
-          Pilih rentang dan hari sepekan yang menghasilkan minimal satu tanggal pada bulan ini.
+          {tooManyDates
+            ? `Terlalu banyak tanggal (${dates.length}); maksimal ${MAX_ALLOCATION_RANGE_DATES} tanggal dalam satu tahun ajaran. Persempit rentang atau kurangi hari sepekan.`
+            : dates && !datesWithinBounds
+              ? `Rentang tanggal harus berada dalam ${
+                  input.scope === 'month'
+                    ? `bulan ${monthLabel}`
+                    : `tahun ajaran ${academicYear}/${academicYear + 1}`
+                }.`
+              : 'Pilih rentang dan hari sepekan yang menghasilkan minimal satu tanggal dalam cakupan.'}
         </Alert>
       )}
     </StaffingFormDialog>

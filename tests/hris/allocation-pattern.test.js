@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   latestAllocation,
+  groupDatesByMonth,
   allocationUsageByBranch,
   expandAllocationDates,
+  summarizeAllocationMonths,
   parseExcludedDates,
+  expandAllocationDateRange,
 } from '../../src/lib/hris/allocation-pattern.js';
 
 test('alokasi berpola memilih hari sepekan dan melewati tanggal pengecualian', () => {
@@ -49,4 +52,44 @@ test('rekap cabang menjumlahkan jam dan menghitung pegawai unik per cabang', () 
       { cabangId: 'B', hours: 3.5, days: 1, employees: 1 },
     ]
   );
+});
+
+test('rentang alokasi lintas bulan memakai kalender yang sama dan dibatasi 366 hari', () => {
+  assert.deepEqual(
+    expandAllocationDateRange({
+      from: '2028-02-28',
+      to: '2028-03-02',
+      weekdays: [2],
+    }),
+    ['2028-02-29']
+  );
+  assert.deepEqual(
+    expandAllocationDateRange({
+      from: '2026-07-01',
+      to: '2026-07-31',
+      weekdays: [1],
+    }),
+    ['2026-07-06', '2026-07-13', '2026-07-20', '2026-07-27']
+  );
+  assert.equal(
+    expandAllocationDateRange({ from: '2027-01-01', to: '2028-01-03', weekdays: [1] }),
+    null
+  );
+  assert.equal(
+    expandAllocationDateRange({ from: '2028-03-02', to: '2028-02-28', weekdays: [2] }),
+    null
+  );
+});
+
+test('rekap tanggal per bulan dan hasil simpan berpola mengikuti tanggal yang dikirim', () => {
+  const dates = ['2027-07-05', '2027-07-12', '2027-08-02', '2027-08-09'];
+  assert.deepEqual(groupDatesByMonth(dates), [
+    { key: '2027-07', label: 'Jul 2027', count: 2 },
+    { key: '2027-08', label: 'Agu 2027', count: 2 },
+  ]);
+  assert.deepEqual(summarizeAllocationMonths(dates, ['2027-07-12', '2027-08-09']), [
+    { key: '2027-07', label: 'Jul 2027', created: 1, skipped: 1 },
+    { key: '2027-08', label: 'Agu 2027', created: 1, skipped: 1 },
+  ]);
+  assert.deepEqual(summarizeAllocationMonths(['bukan-tanggal'], []), []);
 });

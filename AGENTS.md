@@ -290,6 +290,40 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       lingkup cabang untuk baris cabang); tanggal tetap rentang bulan yang
       dibuka. 88 unit test, lint, build lulus. Migrasi 18 belum terpasang
       di Supabase; fitur berpola aktif setelah migrasi 17 dan 18 dipasang.
+- [x] Perencanaan multi-bulan (15 Des 2026): (1) form **Ubah parameter
+      kebutuhan** mendapat tab **Bulan terpilih** (perilaku lama) dan
+      **Semua bulan (TA)** (`staffing-parameter-months.jsx`) untuk mengisi
+      proyeksi santri, hari efektif, dan tanggal layanan 12 bulan Juli–Juni
+      sekaligus; salin nilai bulan sumber ke semua bulan, pembentuk tanggal
+      layanan dari pola hari sepekan atau tanggal tetap, validasi akhir bulan
+      per bulan lewat `staffing-parameters.js` (helper murni), lalu simpan
+      lewat RPC 17 yang sama. (2) Migrasi 20
+      `20_staffing_cross_month_allocations.sql` (idempoten, prasyarat 18/19)
+      menambah `hris_staffing_bulk_allocation_range` (1–366 tanggal dalam satu
+      tahun ajaran, urutan advisory lock sama, laporan dibuat/dilewati per
+      tanggal & bulan) dan `hris_staffing_copy_month_allocations` (salin
+      alokasi bulan sebelumnya dengan angka tanggal sama; lewati tanggal tak
+      ada/duplikat/konflik kapasitas). (3) Form **Isi berpola** mendapat
+      cakupan Bulan ini / Sampai akhir TA / Seluruh TA, pratinjau jumlah
+      tanggal per bulan, batas 366 tanggal, dan pesan bila migrasi 20 belum
+      terpasang; rincian jabatan mendapat tombol **Salin bulan sebelumnya**
+      dengan dialog konfirmasi. 100 unit test, lint, build lulus; migrasi
+      00–20 + RPC 20 (lintas bulan, duplikat, konflik, salin, ulang
+      idempoten, sesi belum terverifikasi) diverifikasi di PGlite dengan
+      master tiruan. Migrasi 20 belum terpasang di Supabase; fitur lintas
+      bulan/salin bulan aktif setelah 17–20 dipasang.
+- [x] Bulan tujuan pada form alokasi harian (15 Des 2026): form **Tambah
+      alokasi harian** dan **Ubah alokasi harian** mendapat pilihan 12 bulan
+      tahun ajaran (Juli–Juni). Satu tanggal acuan (hari ke-N) diterapkan ke
+      setiap bulan terpilih; bulan yang tidak memiliki tanggal tersebut
+      dilewati. Mode Tambah memakai
+      `hris_staffing_bulk_allocation_range`; mode Ubah memakai RPC baru
+      `hris_staffing_apply_allocation_range` yang mengubah baris saat ini
+      dengan cek revisi lalu hanya membuat alokasi baru di bulan lain yang
+      belum punya baris. Helper murni `allocationDatesForMonths` di
+      `staffing-parameters.js`; 100 unit test, lint, build lulus. RPC baru
+      diverifikasi di PGlite (ubah lintas bulan, revisi basi, duplikat,
+      tambah). Migrasi 20 belum terpasang di Supabase.
 
 ### Belum selesai
 

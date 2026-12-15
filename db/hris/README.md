@@ -32,6 +32,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `17_staffing_parameters.sql` | Penyimpanan parameter kebutuhan per jabatan dan tahun ajaran | 16 |
 | `18_staffing_pattern_allocations.sql` | Alokasi berpola dan penolakan duplikasi pada Tambah alokasi | 16 |
 | `19_staffing_bulk_delete_allocations.sql` | Hapus alokasi terpilih per bulan dengan pemeriksaan mandat dan revisi | 16 |
+| `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -58,10 +59,46 @@ sesuai cakupan jabatan. Untuk jabatan yang belum punya parameter tersimpan,
 aplikasi tetap memakai parameter dari usulan terakhir yang disetujui, jika ada.
 
 Pasang [`18_staffing_pattern_allocations.sql`](18_staffing_pattern_allocations.sql)
-untuk mengaktifkan **Isi berpola**. Pola berlaku untuk satu pegawai, cabang,
-jabatan, dan bulan. Tanggal yang sudah berisi alokasi pada cakupan yang sama
-atau berkonflik dengan kapasitas harian dilewati dan ditampilkan setelah simpan.
+untuk mengaktifkan **Isi berpola**. Pola satu bulan memakai RPC
+`hris_staffing_bulk_allocation` (satu pegawai, cabang, jabatan, dan bulan; maks.
+31 tanggal). Tanggal yang sudah berisi alokasi pada cakupan yang sama atau
+berkonflik dengan kapasitas harian dilewati dan ditampilkan setelah simpan.
 Alokasi lama diubah lewat **Ubah**, yang memeriksa revisi sebelum menyimpan.
+
+Pasang [`20_staffing_cross_month_allocations.sql`](20_staffing_cross_month_allocations.sql)
+(aman dijalankan ulang) untuk mengaktifkan pengisian alokasi lintas bulan,
+**Isi berpola lintas bulan**, dan **Salin bulan sebelumnya**:
+- `hris_staffing_bulk_allocation_range` menerima 1–366 tanggal dalam satu tahun
+  ajaran (Juli–Juni) untuk satu pegawai/cabang/jabatan; cakupan bulan di form
+  bisa sampai akhir tahun ajaran atau seluruh tahun ajaran. Tanggal yang sudah
+  tercatat atau berkonflik kapasitas harian dilewati dan dilaporkan per bulan.
+  Pengisian satu bulan tetap memakai RPC lama.
+- `hris_staffing_apply_allocation_range` dipakai form **Ubah alokasi harian**
+  saat satu nilai diterapkan ke beberapa bulan: baris yang diedit diubah dengan
+  cek revisi, sedangkan bulan lain hanya dibuatkan alokasi baru bila belum ada
+  (baris lama tidak ditimpa). Tanggal yang sudah tercatat atau berkonflik
+  kapasitas dilewati dan dilaporkan.
+- `hris_staffing_copy_month_allocations` menyalin alokasi jabatan/cabang dari
+  bulan sebelumnya ke bulan berikutnya dalam tahun ajaran yang sama dengan
+  angka tanggal yang sama. Tanggal tujuan yang tidak ada di bulan tujuan, sudah
+  tercatat, berkonflik kapasitas, atau di luar mandat dilewati.
+- Ketiganya memakai mandat `manpower.manage`, isolasi `read committed`, dan
+  urutan advisory lock yang sama dengan RPC Ubah/Isi berpola.
+
+Form **Tambah alokasi harian** dan **Ubah alokasi harian** memiliki pilihan
+**Bulan tujuan** berisi 12 bulan tahun ajaran (Juli–Juni). Satu tanggal acuan
+(hari ke-N) diterapkan ke setiap bulan terpilih; bulan yang tidak memiliki
+tanggal tersebut dilewati. Mode Tambah membuat alokasi di semua bulan terpilih,
+sedangkan mode Ubah mengubah baris yang diedit lalu membuat alokasi baru di
+bulan lain yang belum punya baris.
+
+Form **Ubah parameter kebutuhan** memiliki tab **Semua bulan** untuk mengisi
+proyeksi santri, hari efektif, dan tanggal layanan seluruh bulan tahun ajaran
+sekaligus (tanpa migrasi baru; disimpan lewat RPC 17 yang sama). Tanggal layanan
+dapat dibentuk dari pola hari sepekan atau tanggal tetap lalu ditinjau per
+bulan; validasi akhir bulan berjalan per bulan dan penyimpanan ditolak bila ada
+bulan yang tidak valid. Tab **Bulan terpilih** tetap tersedia dengan perilaku
+lama.
 
 #### Jabatan lembaga (seluruh cabang)
 

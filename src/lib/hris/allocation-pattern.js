@@ -8,6 +8,23 @@ const DAY_MS = 86_400_000;
 const isoWeekday = (date) => ((date.getUTCDay() + 6) % 7) + 1;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+/** Batas aman jumlah tanggal yang diisi sekaligus dalam satu tahun ajaran. */
+export const MAX_ALLOCATION_RANGE_DATES = 366;
 
 function isCalendarDate(value) {
   if (!ISO_DATE.test(value)) return false;
@@ -17,18 +34,20 @@ function isCalendarDate(value) {
 
 /**
  * Daftar tanggal ISO (YYYY-MM-DD) dari rentang + hari sepekan yang dipilih,
- * tanpa tanggal pengecualian. Mengembalikan null bila input tidak valid:
- * rentang terbalik/kosong, lintas bulan, tanpa hari terpilih, atau
- * hasil kosong karena semua tanggal terkecualikan.
+ * tanpa tanggal pengecualian. Rentang boleh lintas bulan (maksimal 366 hari)
+ * untuk pengisian alokasi lintas bulan dalam satu tahun ajaran. Mengembalikan
+ * null bila input tidak valid: rentang terbalik/kosong, terlalu panjang,
+ * tanpa hari terpilih, atau hasil kosong karena semua tanggal terkecualikan.
  *
  * @param {{from?: string, to?: string, weekdays?: Array<number>, excludeDates?: Array<string>}} input
  * @returns {Array<string>|null}
  */
-export function expandAllocationDates({ from, to, weekdays, excludeDates = [] }) {
+export function expandAllocationDateRange({ from, to, weekdays, excludeDates = [] }) {
   if (!isCalendarDate(from) || !isCalendarDate(to)) return null;
-  if (from > to || from.slice(0, 7) !== to.slice(0, 7)) return null;
+  if (from > to) return null;
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
+  if (end - start > 366 * DAY_MS) return null;
 
   const selected = new Set(
     (weekdays ?? []).filter((day) => Number.isInteger(day) && day >= 1 && day <= 7)
@@ -44,6 +63,62 @@ export function expandAllocationDates({ from, to, weekdays, excludeDates = [] })
     if (selected.has(isoWeekday(date)) && !excludes.has(iso)) dates.push(iso);
   }
   return dates.length ? dates : null;
+}
+
+/**
+ * Daftar tanggal ISO dalam satu bulan saja (kontrak lama Isi berpola).
+ * Mengembalikan null bila rentang melewati batas bulan, memakai
+ * `expandAllocationDateRange` untuk memperlakukan kalender yang sama.
+ *
+ * @param {{from?: string, to?: string, weekdays?: Array<number>, excludeDates?: Array<string>}} input
+ * @returns {Array<string>|null}
+ */
+export function expandAllocationDates({ from, to, weekdays, excludeDates = [] }) {
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return null;
+  if (from > to || from.slice(0, 7) !== to.slice(0, 7)) return null;
+  return expandAllocationDateRange({ from, to, weekdays, excludeDates });
+}
+
+const monthLabelOfKey = (key) => {
+  const [year, month] = String(key)
+    .split('-')
+    .map((part) => Number(part));
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return String(key);
+  }
+  return `${MONTH_NAMES[month - 1]} ${year}`;
+};
+
+/** Rekap jumlah tanggal per bulan kalender, urut kronologis. */
+export function groupDatesByMonth(dates = []) {
+  const counts = new Map();
+  for (const value of dates ?? []) {
+    const key = String(value ?? '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(key)) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, count]) => ({ key, label: monthLabelOfKey(key), count }));
+}
+
+/**
+ * Ringkasan hasil simpan alokasi berpola per bulan: jumlah tanggal yang dibuat
+ * dan dilewati (berdasarkan `dates` yang dikirim dan `skippedDates` dari RPC).
+ */
+export function summarizeAllocationMonths(dates = [], skippedDates = []) {
+  const skipped = new Set((skippedDates ?? []).map((value) => String(value)));
+  const groups = new Map();
+  for (const value of dates ?? []) {
+    const iso = String(value ?? '');
+    const key = iso.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(key)) continue;
+    const entry = groups.get(key) ?? { key, label: monthLabelOfKey(key), created: 0, skipped: 0 };
+    if (skipped.has(iso)) entry.skipped += 1;
+    else entry.created += 1;
+    groups.set(key, entry);
+  }
+  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 /** Parsing teks tanggal terpisah koma; null bila ada butir tidak valid. */
