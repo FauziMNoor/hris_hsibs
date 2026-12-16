@@ -324,6 +324,18 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       `staffing-parameters.js`; 100 unit test, lint, build lulus. RPC baru
       diverifikasi di PGlite (ubah lintas bulan, revisi basi, duplikat,
       tambah). Migrasi 20 belum terpasang di Supabase.
+- [x] Hapus alokasi lintas bulan dari rincian jabatan (16 Des 2026): tombol
+      kalender **Bulan bertugas** pada baris alokasi harian membuka
+      `staffing-allocation-months-dialog.jsx` yang menampilkan seluruh bulan
+      alokasi pegawai tersebut pada jabatan/cabang terpilih. Bulan yang
+      dicentang dihapus sekaligus lewat RPC baru
+      `hris_staffing_bulk_delete_allocation_range` di migrasi
+      20 (batas 500 baris per permintaan, cek revisi per baris, mandat
+      `manpower.manage` per cabang, urutan advisory lock sama). Baris basi,
+      di luar izin, atau di luar tahun ajaran dilewati dan dilaporkan; pesan
+      migrasi 20 muncul bila RPC belum terpasang. Diverifikasi di PGlite
+      (lintas bulan, revisi basi, jabatan lembaga, tahun lain, input kosong,
+      anon); lint, 101 unit test, dan build lulus.
 
 ### Belum selesai
 

@@ -32,7 +32,8 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `17_staffing_parameters.sql` | Penyimpanan parameter kebutuhan per jabatan dan tahun ajaran | 16 |
 | `18_staffing_pattern_allocations.sql` | Alokasi berpola dan penolakan duplikasi pada Tambah alokasi | 16 |
 | `19_staffing_bulk_delete_allocations.sql` | Hapus alokasi terpilih per bulan dengan pemeriksaan mandat dan revisi | 16 |
-| `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
+| `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah/hapus lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
+| `21_staffing_allocation_services.sql` | Cakupan layanan jarak jauh per alokasi, terpisah dari lokasi dan jam kerja | 20 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -78,11 +79,17 @@ Pasang [`20_staffing_cross_month_allocations.sql`](20_staffing_cross_month_alloc
   cek revisi, sedangkan bulan lain hanya dibuatkan alokasi baru bila belum ada
   (baris lama tidak ditimpa). Tanggal yang sudah tercatat atau berkonflik
   kapasitas dilewati dan dilaporkan.
+- `hris_staffing_bulk_delete_allocation_range` menghapus alokasi terpilih
+  lintas bulan untuk satu pegawai/jabatan/cabang dalam tahun ajaran. Dipakai
+  dialog **Bulan bertugas** (tombol kalender pada baris alokasi harian) yang
+  menampilkan seluruh bulan alokasi pegawai tersebut dan menghapus bulan-bulan
+  yang dicentang sekaligus. Revisi basi, baris di luar izin/cakupan, atau baris
+  di luar tahun ajaran dilewati dan dilaporkan.
 - `hris_staffing_copy_month_allocations` menyalin alokasi jabatan/cabang dari
   bulan sebelumnya ke bulan berikutnya dalam tahun ajaran yang sama dengan
   angka tanggal yang sama. Tanggal tujuan yang tidak ada di bulan tujuan, sudah
   tercatat, berkonflik kapasitas, atau di luar mandat dilewati.
-- Ketiganya memakai mandat `manpower.manage`, isolasi `read committed`, dan
+- Keempatnya memakai mandat `manpower.manage`, isolasi `read committed`, dan
   urutan advisory lock yang sama dengan RPC Ubah/Isi berpola.
 
 Form **Tambah alokasi harian** dan **Ubah alokasi harian** memiliki pilihan
@@ -91,6 +98,18 @@ Form **Tambah alokasi harian** dan **Ubah alokasi harian** memiliki pilihan
 tanggal tersebut dilewati. Mode Tambah membuat alokasi di semua bulan terpilih,
 sedangkan mode Ubah mengubah baris yang diedit lalu membuat alokasi baru di
 bulan lain yang belum punya baris.
+
+Pasang [`21_staffing_allocation_services.sql`](21_staffing_allocation_services.sql)
+untuk mengaktifkan **Cabang lain yang dilayani** pada form alokasi. Satu baris
+alokasi tetap memiliki satu **Lokasi kerja** dan satu isian jam. Daftar cabang
+opsional mengikuti **Isi berpola**, **Bulan tujuan**, dan **Salin bulan
+sebelumnya**. Alokasi lama tidak memerlukan pengisian ulang.
+
+Di tab **Kebutuhan**, bagian **Dukungan antar cabang** dapat difilter menurut
+cabang yang dilayani. Dukungan hanya ditampilkan jika akun berhak membaca
+lokasi kerja dan cabang tujuan. Penyimpanan memerlukan mandat kelola lokasi
+kerja dan akses ke tujuan yang dipilih. Cakupan layanan tidak menambah
+headcount, jam teralokasi, atau cakupan kehadiran di cabang penerima.
 
 Form **Ubah parameter kebutuhan** memiliki tab **Semua bulan** untuk mengisi
 proyeksi santri, hari efektif, dan tanggal layanan seluruh bulan tahun ajaran

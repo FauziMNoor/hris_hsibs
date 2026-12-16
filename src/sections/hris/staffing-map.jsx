@@ -38,6 +38,7 @@ import {
   latestAllocation,
   allocationUsageByBranch,
   summarizeAllocationMonths,
+  allocationServicesForMonth,
 } from 'src/lib/hris/allocation-pattern';
 import {
   PLAN_LABELS,
@@ -68,6 +69,7 @@ import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
 import StaffingCoverageDaysField from './staffing-coverage-days-field';
 import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
 import StaffingAllocationPatternForm from './staffing-allocation-pattern-form';
+import StaffingAllocationMonthsDialog from './staffing-allocation-months-dialog';
 import StaffingWorkloadFields, { isActivityScheduleReversed } from './staffing-workload-fields';
 
 // ----------------------------------------------------------------------
@@ -97,6 +99,7 @@ const ALL_DIVISIONS = 'Semua bidang';
 // jabatan), hanya muncul saat cabang tertentu dipilih.
 const ALL_SCOPES = 'Semua cabang';
 const MAX_DELETE_ALLOCATIONS = 200;
+const SAVE_ALLOCATION_SERVICES = 'hris_save_staffing_allocation_services';
 // Data HIBRO dianggap basi setelah 5 menit; halaman menyegarkannya otomatis
 // saat tab kembali aktif, tanpa tombol muat ulang.
 const HIBRO_STALE_MS = 5 * 60 * 1000;
@@ -403,7 +406,10 @@ export default function StaffingMap() {
       try {
         const args = { p_year: requestedYear };
         const [data, savedParameters] = await Promise.all([
-          hrisRpc('hris_staffing_workspace', args),
+          hrisRpc('hris_staffing_workspace_with_services', args).catch((error) => {
+            if (error.cause?.code === 'PGRST202') return hrisRpc('hris_staffing_workspace', args);
+            throw error;
+          }),
           hrisRpc('hris_get_staffing_parameters', args).catch((error) => {
             if (error.cause?.code === 'PGRST202') return null;
             throw error;
@@ -479,7 +485,11 @@ export default function StaffingMap() {
           error: '',
           employees: data.employees,
           students: data.students,
-          allocations: data.allocations,
+          allocations: data.allocations.map((allocation) => ({
+            ...allocation,
+            serviceBranchIds: data.allocationServices?.[allocation.id] ?? [],
+          })),
+          allocationServicesAvailable: data.allocationServices != null,
           divisions: data.divisions,
           parametersAvailable: savedParameters !== null,
         });
@@ -917,6 +927,41 @@ export default function StaffingMap() {
     detailRow && detailRole?.canManage && hibro.loaded && !sourceUnavailable;
   const selectedAllocation = allocationDialog?.item;
   const allocationPeriod = `${calendarYear}-${String(monthValue).padStart(2, '0')}`;
+  const serviceBranches = hibro.allocationServicesAvailable ? branches : undefined;
+  const incomingServices = useMemo(() => {
+    if (!serviceBranches) return [];
+
+    const destinationId = branches.find((branch) => branch.name === filter.campus)?.id;
+    const jobNames = new Map(roles.map((role) => [role.jobId, role.role]));
+    const matchingRoles = new Set(scopeMatchedRows.map((row) => row.key));
+    return allocationServicesForMonth(hibro.allocations, allocationPeriod, destinationId)
+      .filter(
+        (entry) =>
+          matchingRoles.has(`${entry.locationId}:${entry.jobId}`) ||
+          matchingRoles.has(`null:${entry.jobId}`)
+      )
+      .map((entry) => ({
+        ...entry,
+        destination: branchNameOf(branches, entry.branchId),
+        origin: branchNameOf(branches, entry.locationId),
+        job: jobNames.get(entry.jobId) ?? '—',
+      }))
+      .sort(
+        (a, b) =>
+          a.destination.localeCompare(b.destination, 'id') ||
+          a.origin.localeCompare(b.origin, 'id') ||
+          a.job.localeCompare(b.job, 'id') ||
+          (a.name ?? '').localeCompare(b.name ?? '', 'id')
+      );
+  }, [
+    allocationPeriod,
+    branches,
+    filter.campus,
+    hibro.allocations,
+    roles,
+    scopeMatchedRows,
+    serviceBranches,
+  ]);
   const previousPeriod = previousAllocationPeriod(year, monthValue);
   const copySourceAllocations =
     previousPeriod && detailRole
@@ -977,6 +1022,43 @@ export default function StaffingMap() {
       setWriting(false);
     }
   };
+  // Hapus seluruh alokasi pegawai/jabatan/cabang pada bulan-bulan terpilih
+  // dari dialog "Bulan bertugas" (bisa lintas bulan dalam satu tahun ajaran).
+  const deleteAllocationMonths = async (items) => {
+    if (writeLock.current || hibro.loading || !canManageAllocation) {
+      throw new Error('Data HIBRO belum siap. Muat ulang halaman lalu coba lagi.');
+    }
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      let result;
+      try {
+        result = await hrisRpc('hris_staffing_bulk_delete_allocation_range', {
+          p_data: {
+            year,
+            jobId: detailRole.jobId,
+            branchId: detailRole.branchId,
+            items: items.map(({ id, revision }) => ({ id, revision })),
+          },
+        });
+      } catch (error) {
+        if (error.cause?.code === 'PGRST202') {
+          throw new Error(
+            'Penghapusan alokasi lintas bulan belum aktif: migrasi 20 (20_staffing_cross_month_allocations.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.'
+          );
+        }
+        throw error;
+      }
+      await loadHibro(year);
+      setAllocationSelection(null);
+      setAllocationDialog(null);
+      setAllocationResult({ ...result, roleKey: detailRole.key, year, month: monthValue });
+      return true;
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
   const copyPreviousAllocations = async (event) => {
     event.preventDefault();
     if (writeLock.current || hibro.loading || !canManageAllocation || !previousPeriod) return;
@@ -1027,7 +1109,9 @@ export default function StaffingMap() {
       action,
       selectedAllocation.id,
       { ...data, revision: selectedAllocation.revision },
-      'hris_staffing_change_allocation',
+      action === 'edit' && serviceBranches
+        ? SAVE_ALLOCATION_SERVICES
+        : 'hris_staffing_change_allocation',
       action === 'edit'
     );
   const saveAllocationPattern = async (payload) => {
@@ -1039,25 +1123,19 @@ export default function StaffingMap() {
     try {
       const branchId = detailRole.branchId ?? payload.branchId;
       const crossMonth = payload.dates.some((date) => date.slice(0, 7) !== allocationPeriod);
+      const data = { ...payload, branchId, jobId: detailRole.jobId, year };
       let result;
       try {
-        result = crossMonth
-          ? await hrisRpc('hris_staffing_bulk_allocation_range', {
-              p_data: {
-                ...payload,
-                branchId,
-                jobId: detailRole.jobId,
-                year,
-                period: allocationPeriod,
-              },
+        result = serviceBranches
+          ? await hrisRpc(SAVE_ALLOCATION_SERVICES, {
+              p_action: crossMonth ? 'range' : 'pattern',
+              p_id: null,
+              p_data: data,
             })
-          : await hrisRpc('hris_staffing_bulk_allocation', {
-              p_data: {
-                ...payload,
-                branchId,
-                jobId: detailRole.jobId,
-              },
-            });
+          : await hrisRpc(
+              crossMonth ? 'hris_staffing_bulk_allocation_range' : 'hris_staffing_bulk_allocation',
+              { p_data: data }
+            );
       } catch (error) {
         if (crossMonth && error.cause?.code === 'PGRST202') {
           throw new Error(
@@ -1098,24 +1176,31 @@ export default function StaffingMap() {
         workType: payload.workType,
         capacityHours: payload.capacityHours,
         allocatedHours: payload.allocatedHours,
+        serviceBranchIds: payload.serviceBranchIds,
         note: payload.note,
       };
       let result;
       try {
-        result =
-          action === 'edit'
-            ? await hrisRpc('hris_staffing_apply_allocation_range', {
-                p_data: {
-                  ...common,
-                  currentId: selectedAllocation.id,
-                  revision: selectedAllocation.revision,
-                  workDate: payload.workDate,
-                  dates: payload.dates,
-                },
-              })
-            : await hrisRpc('hris_staffing_bulk_allocation_range', {
-                p_data: { ...common, dates: payload.dates },
-              });
+        const editing = action === 'edit';
+        const data = {
+          ...common,
+          dates: payload.dates,
+          ...(editing && {
+            currentId: selectedAllocation.id,
+            revision: selectedAllocation.revision,
+            workDate: payload.workDate,
+          }),
+        };
+        result = serviceBranches
+          ? await hrisRpc(SAVE_ALLOCATION_SERVICES, {
+              p_action: editing ? 'edit-range' : 'range',
+              p_id: editing ? selectedAllocation.id : null,
+              p_data: data,
+            })
+          : await hrisRpc(
+              editing ? 'hris_staffing_apply_allocation_range' : 'hris_staffing_bulk_allocation_range',
+              { p_data: data }
+            );
       } catch (error) {
         if (error.cause?.code === 'PGRST202') {
           throw new Error(
@@ -1712,6 +1797,37 @@ export default function StaffingMap() {
                 setDetailKey(key);
               }}
             />
+            {incomingServices.length > 0 && (
+              <Box sx={{ mt: 3 }}>
+                <SectionHeading title="Dukungan antar cabang" />
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Dukungan jarak jauh pada {selectedMonthLabel}. Ketersediaan petugas di lokasi
+                  tetap dihitung dari alokasi pada lokasi kerja.
+                </Typography>
+                <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                  <Table size="small" aria-label="Dukungan antar cabang">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Cabang yang dilayani</TableCell>
+                        <TableCell>Dilayani dari</TableCell>
+                        <TableCell>Jabatan</TableCell>
+                        <TableCell>Pegawai</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {incomingServices.map((entry) => (
+                        <TableRow key={entry.key}>
+                          <TableCell>{entry.destination}</TableCell>
+                          <TableCell>{entry.origin}</TableCell>
+                          <TableCell>{entry.job}</TableCell>
+                          <TableCell>{entry.name ?? '—'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
+            )}
           </StaffingPanel>
 
           <StaffingPanel id="usulan" active={tab === 'usulan'}>
@@ -2398,9 +2514,10 @@ export default function StaffingMap() {
                                 </TableCell>
                               )}
                               <TableCell>Tanggal</TableCell>
-                              {detailRole.branchId == null && <TableCell>Cabang</TableCell>}
+                              {detailRole.branchId == null && <TableCell>Lokasi kerja</TableCell>}
                               <TableCell>Pegawai</TableCell>
                               <TableCell>Jam alokasi</TableCell>
+                              {serviceBranches && <TableCell>Cabang yang dilayani</TableCell>}
                               <TableCell>Sumber</TableCell>
                               {canManageAllocation && <TableCell align="right">Aksi</TableCell>}
                             </TableRow>
@@ -2445,12 +2562,35 @@ export default function StaffingMap() {
                                 <TableCell>
                                   {item.allocated_hours} · {item.work_type}
                                 </TableCell>
+                                {serviceBranches && (
+                                  <TableCell>
+                                    {item.serviceBranchIds
+                                      ?.map((id) => branchNameOf(branches, id))
+                                      .join(', ') || '—'}
+                                  </TableCell>
+                                )}
                                 <TableCell sx={{ overflowWrap: 'anywhere' }}>
                                   {item.source_note}
                                 </TableCell>
                                 {canManageAllocation && (
                                   <TableCell align="right">
                                     <Stack direction="row" justifyContent="flex-end" spacing={0.5}>
+                                      <Tooltip title="Bulan bertugas">
+                                        <IconButton
+                                          size="small"
+                                          aria-label={`Lihat bulan bertugas ${item.name ?? item.employee_id}`}
+                                          disabled={writing || hibro.loading || item.revision == null}
+                                          onClick={() =>
+                                            setAllocationDialog({
+                                              action: 'months',
+                                              employeeId: item.employee_id,
+                                              employeeName: item.name ?? item.employee_id,
+                                            })
+                                          }
+                                        >
+                                          <Iconify icon="mingcute:calendar-month-line" />
+                                        </IconButton>
+                                      </Tooltip>
                                       <Button
                                         size="small"
                                         disabled={writing || hibro.loading || item.revision == null}
@@ -2794,6 +2934,8 @@ export default function StaffingMap() {
           // memakai cabangnya sendiri. Pegawai pemegang jabatan tidak disaring
           // per cabang (dinas lintas cabang).
           branches={detailRole.branchId == null ? branches : null}
+          fixedLocationId={detailRole.branchId}
+          serviceBranches={serviceBranches}
           employees={employeesForRole(detailRole)}
           allocation={selectedAllocation}
           latest={latestAssignment}
@@ -2817,7 +2959,7 @@ export default function StaffingMap() {
                     branchId: detailRole.branchId ?? single.branchId,
                     jobId: detailRole.jobId,
                   },
-                  'hris_staffing_action',
+                   serviceBranches ? SAVE_ALLOCATION_SERVICES : 'hris_staffing_action',
                   true
                 );
           }}
@@ -2831,10 +2973,28 @@ export default function StaffingMap() {
           academicYear={year}
           context={`${detailRole.role} · ${detailRole.campus} · ${selectedMonthLabel}`}
           branches={detailRole.branchId == null ? branches : null}
+          fixedLocationId={detailRole.branchId}
+          serviceBranches={serviceBranches}
           employees={employeesForRole(detailRole)}
           latest={latestAssignment}
           onClose={() => setAllocationDialog(null)}
           onSave={saveAllocationPattern}
+        />
+      )}
+
+      {allocationDialog?.action === 'months' && canManageAllocation && (
+        <StaffingAllocationMonthsDialog
+          year={year}
+          allocations={(hibro.allocations ?? []).filter(
+            (item) =>
+              item.employee_id === allocationDialog.employeeId &&
+              item.jabatan_id === detailRole.jobId &&
+              (detailRole.branchId == null || item.cabang_id === detailRole.branchId)
+          )}
+          context={`${allocationDialog.employeeName} · ${detailRole.role} · ${detailRole.campus}`}
+          saving={writing}
+          onClose={() => setAllocationDialog(null)}
+          onDelete={deleteAllocationMonths}
         />
       )}
 

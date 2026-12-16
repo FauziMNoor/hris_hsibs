@@ -20,6 +20,7 @@ import {
 } from 'src/lib/hris/allocation-pattern';
 
 import StaffingFormDialog from './staffing-form-dialog';
+import StaffingServiceBranchesField from './staffing-service-branches-field';
 
 const WEEKDAYS = [
   [1, 'Senin'],
@@ -34,6 +35,8 @@ const WEEKDAYS = [
 export default function StaffingAllocationPatternForm({
   employees,
   branches,
+  serviceBranches,
+  fixedLocationId,
   period,
   academicYear,
   context,
@@ -60,7 +63,9 @@ export default function StaffingAllocationPatternForm({
   const [input, setInput] = useState(() => ({
     employeeId: latest?.employee_id ?? '',
     branchId:
-      latest && branches?.some((branch) => branch.id === latest.cabang_id) ? latest.cabang_id : '',
+      !serviceBranches && latest && branches?.some((branch) => branch.id === latest.cabang_id)
+        ? latest.cabang_id
+        : '',
     scope: 'month',
     dateFrom: minMonthDate,
     dateTo: maxMonthDate,
@@ -69,6 +74,7 @@ export default function StaffingAllocationPatternForm({
     allocatedHours: latest?.allocated_hours ?? '',
     excludeDates: '',
     note: latest?.source_note ?? '',
+    serviceBranchIds: [],
   }));
   const [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]);
   const [saving, setSaving] = useState(false);
@@ -76,7 +82,14 @@ export default function StaffingAllocationPatternForm({
 
   const change = (field) => (event) => {
     const { value } = event.target;
-    setInput((previous) => ({ ...previous, [field]: value }));
+    setInput((previous) => ({
+      ...previous,
+      [field]: value,
+      serviceBranchIds:
+        field === 'branchId'
+          ? previous.serviceBranchIds.filter((id) => id !== value)
+          : previous.serviceBranchIds,
+    }));
   };
   const changeScope = (event) => {
     const scope = event.target.value;
@@ -132,6 +145,7 @@ export default function StaffingAllocationPatternForm({
       await onSave({
         employeeId: input.employeeId,
         branchId: input.branchId || null,
+        serviceBranchIds: input.serviceBranchIds,
         workType: input.workType,
         capacityHours: Number(input.capacityHours),
         allocatedHours: Number(input.allocatedHours),
@@ -171,7 +185,7 @@ export default function StaffingAllocationPatternForm({
           select
           fullWidth
           required
-          label="Cabang penugasan"
+          label="Lokasi kerja"
           value={input.branchId}
           onChange={change('branchId')}
           disabled={saving}
@@ -182,6 +196,15 @@ export default function StaffingAllocationPatternForm({
             </MenuItem>
           ))}
         </TextField>
+      )}
+      {serviceBranches && (
+        <StaffingServiceBranchesField
+          branches={serviceBranches}
+          locationId={fixedLocationId ?? input.branchId}
+          value={input.serviceBranchIds}
+          onChange={(serviceBranchIds) => setInput((previous) => ({ ...previous, serviceBranchIds }))}
+          disabled={saving}
+        />
       )}
       <TextField
         select

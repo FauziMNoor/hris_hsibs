@@ -13,10 +13,13 @@ import { ACADEMIC_MONTHS, academicMonthLabel } from 'src/lib/hris/staffing-scena
 import { monthLastDay, allocationDatesForMonths } from 'src/lib/hris/staffing-parameters';
 
 import StaffingFormDialog from './staffing-form-dialog';
+import StaffingServiceBranchesField from './staffing-service-branches-field';
 
 export default function StaffingAllocationForm({
   employees,
   branches,
+  serviceBranches,
+  fixedLocationId,
   period,
   academicYear,
   context,
@@ -33,7 +36,7 @@ export default function StaffingAllocationForm({
     // Baris lembaga memilih cabang penugasan; baris cabang memakai cabangnya.
     branchId:
       allocation?.cabang_id ??
-      (latest && branches?.some((branch) => branch.id === latest.cabang_id)
+      (!serviceBranches && latest && branches?.some((branch) => branch.id === latest.cabang_id)
         ? latest.cabang_id
         : ''),
     workDate: allocation?.work_date ?? `${period}-01`,
@@ -41,6 +44,7 @@ export default function StaffingAllocationForm({
     capacityHours: allocation?.capacity_hours ?? latest?.capacity_hours ?? '',
     allocatedHours: allocation?.allocated_hours ?? latest?.allocated_hours ?? '',
     note: allocation?.source_note ?? latest?.source_note ?? '',
+    serviceBranchIds: allocation?.serviceBranchIds ?? [],
   }));
   const [selectedMonths, setSelectedMonths] = useState(() => [Number(period.slice(5, 7))]);
   const [saving, setSaving] = useState(false);
@@ -67,7 +71,14 @@ export default function StaffingAllocationForm({
   const selectedEmployee = employeeOptions.some((employee) => employee.id === input.employeeId);
   const change = (field) => (event) => {
     const { value } = event.target;
-    setInput((previous) => ({ ...previous, [field]: value }));
+    setInput((previous) => ({
+      ...previous,
+      [field]: value,
+      serviceBranchIds:
+        field === 'branchId'
+          ? previous.serviceBranchIds.filter((id) => id !== value)
+          : previous.serviceBranchIds,
+    }));
   };
   const toggleMonth = (value) => (event) => {
     setSelectedMonths((previous) =>
@@ -130,7 +141,7 @@ export default function StaffingAllocationForm({
           select
           fullWidth
           required
-          label="Cabang penugasan"
+          label="Lokasi kerja"
           value={input.branchId}
           onChange={change('branchId')}
           disabled={saving || Boolean(allocation)}
@@ -141,6 +152,15 @@ export default function StaffingAllocationForm({
             </MenuItem>
           ))}
         </TextField>
+      )}
+      {serviceBranches && (
+        <StaffingServiceBranchesField
+          branches={serviceBranches}
+          locationId={fixedLocationId ?? input.branchId}
+          value={input.serviceBranchIds}
+          onChange={(serviceBranchIds) => setInput((previous) => ({ ...previous, serviceBranchIds }))}
+          disabled={saving}
+        />
       )}
       <TextField
         select

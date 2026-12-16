@@ -9,7 +9,9 @@ import {
   summarizeAllocationMonths,
   parseExcludedDates,
   expandAllocationDateRange,
+  allocationServicesForMonth,
 } from '../../src/lib/hris/allocation-pattern.js';
+import { computeRoleRow } from '../../src/lib/hris/staffing-scenario.js';
 
 test('alokasi berpola memilih hari sepekan dan melewati tanggal pengecualian', () => {
   const dates = expandAllocationDates({
@@ -52,6 +54,37 @@ test('rekap cabang menjumlahkan jam dan menghitung pegawai unik per cabang', () 
       { cabangId: 'B', hours: 3.5, days: 1, employees: 1 },
     ]
   );
+});
+
+test('layanan jarak jauh mengikuti filter tujuan tanpa menambah jam atau petugas di sana', () => {
+  const assignment = {
+    employee_id: 'pegawai',
+    cabang_id: 'pusat',
+    jabatan_id: 'jabatan',
+    work_date: '2026-09-01',
+    capacity_hours: 8,
+    allocated_hours: 8,
+    serviceBranchIds: ['bekasi', 'sukabumi'],
+  };
+  const allocations = [
+    assignment,
+    { ...assignment, work_date: '2026-09-02' },
+    { ...assignment, work_date: '2026-10-01', serviceBranchIds: ['cabang-lain'] },
+  ];
+  assert.deepEqual(
+    allocationServicesForMonth(allocations, '2026-09').map(({ branchId }) => branchId),
+    ['bekasi', 'sukabumi']
+  );
+  assert.equal(allocationServicesForMonth(allocations, '2026-09', 'bekasi').length, 1);
+
+  const role = { year: 2026, jobId: 'jabatan', method: 'structural', formation: 1 };
+  const context = { hibro: { loaded: true, allocations: [assignment] } };
+  const pooled = computeRoleRow({ ...role, branchId: null }, 9, context);
+  const receiving = computeRoleRow({ ...role, branchId: 'bekasi' }, 9, context);
+  assert.equal(pooled.available, 1);
+  assert.equal(pooled.allocatedHours, 8);
+  assert.equal(receiving.available, null);
+  assert.equal(receiving.allocatedHours, 0);
 });
 
 test('rentang alokasi lintas bulan memakai kalender yang sama dan dibatasi 366 hari', () => {

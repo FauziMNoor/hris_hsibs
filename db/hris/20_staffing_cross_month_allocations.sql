@@ -1,15 +1,18 @@
--- Tiga RPC baru untuk pengisian alokasi lintas bulan dalam satu tahun ajaran:
+-- Empat RPC baru untuk pengisian dan penghapusan alokasi lintas bulan dalam
+-- satu tahun ajaran:
 -- 1. `hris_staffing_bulk_allocation_range` — alokasi berpola (satu pegawai,
 --    cabang, dan jabatan) untuk 1–366 tanggal dalam tahun ajaran yang dipilih.
 --    Tanggal yang sudah tercatat atau berkonflik kapasitas harian dilewati.
 -- 2. `hris_staffing_apply_allocation_range` — dipakai form Ubah alokasi saat
 --    satu nilai diterapkan ke beberapa bulan: baris yang diedit diubah dengan
 --    cek revisi, bulan lain hanya dibuatkan alokasi baru bila belum ada.
--- 3. `hris_staffing_copy_month_allocations` — salin alokasi jabatan/cabang dari
+-- 3. `hris_staffing_bulk_delete_allocation_range` — hapus alokasi terpilih
+--    lintas bulan untuk satu pegawai/jabatan/cabang dengan cek revisi.
+-- 4. `hris_staffing_copy_month_allocations` — salin alokasi jabatan/cabang dari
 --    satu bulan ke bulan berikutnya dalam tahun ajaran yang sama dengan angka
 --    tanggal yang sama. Tanggal yang tidak ada di bulan tujuan, sudah tercatat,
 --    atau berkonflik kapasitas dilewati.
--- Ketiganya memeriksa mandat `manpower.manage` per cabang, memakai kunci
+-- Keempatnya memeriksa mandat `manpower.manage` per cabang, memakai kunci
 -- advisory berurutan seperti RPC Ubah/Isi berpola, dan mengandalkan trigger
 -- audit tabel alokasi. Dapat dijalankan ulang (create or replace) tanpa
 -- mengubah data tersimpan. Prasyarat: migrasi 18 dan 19.
@@ -345,6 +348,81 @@ begin
 end;
 $$;
 
+-- Hapus alokasi terpilih lintas bulan dalam satu tahun ajaran. Daftar item
+-- berasal dari dialog "Bulan bertugas" (per pegawai/jabatan/cabang).
+create or replace function hris.hris_staffing_bulk_delete_allocation_range(p_data jsonb)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_year integer := (p_data->>'year')::integer;
+  v_job uuid := (p_data->>'jobId')::uuid;
+  v_branch uuid := (p_data->>'branchId')::uuid;
+  v_items jsonb := p_data->'items';
+  v_year_start date;
+  v_year_end date;
+  v_deleted integer := 0;
+  v_row record;
+begin
+  if not coalesce(hris.hris_session_verified(), false) then
+    raise exception 'hris: sesi belum terverifikasi' using errcode = '42501';
+  end if;
+  perform hris.hris_require_permission('manpower.manage', v_branch);
+  if not coalesce(v_year between 1900 and 9999, false) then
+    raise exception 'hris: tahun ajaran penghapusan tidak valid' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from public.jabatan j
+    where j.id = v_job and (j.cabang_id is null or j.cabang_id = v_branch)
+  ) then
+    raise exception 'hris: jabatan atau cakupan penghapusan tidak valid' using errcode = '22023';
+  end if;
+  if jsonb_typeof(v_items) is distinct from 'array' then
+    raise exception 'hris: daftar alokasi yang dihapus harus berupa array' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_items) not between 1 and 500 or exists (
+    select 1 from jsonb_array_elements(v_items) as items(item)
+    where jsonb_typeof(item) <> 'object'
+      or not coalesce((item->>'id') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false)
+      or not coalesce((item->>'revision') ~ '^[1-9][0-9]{0,9}$', false)
+  ) then
+    raise exception 'hris: pilih 1–500 catatan dengan ID dan revisi yang valid'
+      using errcode = '22023';
+  end if;
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'hris: penghapusan alokasi memerlukan isolasi read committed';
+  end if;
+
+  v_year_start := make_date(v_year, 7, 1);
+  v_year_end := make_date(v_year + 1, 7, 1);
+  -- Urutan kunci sama dengan RPC Ubah/Isi berpola. Revisi dicek lagi lewat
+  -- DELETE setelah mendapatkan kunci, untuk melewati catatan basi.
+  for v_row in
+    select a.id, (item->>'revision')::bigint as revision,
+      hashtextextended('hris:day:' || a.employee_id::text || ':' || a.work_date::text, 0)
+        as lock_key
+    from jsonb_array_elements(v_items) as items(item)
+    join hris.hris_staffing_day_allocations a on a.id = (item->>'id')::uuid
+    where a.jabatan_id = v_job
+      and (v_branch is null or a.cabang_id = v_branch)
+      and a.work_date >= v_year_start and a.work_date < v_year_end
+    order by lock_key, a.id
+  loop
+    perform pg_advisory_xact_lock(v_row.lock_key);
+    delete from hris.hris_staffing_day_allocations a
+    where a.id = v_row.id and a.revision = v_row.revision
+      and hris.hris_has_permission('manpower.manage', a.cabang_id);
+    if found then v_deleted := v_deleted + 1; end if;
+  end loop;
+
+  return jsonb_build_object(
+    'deleted', v_deleted,
+    'skipped', jsonb_array_length(v_items) - v_deleted
+  );
+end;
+$$;
+
 create or replace function hris.hris_staffing_copy_month_allocations(p_data jsonb)
 returns jsonb
 language plpgsql security definer
@@ -474,10 +552,12 @@ $$;
 
 revoke all on function hris.hris_staffing_bulk_allocation_range(jsonb),
   hris.hris_staffing_apply_allocation_range(jsonb),
+  hris.hris_staffing_bulk_delete_allocation_range(jsonb),
   hris.hris_staffing_copy_month_allocations(jsonb)
   from public, anon;
 grant execute on function hris.hris_staffing_bulk_allocation_range(jsonb),
   hris.hris_staffing_apply_allocation_range(jsonb),
+  hris.hris_staffing_bulk_delete_allocation_range(jsonb),
   hris.hris_staffing_copy_month_allocations(jsonb)
   to authenticated;
 
