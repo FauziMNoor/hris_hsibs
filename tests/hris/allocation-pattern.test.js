@@ -9,7 +9,6 @@ import {
   summarizeAllocationMonths,
   parseExcludedDates,
   expandAllocationDateRange,
-  allocationServicesForMonth,
 } from '../../src/lib/hris/allocation-pattern.js';
 import { computeRoleRow } from '../../src/lib/hris/staffing-scenario.js';
 
@@ -56,7 +55,7 @@ test('rekap cabang menjumlahkan jam dan menghitung pegawai unik per cabang', () 
   );
 });
 
-test('layanan jarak jauh mengikuti filter tujuan tanpa menambah jam atau petugas di sana', () => {
+test('jabatan lintas cabang menghitung pegawai unik tanpa menambah kapasitas cabang lain', () => {
   const assignment = {
     employee_id: 'pegawai',
     cabang_id: 'pusat',
@@ -66,16 +65,6 @@ test('layanan jarak jauh mengikuti filter tujuan tanpa menambah jam atau petugas
     allocated_hours: 8,
     serviceBranchIds: ['bekasi', 'sukabumi'],
   };
-  const allocations = [
-    assignment,
-    { ...assignment, work_date: '2026-09-02' },
-    { ...assignment, work_date: '2026-10-01', serviceBranchIds: ['cabang-lain'] },
-  ];
-  assert.deepEqual(
-    allocationServicesForMonth(allocations, '2026-09').map(({ branchId }) => branchId),
-    ['bekasi', 'sukabumi']
-  );
-  assert.equal(allocationServicesForMonth(allocations, '2026-09', 'bekasi').length, 1);
 
   const role = { year: 2026, jobId: 'jabatan', method: 'structural', formation: 1 };
   const context = { hibro: { loaded: true, allocations: [assignment] } };

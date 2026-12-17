@@ -33,7 +33,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `18_staffing_pattern_allocations.sql` | Alokasi berpola dan penolakan duplikasi pada Tambah alokasi | 16 |
 | `19_staffing_bulk_delete_allocations.sql` | Hapus alokasi terpilih per bulan dengan pemeriksaan mandat dan revisi | 16 |
 | `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah/hapus lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
-| `21_staffing_allocation_services.sql` | Cakupan layanan jarak jauh per alokasi, terpisah dari lokasi dan jam kerja | 20 |
+| `21_staffing_allocation_services.sql` | Cakupan tugas per alokasi (cabang yang dilayani tanpa penempatan), terpisah dari lokasi dan jam kerja | 20 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -105,11 +105,10 @@ alokasi tetap memiliki satu **Lokasi kerja** dan satu isian jam. Daftar cabang
 opsional mengikuti **Isi berpola**, **Bulan tujuan**, dan **Salin bulan
 sebelumnya**. Alokasi lama tidak memerlukan pengisian ulang.
 
-Di tab **Kebutuhan**, bagian **Dukungan antar cabang** dapat difilter menurut
-cabang yang dilayani. Dukungan hanya ditampilkan jika akun berhak membaca
-lokasi kerja dan cabang tujuan. Penyimpanan memerlukan mandat kelola lokasi
-kerja dan akses ke tujuan yang dipilih. Cakupan layanan tidak menambah
-headcount, jam teralokasi, atau cakupan kehadiran di cabang penerima.
+Cabang layanan hanya terlihat oleh akun yang berhak membaca lokasi kerja dan
+cabang tujuannya. Penyimpanan memerlukan mandat kelola lokasi kerja dan akses
+ke tujuan yang dipilih. Cakupan layanan tidak menambah headcount, jam
+teralokasi, atau cakupan kehadiran di cabang penerima.
 
 Form **Ubah parameter kebutuhan** memiliki tab **Semua bulan** untuk mengisi
 proyeksi santri, hari efektif, dan tanggal layanan seluruh bulan tahun ajaran
@@ -119,22 +118,26 @@ bulan; validasi akhir bulan berjalan per bulan dan penyimpanan ditolak bila ada
 bulan yang tidak valid. Tab **Bulan terpilih** tetap tersedia dengan perilaku
 lama.
 
-#### Jabatan lembaga (seluruh cabang)
+#### Jabatan lintas cabang (master tanpa cabang)
 
 Jabatan HIBRO tanpa cabang (`jabatan.cabang_id NULL`, mis. Direktur Pendidikan)
-ditampilkan sebagai **satu baris "Seluruh lembaga"** — tidak diduplikasi per
-cabang. Baris itu hanya terlihat oleh akun yang cakupan cabangnya lengkap
-(mandat dengan cabang kosong). Usulannya ber-cakupan lembaga dan hanya dapat
-dibuat/dikelola dengan mandat lembaga; jabatan yang melekat pada cabang tertentu
-ditolak untuk cakupan lembaga. Rasio baris lembaga memakai total santri seluruh
-cabang dalam cakupan.
+tidak diduplikasi per cabang. Di matriks dan tabel kebutuhan, formasi jabatan
+itu muncul **dua sisi**: pada cabang lokasi kerja pegawai maupun cabang dalam
+cakupan tugasnya (dilayani tanpa penempatan). Nama jabatan pada rincian
+matriks dapat diklik untuk membuka dialog rincian jabatan — chip lokasi
+kerja/cakupan tugas, jam teralokasi bulan berjalan, rata-rata jam/hari
+tercatat, dan tabel alokasi harian ada di sana. Baris total tetap menghitung
+jabatan sekali; sebelum ada alokasi, jabatan belum menempel
+ke cabang mana pun (label "Belum ada lokasi kerja") dan hanya tercatat di
+total. Rincian jabatan menampilkan lokasi kerja dan cabang layanan jarak
+jauh bulan terpilih.
 
-Alokasi harian jabatan lembaga **tetap dicatat per cabang** (fakta penugasan
-tanggal itu) dengan syarat pegawai tertaut ke cabang tersebut melalui
-`kepegawaian_cabang` di HIBRO. Tautkan pegawai lembaga ke setiap cabang yang
-dilayani supaya bisa dialokasikan di sana; pengaman kapasitas harian lintas
-cabang tetap berlaku. Baris lembaga mengagregasi alokasi seluruh cabang untuk
-jabatan itu dengan pegawai dihitung unik.
+Alokasi harian jabatan lintas cabang **tetap dicatat per cabang** (fakta
+penugasan tanggal itu) dengan syarat pegawai tertaut ke cabang tersebut
+melalui `kepegawaian_cabang` di HIBRO. Tautkan pegawai ke setiap cabang
+tempat ia bertugas supaya bisa dialokasikan di sana; pengaman kapasitas
+harian lintas cabang tetap berlaku, dan pegawai dihitung unik saat
+dijumlahkan antarcabang.
 
 Untuk proyek uji, gunakan mandat `manpower.manage` bagi penyusun,
 `manpower.review` bagi peninjau, `manpower.approve` bagi penyetuju, dan
@@ -143,7 +146,12 @@ tidak dapat meninjau atau menyetujui usulannya sendiri. Pencatatan alokasi dan
 penautan kandidat juga memerlukan `manpower.manage`. Tombol **Ubah** dan **Hapus**
 alokasi di rincian jabatan memakai mandat yang sama, termasuk untuk akun admin
 dan superadmin. Penghapusan meminta konfirmasi, mengeluarkan alokasi dari
-perhitungan, dan menyimpan data sebelumnya di audit HRIS.
+perhitungan, dan menyimpan data sebelumnya di audit HRIS. Di UI
+`/dashboard/perencanaan-pegawai`, kontrol tulis hanya dirender bagi pemegang
+mandat terkait (tombol/aksi yang tidak menjadi hak akun disembunyikan, kolom
+Tindakan/Aksi kosong tidak ditampilkan); akun tanpa mandat tulis apa pun
+mendapat chip **Hanya lihat**. RPC tetap memeriksa mandat di server sebagai
+penjaga akhir.
 
 #### Aktifkan Pengaturan Mandat
 

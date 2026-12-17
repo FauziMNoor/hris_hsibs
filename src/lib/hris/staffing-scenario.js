@@ -15,7 +15,7 @@ import { projectMonthly, requiredByRatio, academicMonthIndex } from './calc/manp
 
 export { academicMonthIndex };
 
-export const ALL_BRANCHES_CAMPUS = 'Seluruh lembaga';
+export const ALL_BRANCHES_CAMPUS = 'Tanpa cabang khusus';
 
 export const MONTH_LABELS = [
   'Jan',
@@ -731,22 +731,31 @@ export function monthlySeries(rows) {
  * cabang membawa rincian `jobs` (baris jabatan, urut nama) dengan sel
  * bulanannya sendiri untuk tampilan yang dapat diperluas.
  *
- * Jabatan HIBRO tanpa cabang (`campus === ALL_BRANCHES_CAMPUS`, mis. master
- * jabatan global yang dipakai sama di setiap cabang) diberlakukan ke semua
- * cabang dalam daftar, sehingga rincian jabatan tiap cabang memuat jabatan
- * bersama itu. Baris total menjumlahkan baris cabang yang tampil; baris di
- * luar daftar `campuses` tidak dihitung.
+ * Jabatan tanpa cabang master mengikuti `campusNames` barisnya — daftar
+ * cabang lokasi kerja dan cakupan tugas dari alokasi — sehingga tampil di
+ * kedua sisi: cabang tempat pegawai bertugas maupun cabang yang dilayani
+ * tanpa penempatan. Baris total menghitung setiap jabatan sekali; jabatan
+ * yang belum punya alokasi (`campusNames` kosong) hanya masuk total dan
+ * dilaporkan lewat `unattributed`.
  */
 export function campusNeedMatrix(rows, campuses = []) {
-  const shared = rows.filter((row) => row.campus === ALL_BRANCHES_CAMPUS);
-  const byCampus = new Map();
+  const namesOf = (row) =>
+    row.campusNames ?? (row.campus === ALL_BRANCHES_CAMPUS ? [] : [row.campus]);
+  const byCampus = new Map(campuses.map((campus) => [campus, []]));
+  const counted = [];
+  let unattributed = 0;
   for (const row of rows) {
-    if (row.campus === ALL_BRANCHES_CAMPUS) continue;
-    const group = byCampus.get(row.campus) ?? [];
-    group.push(row);
-    byCampus.set(row.campus, group);
+    const names = namesOf(row).filter((name) => campuses.includes(name));
+    if (names.length) {
+      counted.push(row);
+      for (const name of names) byCampus.get(name).push(row);
+    } else if (namesOf(row).length === 0) {
+      // Jabatan belum dialokasikan ke cabang mana pun: tetap dihitung
+      // total, tetapi tidak menempel pada baris cabang mana pun.
+      counted.push(row);
+      unattributed += 1;
+    }
   }
-  const groupOf = (campus) => [...(byCampus.get(campus) ?? []), ...shared];
   const cellsOf = (group) =>
     ACADEMIC_MONTHS.map((month) => ({
       ...partialSum(group.map((row) => row.needByMonth?.[month - 1] ?? null)),
@@ -755,16 +764,24 @@ export function campusNeedMatrix(rows, campuses = []) {
   const jobsOf = (group) =>
     [...group]
       .sort((a, b) => a.role.localeCompare(b.role, 'id') || a.key.localeCompare(b.key))
-      .map((row) => ({ key: row.key, role: row.role, cells: cellsOf([row]) }));
-  const groups = campuses.map((campus) => groupOf(campus));
+      .map((row) => ({
+        key: row.key,
+        role: row.role,
+        cells: cellsOf([row]),
+        locationIds: [...new Set((row.assignments ?? []).map((item) => item.cabang_id))],
+        serviceBranchIds: [
+          ...new Set((row.assignments ?? []).flatMap((item) => item.serviceBranchIds ?? [])),
+        ],
+      }));
   return {
     months: ACADEMIC_MONTHS,
-    rows: campuses.map((campus, index) => ({
+    rows: campuses.map((campus) => ({
       campus,
-      cells: cellsOf(groups[index]),
-      jobs: jobsOf(groups[index]),
+      cells: cellsOf(byCampus.get(campus)),
+      jobs: jobsOf(byCampus.get(campus)),
     })),
-    total: cellsOf(groups.flat()),
+    total: cellsOf(counted),
+    unattributed,
   };
 }
 

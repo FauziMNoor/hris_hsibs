@@ -525,7 +525,18 @@ test('matriks kebutuhan per cabang: kolom Juli–Juni, belum terhitung tidak jad
     {
       key: 'e',
       campus: ALL_BRANCHES_CAMPUS,
-      role: 'Kepala Sekolah',
+      campusNames: ['Purworejo'],
+      role: 'Bendahara',
+      needByMonth: [null, null, null, null, null, null, 1, 1, 1, 1, 1, 1],
+      assignments: [
+        { cabang_id: 'purworejo', serviceBranchIds: ['sukabumi'] },
+        { cabang_id: 'purworejo', serviceBranchIds: ['sukabumi'] },
+      ],
+    },
+    {
+      key: 'f',
+      campus: ALL_BRANCHES_CAMPUS,
+      role: 'Sekretaris',
       needByMonth: [null, null, null, null, null, null, 1, 1, 1, 1, 1, 1],
     },
   ];
@@ -537,45 +548,51 @@ test('matriks kebutuhan per cabang: kolom Juli–Juni, belum terhitung tidak jad
     ['Bekasi', 'Purworejo', 'Sukabumi']
   );
   const purworejo = matrix.rows[1];
-  assert.equal(purworejo.cells[0].total, 6); // Juli: 3 + 2 cabang + 1 bersama
+  assert.equal(purworejo.cells[0].total, 6); // Juli: 3 + 2 cabang + 1 Bendahara
   assert.equal(purworejo.cells[0].missing, 0);
   assert.equal(purworejo.cells[0].roles, 3);
   assert.equal(purworejo.cells[11].total, null); // Juni belum terhitung
   assert.equal(purworejo.cells[11].missing, 3);
-  // Rincian jabatan: urut nama, sel bulanan per jabatan; jabatan tanpa cabang
-  // (campus "Seluruh lembaga") ikut di setiap cabang.
   assert.deepEqual(
     purworejo.jobs.map((job) => job.role),
-    ['Guru', 'Kepala Sekolah', 'Musyrif Ikhwan']
+    ['Bendahara', 'Guru', 'Musyrif Ikhwan']
   );
-  assert.equal(purworejo.jobs[0].cells[0].total, 2); // Guru Juli
+  assert.equal(purworejo.jobs[0].cells[0].total, 1); // Bendahara Juli
   assert.equal(purworejo.jobs[0].cells[0].roles, 1);
-  assert.equal(purworejo.jobs[1].cells[0].total, 1); // Kepala Sekolah Juli (bersama)
+  assert.deepEqual(purworejo.jobs[0].locationIds, ['purworejo']);
+  assert.deepEqual(purworejo.jobs[0].serviceBranchIds, ['sukabumi']);
+  assert.equal(purworejo.jobs[1].cells[0].total, 2); // Guru Juli
   assert.equal(purworejo.jobs[2].cells[0].total, 3); // Musyrif Juli
   assert.equal(purworejo.jobs[2].cells[11].total, null); // Musyrif Juni
   const bekasi = matrix.rows[0];
-  assert.equal(bekasi.cells[0].total, 1); // Juli: jabatan cabang null + bersama 1
+  assert.equal(bekasi.cells[0].total, null);
   assert.equal(bekasi.cells[0].missing, 1);
-  assert.equal(bekasi.cells[0].roles, 2);
+  assert.equal(bekasi.cells[0].roles, 1);
   assert.deepEqual(
     bekasi.jobs.map((job) => job.role),
-    ['Guru', 'Kepala Sekolah']
+    ['Guru']
   );
   assert.equal(bekasi.jobs[0].cells[0].total, null); // jabatan belum terhitung
   assert.equal(bekasi.jobs[0].cells[0].missing, 1);
-  assert.equal(bekasi.jobs[1].cells[0].total, 1); // jabatan bersama terhitung
   const sukabumi = matrix.rows[2];
-  assert.equal(sukabumi.cells[0].total, 1); // hanya jabatan bersama
+  assert.equal(sukabumi.cells[0].total, null);
   assert.equal(sukabumi.cells[0].missing, 0);
-  assert.equal(sukabumi.cells[0].roles, 1);
-  assert.deepEqual(
-    sukabumi.jobs.map((job) => job.role),
-    ['Kepala Sekolah']
-  );
-  // Total menjumlahkan baris cabang dalam daftar (jabatan bersama ikut per
-  // cabang); baris di luar daftar (mis. Magelang) tidak dihitung.
-  assert.equal(matrix.total[0].total, 8); // 6 + 1 + 1, tanpa Magelang
+  assert.equal(sukabumi.cells[0].roles, 0);
+  assert.deepEqual(sukabumi.jobs, []);
+
+  // Total menghitung setiap jabatan sekali (Bendahara tidak diulang per
+  // cabang) dan tetap memuat jabatan tanpa alokasi (Sekretaris); baris di
+  // luar daftar cabang (Magelang) tidak dihitung.
+  assert.equal(matrix.total[0].total, 7); // 6 + 1 Sekretaris
   assert.equal(matrix.total[0].missing, 1);
+  assert.equal(matrix.unattributed, 1);
   assert.equal(matrix.total[11].total, null);
-  assert.equal(matrix.total[11].missing, 6);
+  assert.equal(matrix.total[11].missing, 5);
+
+  // Pemakaian terfilter (seperti aplikasi: baris sudah disaring per cabang
+  // sebelum masuk matriks) tidak memuat jabatan cabang/lembaga lain.
+  const scopedRows = rows.filter((row) => row.campus === 'Bekasi');
+  const filtered = campusNeedMatrix(scopedRows, ['Bekasi']);
+  assert.equal(filtered.total[0].total, null);
+  assert.deepEqual(filtered.rows[0].jobs.map((job) => job.role), ['Guru']);
 });

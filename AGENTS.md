@@ -244,6 +244,21 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       test (total 89 uji). Judul bagian dan teks keterangan di bawah tabel
       disunting pengguna ("Pemetaan Kebutuhan", keterangan dihapus).
       Lint, 89 unit test, dan build lulus.
+      **Koreksi:** kebutuhan jabatan lintas cabang (master tanpa cabang)
+      muncul **dua sisi** — di cabang lokasi kerja pegawai maupun cabang
+      dalam cakupan tugasnya (dilayani tanpa penempatan). Nama jabatan pada
+      rincian matriks dapat diklik untuk membuka dialog rincian jabatan
+      (berisi chip lokasi kerja/cakupan tugas, jam teralokasi bulan ini,
+      rata-rata jam/hari tercatat, dan tabel alokasi harian). Total
+      menghitung setiap jabatan sekali; jabatan yang belum punya alokasi
+      berlabel "Belum ada lokasi kerja" dan hanya tercatat di total. Rincian
+      jabatan menampilkan lokasi kerja dan cakupan tugas (cabang yang
+      dilayani tanpa penempatan) bulan
+      terpilih. Usulan/kandidat cakupan lintas
+      cabang berlabel "Lintas cabang"; label "Semua cabang" di Pengaturan
+      Mandat berarti akses seluruh cabang + jabatan lintas cabang.
+      Tabel "Penugasan per cabang" dan catatan kaki jumlah jabatan yang belum
+      dialokasikan dihapus dari tampilan atas permintaan pengguna (16 Des 2026).
 
 - [x] Audit tab Kebutuhan (15 Des 2026): metode hitung rasio/struktural/beban
       dinilai layak untuk estimasi, tetapi cakupan layanan belum per lokasi/shift
@@ -336,6 +351,19 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       migrasi 20 muncul bila RPC belum terpasang. Diverifikasi di PGlite
       (lintas bulan, revisi basi, jabatan lembaga, tahun lain, input kosong,
       anon); lint, 101 unit test, dan build lulus.
+- [x] Mode baca saja di `/dashboard/perencanaan-pegawai` (17 Des 2026):
+      kontrol tulis hanya tampil bagi pemegang mandat terkait —
+      `manpower.manage` untuk **Buat usulan**, **Tambah kandidat**,
+      **Ubah parameter**, dan seluruh aksi alokasi harian
+      (Tambah/Isi berpola/Salin/Ubah/Hapus/pilih massal); `manpower.review`
+      untuk **Tandai ditinjau/Kembalikan**; `manpower.approve` untuk
+      **Setujui**. Tombol/aksi yang tidak menjadi hak akun tidak dirender
+      (bukan sekadar dinonaktifkan), kolom Tindakan/Aksi kosong disembunyikan,
+      dan akun tanpa mandat tulis apa pun mendapat chip **Hanya lihat**.
+      Dialog usulan/kandidat juga tidak dirender tanpa baris yang dapat
+      dikelola. RPC server tetap menjadi penjaga akhir. Diverifikasi dengan
+      uji browser akun baca saja (tanpa satu pun tombol edit/RPC tulis),
+      uji browser pemilik mandat, 101 unit test, lint, dan build lulus.
 
 ### Belum selesai
 

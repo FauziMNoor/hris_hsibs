@@ -32,6 +32,7 @@ const permissions = {
 };
 
 const allBranches = 'all';
+const allBranchesLabel = 'Semua cabang';
 const newGrant = { id: null, employee: null, permission: 'manpower.read', branch: '' };
 
 export default function StaffingAccessSettings() {
@@ -128,7 +129,7 @@ export default function StaffingAccessSettings() {
   const branchNames = new Map(settings?.branches.map((branch) => [branch.id, branch.name]));
 
   function branchName(id) {
-    return id ? (branchNames.get(id) ?? 'Cabang tidak tersedia') : 'Seluruh lembaga';
+    return id ? (branchNames.get(id) ?? 'Cabang tidak tersedia') : allBranchesLabel;
   }
 
   return (
@@ -275,6 +276,7 @@ export default function StaffingAccessSettings() {
                     label="Cakupan cabang"
                     value={dialog.branch}
                     onChange={changeField}
+                    helperText="Semua cabang juga mencakup jabatan tanpa cabang khusus."
                     disabled={saving}
                     required
                   >
@@ -288,7 +290,7 @@ export default function StaffingAccessSettings() {
                         Cabang tidak tersedia
                       </MenuItem>
                     )}
-                    <MenuItem value={allBranches}>Seluruh lembaga</MenuItem>
+                    <MenuItem value={allBranches}>{allBranchesLabel}</MenuItem>
                   </TextField>
                 </>
               )}

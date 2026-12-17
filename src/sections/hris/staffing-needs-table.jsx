@@ -12,12 +12,12 @@ import TableHead from '@mui/material/TableHead';
 import Typography from '@mui/material/Typography';
 import TableContainer from '@mui/material/TableContainer';
 
-import { shortageLabel, jobGroupTotals, ALL_BRANCHES_CAMPUS } from 'src/lib/hris/staffing-scenario';
+import { shortageLabel, jobGroupTotals } from 'src/lib/hris/staffing-scenario';
 
 import { Iconify } from 'src/components/iconify';
 
 const STATUS_COLORS = { gap: 'error', covered: 'info', ok: 'success', incomplete: 'warning' };
-const hasNoNeed = (row) => row.campus !== ALL_BRANCHES_CAMPUS && row.need === 0;
+const hasNoNeed = (row) => row.need === 0;
 
 export function StatusChip({ row }) {
   return (
@@ -174,9 +174,10 @@ export default function StaffingNeedsTable({ rows, onlyShortages, onDetail }) {
   const [collapsedJobs, setCollapsedJobs] = useState(() => new Set());
   const jobs = new Map();
   rows.forEach((row) => {
-    // Jabatan tingkat lembaga tetap berdiri sendiri, termasuk bila namanya
-    // sama dengan jabatan yang terdaftar pada suatu cabang.
-    const key = row.campus === ALL_BRANCHES_CAMPUS ? row.key : `cabang:${row.role}`;
+    // Grup per nama jabatan: baris cabang dengan nama sama dikelompokkan,
+    // sedangkan baris lintas cabang (nama cabang gabungan/lokasi berbeda)
+    // berdiri sendiri agar totalnya tidak tercampur.
+    const key = row.campusNames?.length === 1 ? `cabang:${row.role}` : row.key;
     if (!jobs.has(key)) jobs.set(key, []);
     jobs.get(key).push(row);
   });
@@ -194,7 +195,7 @@ export default function StaffingNeedsTable({ rows, onlyShortages, onDetail }) {
       <Typography color="text.secondary" sx={{ p: 2 }}>
         {onlyShortages
           ? 'Tidak ada kekurangan yang tercatat dalam cakupan filter.'
-          : 'Tidak ada jabatan dalam cakupan filter.'}
+          : 'Tidak ada formasi dalam cakupan filter.'}
       </Typography>
     );
   }

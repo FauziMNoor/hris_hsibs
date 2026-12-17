@@ -38,7 +38,6 @@ import {
   latestAllocation,
   allocationUsageByBranch,
   summarizeAllocationMonths,
-  allocationServicesForMonth,
 } from 'src/lib/hris/allocation-pattern';
 import {
   PLAN_LABELS,
@@ -98,6 +97,8 @@ const ALL_DIVISIONS = 'Semua bidang';
 // dipajang saat filter masih nilai ini (mengikuti perilaku chip bidang/
 // jabatan), hanya muncul saat cabang tertentu dipilih.
 const ALL_SCOPES = 'Semua cabang';
+// Label cakupan usulan/kandidat jabatan lintas cabang (master tanpa cabang).
+const CROSS_BRANCH_CAMPUS = 'Lintas cabang';
 const MAX_DELETE_ALLOCATIONS = 200;
 const SAVE_ALLOCATION_SERVICES = 'hris_save_staffing_allocation_services';
 // Data HIBRO dianggap basi setelah 5 menit; halaman menyegarkannya otomatis
@@ -323,6 +324,47 @@ function MatrixCell({ cell, selected, strong = false, job = false }) {
   );
 }
 
+/**
+ * Chip cakupan penugasan untuk dialog rincian jabatan: lokasi kerja dan
+ * cabang dalam cakupan tugas tanpa penempatan, dari alokasi bulan terpilih.
+ */
+function AssignmentScopeChips({ assignments, branches }) {
+  const locationIds = [...new Set(assignments.map((item) => item.cabang_id))];
+  const serviceBranchIds = [
+    ...new Set(assignments.flatMap((item) => item.serviceBranchIds ?? [])),
+  ];
+  if (serviceBranchIds.length === 0 && locationIds.length <= 1) return null;
+
+  return (
+    <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center">
+      <Chip
+        size="small"
+        color="primary"
+        variant="outlined"
+        icon={<Iconify icon="solar:home-2-outline" width={14} />}
+        label={`Lokasi kerja: ${locationIds
+          .map((id) => branchNameOf(branches, id))
+          .join(', ')}`}
+        sx={{ maxWidth: '100%', '& .MuiChip-label': { overflowWrap: 'anywhere' } }}
+      />
+      {serviceBranchIds.length > 0 && (
+        <Tooltip title="Cabang dalam cakupan tugas tanpa penempatan; jam kerja tercatat di lokasi kerja.">
+          <Chip
+            size="small"
+            color="warning"
+            variant="outlined"
+            icon={<Iconify icon="solar:notes-bold-duotone" width={14} />}
+            label={`Cakupan tugas: ${serviceBranchIds
+              .map((id) => branchNameOf(branches, id))
+              .join(', ')}`}
+            sx={{ maxWidth: '100%', '& .MuiChip-label': { overflowWrap: 'anywhere' } }}
+          />
+        </Tooltip>
+      )}
+    </Stack>
+  );
+}
+
 export default function StaffingMap() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -422,12 +464,9 @@ export default function StaffingMap() {
         const parametersByRole = new Map(savedParameters?.map((item) => [item.roleKey, item]));
         setScopeFilter((previous) => ({
           ...previous,
-          campus:
-            previous.campus === ALL_BRANCHES_CAMPUS && data.jobs.some((job) => job.branchId == null)
-              ? previous.campus
-              : branchList.some((branch) => branch.name === previous.campus)
-                ? previous.campus
-                : ALL_SCOPES,
+          campus: branchList.some((branch) => branch.name === previous.campus)
+            ? previous.campus
+            : ALL_SCOPES,
           division: [ALL_DIVISIONS, ...data.divisions, 'Belum dipetakan'].includes(
             previous.division
           )
@@ -468,13 +507,15 @@ export default function StaffingMap() {
         );
         setPlans(
           data.plans.map((plan) =>
-            plan.branchId === null ? { ...plan, campus: ALL_BRANCHES_CAMPUS } : plan
+            plan.branchId === null ? { ...plan, campus: CROSS_BRANCH_CAMPUS } : plan
           )
         );
         setCandidates(
           data.candidates.map((candidate) => ({
             ...candidate,
-            campus: candidate.roleKey?.startsWith('null:') ? ALL_BRANCHES_CAMPUS : candidate.campus,
+            campus: candidate.roleKey?.startsWith('null:')
+              ? CROSS_BRANCH_CAMPUS
+              : candidate.campus,
             year: requestedYear,
           }))
         );
@@ -681,21 +722,51 @@ export default function StaffingMap() {
     [roles, monthValue, context, year, hibro.loaded]
   );
 
+  // Kampus tampilan mengikuti tempat pegawai bertugas DAN cabang dalam
+  // cakupan tugasnya: jabatan tanpa cabang master muncul di kedua sisi —
+  // cabang lokasi kerja maupun cabang yang dilayani tanpa penempatan —
+  // dengan keterangan chip pada rinciannya. Tanpa alokasi, jabatan belum
+  // terpetakan ke cabang mana pun.
+  const displayedRows = useMemo(
+    () =>
+      allRows.map((row) => {
+        if (row.campus !== ALL_BRANCHES_CAMPUS) return { ...row, campusNames: [row.campus] };
+        const campusNames = [
+          ...new Set(
+            (row.availableByMonth ?? [])
+              .flat()
+              .flatMap((item) => [
+                branchNameOf(branches, item.cabang_id),
+                ...(item.serviceBranchIds ?? []).map((id) => branchNameOf(branches, id)),
+              ])
+          ),
+        ].filter((name) => name !== '—');
+        return {
+          ...row,
+          campusNames,
+          campus: campusNames.length
+            ? campusNames.join(', ')
+            : 'Belum ada lokasi kerja',
+        };
+      }),
+    [allRows, branches]
+  );
+
   const searchLower = filter.search.trim().toLowerCase();
   const scopeMatchedRows = useMemo(
     () =>
-      allRows.filter(
+      displayedRows.filter(
         (row) =>
           (filter.division === ALL_DIVISIONS || row.division === filter.division) &&
           (!filter.job || row.role === filter.job) &&
           (searchLower === '' || `${row.role} ${row.campus}`.toLowerCase().includes(searchLower))
       ),
-    [allRows, filter.division, filter.job, searchLower]
+    [displayedRows, filter.division, filter.job, searchLower]
   );
   const filteredRows = useMemo(
     () =>
       scopeMatchedRows.filter(
-        (row) => filter.campus === ALL_SCOPES || row.campus === filter.campus
+        (row) => filter.campus === ALL_SCOPES || row.campusNames.includes(filter.campus)
       ),
     [scopeMatchedRows, filter.campus]
   );
@@ -717,10 +788,7 @@ export default function StaffingMap() {
     ? filteredRows.filter((row) => row.status === 'gap' || row.status === 'covered')
     : filteredRows;
 
-  // Opsi filter cabang: default "Semua cabang" + daftar cabang. Jabatan
-  // lembaga (cabang NULL) TIDAK menjadi opsi filter — opsinya dulu tampak
-  // kembar dengan "Semua cabang". Baris lembaga tetap tampil di tabel dan
-  // matriks saat "Semua cabang" aktif.
+  // Opsi filter cabang: default "Semua cabang" + daftar cabang.
   const campusOptions = useMemo(
     () => [
       ALL_SCOPES,
@@ -769,40 +837,15 @@ export default function StaffingMap() {
     ? jobOptions
     : [filter.job, ...jobOptions];
 
-  // Matriks kebutuhan per cabang × bulan untuk tab Ringkasan: hanya baris
-  // cabang (baris jabatan lembaga tidak ditampilkan); baris Total menjumlahkan
-  // baris cabang yang tampil saja.
-  const matrixCampuses = useMemo(
-    () =>
-      filter.campus !== ALL_SCOPES
-        ? [filter.campus]
-        : branches.length > 0
-          ? branches.map((branch) => branch.name)
-          : Array.from(
-              new Set(
-                roles
-                  .map((role) => role.campus)
-                  .filter((campus) => campus !== ALL_BRANCHES_CAMPUS)
-              )
-            ),
-    [filter.campus, branches, roles]
-  );
-  // Baris sumber matriks: jabatan tanpa cabang (campus "Seluruh lembaga",
-  // berlaku sama di semua cabang) tetap disertakan walau filter cabang
-  // dipersempit, supaya rincian jabatan tiap cabang lengkap.
-  const matrixRows = useMemo(
-    () =>
-      filter.campus === ALL_SCOPES
-        ? scopeMatchedRows
-        : scopeMatchedRows.filter(
-            (row) => row.campus === filter.campus || row.campus === ALL_BRANCHES_CAMPUS
-          ),
-    [scopeMatchedRows, filter.campus]
-  );
-  const needMatrix = useMemo(
-    () => campusNeedMatrix(matrixRows, matrixCampuses),
-    [matrixRows, matrixCampuses]
-  );
+  // Matriks kebutuhan per cabang × bulan untuk tab Ringkasan: jabatan tanpa
+  // cabang master menempel pada cabang lokasi kerjanya; total menghitung
+  // setiap jabatan sekali.
+  const needMatrix = useMemo(() => {
+    if (filter.campus !== ALL_SCOPES) {
+      return campusNeedMatrix(filteredRows, [filter.campus]);
+    }
+    return campusNeedMatrix(filteredRows, campusOptions.filter((campus) => campus !== ALL_SCOPES));
+  }, [campusOptions, filter.campus, filteredRows]);
 
   // ------------------------------------------------------------------
   // Aksi penulisan HRIS
@@ -876,17 +919,12 @@ export default function StaffingMap() {
     return true;
   };
 
-  const removePlan = (id) => setPlans((prev) => prev.filter((plan) => plan.id !== id));
-
   const submitCandidate = async (payload, id) => {
     if (sourceUnavailable) return false;
     if (hibro.loaded) return runAction('candidate-create', payload.planId, { ...payload, id });
     setCandidates((prev) => [...prev, { ...payload, id, year }]);
     return true;
   };
-
-  const removeCandidate = (id) =>
-    setCandidates((prev) => prev.filter((candidate) => candidate.id !== id));
 
   const saveCandidateEdit = async (data) => {
     const { candidate, linking } = candidateEdit;
@@ -921,47 +959,13 @@ export default function StaffingMap() {
     URL.revokeObjectURL(url);
   };
 
-  const detailRow = detailKey ? allRows.find((row) => row.key === detailKey) : null;
+  const detailRow = detailKey ? displayedRows.find((row) => row.key === detailKey) : null;
   const detailRole = detailKey ? roles.find((role) => role.key === detailKey) : null;
   const canManageAllocation =
     detailRow && detailRole?.canManage && hibro.loaded && !sourceUnavailable;
   const selectedAllocation = allocationDialog?.item;
   const allocationPeriod = `${calendarYear}-${String(monthValue).padStart(2, '0')}`;
   const serviceBranches = hibro.allocationServicesAvailable ? branches : undefined;
-  const incomingServices = useMemo(() => {
-    if (!serviceBranches) return [];
-
-    const destinationId = branches.find((branch) => branch.name === filter.campus)?.id;
-    const jobNames = new Map(roles.map((role) => [role.jobId, role.role]));
-    const matchingRoles = new Set(scopeMatchedRows.map((row) => row.key));
-    return allocationServicesForMonth(hibro.allocations, allocationPeriod, destinationId)
-      .filter(
-        (entry) =>
-          matchingRoles.has(`${entry.locationId}:${entry.jobId}`) ||
-          matchingRoles.has(`null:${entry.jobId}`)
-      )
-      .map((entry) => ({
-        ...entry,
-        destination: branchNameOf(branches, entry.branchId),
-        origin: branchNameOf(branches, entry.locationId),
-        job: jobNames.get(entry.jobId) ?? '—',
-      }))
-      .sort(
-        (a, b) =>
-          a.destination.localeCompare(b.destination, 'id') ||
-          a.origin.localeCompare(b.origin, 'id') ||
-          a.job.localeCompare(b.job, 'id') ||
-          (a.name ?? '').localeCompare(b.name ?? '', 'id')
-      );
-  }, [
-    allocationPeriod,
-    branches,
-    filter.campus,
-    hibro.allocations,
-    roles,
-    scopeMatchedRows,
-    serviceBranches,
-  ]);
   const previousPeriod = previousAllocationPeriod(year, monthValue);
   const copySourceAllocations =
     previousPeriod && detailRole
@@ -1243,11 +1247,50 @@ export default function StaffingMap() {
           .map((employee) => [employee.id, employee])
       ).values(),
     ].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'id') || a.id.localeCompare(b.id));
+  // Baris yang boleh diubah akun ini: hanya jabatan pada cabang (atau
+  // lembaga) dengan mandat manpower.manage dan data HIBRO sudah termuat.
+  // Akun tanpa mandat tulis mendapat tampilan baca saja (server tetap
+  // menolak semua RPC tulis).
   const manageableRows = allRows.filter(
-    (row) =>
-      !sourceUnavailable && (!hibro.loaded || roles.find((role) => role.key === row.key)?.canManage)
+    (row) => !sourceUnavailable && roles.find((role) => role.key === row.key)?.canManage
   );
   const manageableKeys = new Set(manageableRows.map((row) => row.key));
+  const planActionsFor = (plan) => {
+    const scope = roles.find((role) => role.key === plan.roleKey);
+    const own = hibro.loaded && Boolean(scope?.canManage) && plan.createdByMe;
+    const editable = ['draft', 'returned'].includes(plan.status);
+    return {
+      canEdit: own && editable && manageableKeys.has(plan.roleKey),
+      canSubmit: own && editable,
+      canReview:
+        hibro.loaded && plan.status === 'submitted' && Boolean(scope?.canReview) && !plan.createdByMe,
+      canApprove:
+        hibro.loaded && plan.status === 'reviewed' && Boolean(scope?.canApprove) && !plan.createdByMe,
+    };
+  };
+  const hasPlanActions = plans.some((plan) =>
+    Object.values(planActionsFor(plan)).some(Boolean)
+  );
+  const candidateActionsFor = (candidate) => {
+    const scope = roles.find((role) => role.key === candidate.roleKey);
+    const canEdit =
+      hibro.loaded && !candidate.employeeId && Boolean(scope?.canManage);
+    return {
+      canEdit,
+      canLink:
+        canEdit &&
+        candidate.stage === 'accepted' &&
+        plans.some((plan) => plan.id === candidate.planId && plan.status === 'approved'),
+    };
+  };
+  const hasCandidateActions = candidates.some((candidate) =>
+    Object.values(candidateActionsFor(candidate)).some(Boolean)
+  );
+  const readOnlyViewer =
+    hibro.loaded &&
+    !sourceUnavailable &&
+    roles.length > 0 &&
+    !roles.some((role) => role.canManage || role.canReview || role.canApprove);
   const filteredPlanRows = needsRows.filter((row) => manageableKeys.has(row.key));
   const editingPlan = planDialog?.plan;
   let planRows = planDialog?.fromNeeds ? filteredPlanRows : manageableRows;
@@ -1378,18 +1421,23 @@ export default function StaffingMap() {
     <DashboardContent>
       <Stack spacing={3}>
         <Stack spacing={1} alignItems="flex-start" sx={{ minWidth: 0 }}>
-          <Chip
-            size="small"
-            variant="outlined"
-            color={hibro.loading ? 'info' : hibro.loaded ? 'success' : 'warning'}
-            label={
-              hibro.loading
-                ? 'Memuat HIBRO…'
-                : hibro.loaded
-                  ? 'Data HIBRO'
-                  : 'Data HIBRO tidak tersedia'
-            }
-          />
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+            <Chip
+              size="small"
+              variant="outlined"
+              color={hibro.loading ? 'info' : hibro.loaded ? 'success' : 'warning'}
+              label={
+                hibro.loading
+                  ? 'Memuat HIBRO…'
+                  : hibro.loaded
+                    ? 'Data HIBRO'
+                    : 'Data HIBRO tidak tersedia'
+              }
+            />
+            {readOnlyViewer && (
+              <Chip size="small" variant="outlined" color="default" label="Hanya lihat" />
+            )}
+          </Stack>
           <Typography variant="h4" component="h1">
             Man Power Planning
           </Typography>
@@ -1588,7 +1636,7 @@ export default function StaffingMap() {
             <Box sx={{ mt: 3 }}>
               <SectionHeading title="Pemetaan Kebutuhan" />
               <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table size="small" aria-label="Kebutuhan per cabang per bulan">
+                <Table size="small" aria-label="Kebutuhan bulanan per cabang">
                   <TableHead>
                     <TableRow>
                       <TableCell
@@ -1667,14 +1715,14 @@ export default function StaffingMap() {
                                 sx={{ pl: 4, color: 'text.secondary' }}
                               >
                                 <Typography variant="body2" color="text.secondary">
-                                  Belum ada jabatan dalam cakupan filter untuk cabang ini.
+                                   Belum ada formasi jabatan untuk cabang ini dalam cakupan filter.
                                 </Typography>
                               </TableCell>
                             </TableRow>
                           )}
                           {expanded &&
                             jobs.map((job) => (
-                              <TableRow key={job.key}>
+                              <TableRow key={job.key} hover>
                                 <TableCell
                                   component="th"
                                   scope="row"
@@ -1686,9 +1734,26 @@ export default function StaffingMap() {
                                     maxWidth: { xs: 180, sm: 260 },
                                   }}
                                 >
-                                  <Typography variant="body2" noWrap sx={{ display: 'block' }}>
+                                  <Button
+                                    size="small"
+                                    color="inherit"
+                                    aria-label={`Rincian ${job.role} · ${campus}`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setAllocationResult(null);
+                                      setAllocationSelection(null);
+                                      setDetailKey(job.key);
+                                    }}
+                                    sx={{
+                                      p: 0,
+                                      minWidth: 0,
+                                      justifyContent: 'flex-start',
+                                      textAlign: 'left',
+                                      overflowWrap: 'anywhere',
+                                    }}
+                                  >
                                     {job.role}
-                                  </Typography>
+                                  </Button>
                                 </TableCell>
                                 {job.cells.map((cell, index) => (
                                   <MatrixCell
@@ -1755,13 +1820,15 @@ export default function StaffingMap() {
                 >
                   Unduh CSV
                 </Button>
-                <Button
-                  variant="contained"
-                  disabled={hibro.loading || writing || !filteredPlanRows.length}
-                  onClick={() => setPlanDialog({ fromNeeds: true })}
-                >
-                  Buat usulan
-                </Button>
+                {filteredPlanRows.length > 0 && (
+                  <Button
+                    variant="contained"
+                    disabled={hibro.loading || writing}
+                    onClick={() => setPlanDialog({ fromNeeds: true })}
+                  >
+                    Buat usulan
+                  </Button>
+                )}
               </Stack>
             </SectionHeading>
             {!sourceUnavailable && (
@@ -1797,49 +1864,20 @@ export default function StaffingMap() {
                 setDetailKey(key);
               }}
             />
-            {incomingServices.length > 0 && (
-              <Box sx={{ mt: 3 }}>
-                <SectionHeading title="Dukungan antar cabang" />
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  Dukungan jarak jauh pada {selectedMonthLabel}. Ketersediaan petugas di lokasi
-                  tetap dihitung dari alokasi pada lokasi kerja.
-                </Typography>
-                <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
-                  <Table size="small" aria-label="Dukungan antar cabang">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Cabang yang dilayani</TableCell>
-                        <TableCell>Dilayani dari</TableCell>
-                        <TableCell>Jabatan</TableCell>
-                        <TableCell>Pegawai</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {incomingServices.map((entry) => (
-                        <TableRow key={entry.key}>
-                          <TableCell>{entry.destination}</TableCell>
-                          <TableCell>{entry.origin}</TableCell>
-                          <TableCell>{entry.job}</TableCell>
-                          <TableCell>{entry.name ?? '—'}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Box>
-            )}
           </StaffingPanel>
 
           <StaffingPanel id="usulan" active={tab === 'usulan'}>
             <SectionHeading title="Usulan kebutuhan">
-              <Button
-                variant="contained"
-                disabled={hibro.loading || writing || !manageableRows.length}
-                onClick={() => setPlanDialog({})}
-                startIcon={<Iconify icon="solar:add-circle-bold" />}
-              >
-                Buat usulan
-              </Button>
+              {manageableRows.length > 0 && (
+                <Button
+                  variant="contained"
+                  disabled={hibro.loading || writing}
+                  onClick={() => setPlanDialog({})}
+                  startIcon={<Iconify icon="solar:add-circle-bold" />}
+                >
+                  Buat usulan
+                </Button>
+              )}
             </SectionHeading>
             {plans.length === 0 ? (
               <Typography color="text.secondary">Belum ada usulan.</Typography>
@@ -1855,13 +1893,12 @@ export default function StaffingMap() {
                       <TableCell>Penanggung jawab</TableCell>
                       <TableCell>Status</TableCell>
                       <TableCell>Alasan / catatan</TableCell>
-                      <TableCell align="right">Tindakan</TableCell>
+                      {hasPlanActions && <TableCell align="right">Tindakan</TableCell>}
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {plans.map((plan) => {
-                      const scope = roles.find((role) => role.key === plan.roleKey);
-                      const own = !hibro.loaded || (scope?.canManage && plan.createdByMe);
+                      const actions = planActionsFor(plan);
                       return (
                         <TableRow key={plan.id}>
                           <TableCell>
@@ -1903,72 +1940,67 @@ export default function StaffingMap() {
                               ? plan.reason
                               : plan.note || '—'}
                           </TableCell>
-                          <TableCell align="right">
-                            <Stack direction="row" spacing={1} justifyContent="flex-end">
-                              {own && ['draft', 'returned'].includes(plan.status) ? (
-                                <>
+                          {hasPlanActions && (
+                            <TableCell align="right">
+                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                                {actions.canEdit && (
                                   <Button
                                     size="small"
-                                    disabled={
-                                      hibro.loading || writing || !manageableKeys.has(plan.roleKey)
-                                    }
+                                    disabled={hibro.loading || writing}
                                     onClick={() => setPlanDialog({ roleKey: plan.roleKey, plan })}
                                   >
                                     Edit
                                   </Button>
+                                )}
+                                {actions.canSubmit && (
                                   <Button
                                     size="small"
+                                    disabled={hibro.loading || writing}
                                     onClick={() => setPlanStatus(plan.id, 'submitted')}
                                   >
                                     Ajukan
                                   </Button>
-                                </>
-                              ) : null}
-                              {plan.status === 'submitted' &&
-                              (!hibro.loaded || (scope?.canReview && !plan.createdByMe)) ? (
-                                <>
+                                )}
+                                {actions.canReview && (
+                                  <>
+                                    <Button
+                                      size="small"
+                                      color="success"
+                                      disabled={hibro.loading || writing}
+                                      onClick={() => setPlanStatus(plan.id, 'reviewed')}
+                                    >
+                                      Tandai ditinjau
+                                    </Button>
+                                    <Button
+                                      size="small"
+                                      color="warning"
+                                      disabled={hibro.loading || writing}
+                                      onClick={() => {
+                                        setReturnError(false);
+                                        setReturnDialog({
+                                          open: true,
+                                          planId: plan.id,
+                                          reason: '',
+                                        });
+                                      }}
+                                    >
+                                      Kembalikan
+                                    </Button>
+                                  </>
+                                )}
+                                {actions.canApprove && (
                                   <Button
                                     size="small"
                                     color="success"
-                                    onClick={() => setPlanStatus(plan.id, 'reviewed')}
+                                    disabled={hibro.loading || writing}
+                                    onClick={() => setPlanStatus(plan.id, 'approved')}
                                   >
-                                    Tandai ditinjau
+                                    Setujui
                                   </Button>
-                                  <Button
-                                    size="small"
-                                    color="warning"
-                                    onClick={() => {
-                                      setReturnError(false);
-                                      setReturnDialog({ open: true, planId: plan.id, reason: '' });
-                                    }}
-                                  >
-                                    Kembalikan
-                                  </Button>
-                                </>
-                              ) : null}
-                              {plan.status === 'reviewed' &&
-                              (!hibro.loaded || (scope?.canApprove && !plan.createdByMe)) ? (
-                                <Button
-                                  size="small"
-                                  color="success"
-                                  onClick={() => setPlanStatus(plan.id, 'approved')}
-                                >
-                                  Setujui
-                                </Button>
-                              ) : null}
-                              {!hibro.loaded && ['draft', 'returned'].includes(plan.status) && (
-                                <Button
-                                  size="small"
-                                  color="error"
-                                  onClick={() => {
-                                    if (window.confirm('Hapus usulan ini?')) removePlan(plan.id);
-                                  }}
-                                >
-                                  Hapus
-                                </Button>
-                              )}
-                            </Stack>
-                          </TableCell>
+                                )}
+                              </Stack>
+                            </TableCell>
+                          )}
                         </TableRow>
                       );
                     })}
@@ -1980,14 +2012,16 @@ export default function StaffingMap() {
 
           <StaffingPanel id="kandidat" active={tab === 'kandidat'}>
             <SectionHeading title="Kandidat rekrutmen">
-              <Button
-                variant="contained"
-                disabled={hibro.loading || writing || !manageableRows.length}
-                onClick={() => setCandidateDialog({ open: true, roleKey: null })}
-                startIcon={<Iconify icon="solar:user-plus-bold" />}
-              >
-                Tambah kandidat
-              </Button>
+              {manageableRows.length > 0 && (
+                <Button
+                  variant="contained"
+                  disabled={hibro.loading || writing}
+                  onClick={() => setCandidateDialog({ open: true, roleKey: null })}
+                  startIcon={<Iconify icon="solar:user-plus-bold" />}
+                >
+                  Tambah kandidat
+                </Button>
+              )}
             </SectionHeading>
             {candidates.length === 0 ? (
               <Typography color="text.secondary">Belum ada kandidat.</Typography>
@@ -2002,20 +2036,12 @@ export default function StaffingMap() {
                       <TableCell>Rencana terkait</TableCell>
                       <TableCell>Rencana mulai</TableCell>
                       <TableCell>Status</TableCell>
-                      <TableCell align="right">Tindakan</TableCell>
+                      {hasCandidateActions && <TableCell align="right">Tindakan</TableCell>}
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {candidates.map((candidate) => {
-                      const scope = roles.find((role) => role.key === candidate.roleKey);
-                      const canEdit = !candidate.employeeId && (!hibro.loaded || scope?.canManage);
-                      const canLink =
-                        hibro.loaded &&
-                        canEdit &&
-                        candidate.stage === 'accepted' &&
-                        plans.some(
-                          (plan) => plan.id === candidate.planId && plan.status === 'approved'
-                        );
+                      const actions = candidateActionsFor(candidate);
                       return (
                         <TableRow key={candidate.id}>
                           <TableCell>{candidate.name}</TableCell>
@@ -2046,40 +2072,30 @@ export default function StaffingMap() {
                               label={candidate.employeeId ? 'Tertaut ke HIBRO' : 'Pipeline'}
                             />
                           </TableCell>
-                          <TableCell align="right">
-                            <Stack direction="row" spacing={1} justifyContent="flex-end">
-                              {canEdit && (
-                                <Button
-                                  size="small"
-                                  disabled={writing || hibro.loading}
-                                  onClick={() => setCandidateEdit({ candidate, linking: false })}
-                                >
-                                  Ubah
-                                </Button>
-                              )}
-                              {canLink && (
-                                <Button
-                                  size="small"
-                                  disabled={writing || hibro.loading}
-                                  onClick={() => setCandidateEdit({ candidate, linking: true })}
-                                >
-                                  Tautkan HIBRO
-                                </Button>
-                              )}
-                              {!hibro.loaded && (
-                                <Button
-                                  size="small"
-                                  color="error"
-                                  onClick={() => {
-                                    if (window.confirm('Hapus kandidat ini?'))
-                                      removeCandidate(candidate.id);
-                                  }}
-                                >
-                                  Hapus
-                                </Button>
-                              )}
-                            </Stack>
-                          </TableCell>
+                          {hasCandidateActions && (
+                            <TableCell align="right">
+                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                                {actions.canEdit && (
+                                  <Button
+                                    size="small"
+                                    disabled={writing || hibro.loading}
+                                    onClick={() => setCandidateEdit({ candidate, linking: false })}
+                                  >
+                                    Ubah
+                                  </Button>
+                                )}
+                                {actions.canLink && (
+                                  <Button
+                                    size="small"
+                                    disabled={writing || hibro.loading}
+                                    onClick={() => setCandidateEdit({ candidate, linking: true })}
+                                  >
+                                    Tautkan HIBRO
+                                  </Button>
+                                )}
+                              </Stack>
+                            </TableCell>
+                          )}
                         </TableRow>
                       );
                     })}
@@ -2120,7 +2136,7 @@ export default function StaffingMap() {
               <Button type="button" color="inherit" onClick={closeDetail}>
                 Tutup
               </Button>
-              {detailRole && (!hibro.loaded || detailRole.canManage) && (
+              {detailRole && hibro.loaded && detailRole.canManage && (
                 <Button
                   variant="outlined"
                   onClick={() => {
@@ -2134,22 +2150,21 @@ export default function StaffingMap() {
                   Ubah parameter
                 </Button>
               )}
-              <Button
-                variant="contained"
-                disabled={
-                  hibro.loading ||
-                  writing ||
-                  !detailRow ||
-                  !filteredPlanRows.some((row) => row.key === detailKey)
-                }
-                onClick={() => {
-                  const key = detailKey;
-                  setDetailKey(null);
-                  setPlanDialog({ fromNeeds: true, roleKey: key });
-                }}
-              >
-                Buat usulan
-              </Button>
+              {hibro.loaded &&
+                detailRow &&
+                filteredPlanRows.some((row) => row.key === detailKey) && (
+                  <Button
+                    variant="contained"
+                    disabled={hibro.loading || writing}
+                    onClick={() => {
+                      const key = detailKey;
+                      setDetailKey(null);
+                      setPlanDialog({ fromNeeds: true, roleKey: key });
+                    }}
+                  >
+                    Buat usulan
+                  </Button>
+                )}
             </>
           )
         }
@@ -2162,6 +2177,12 @@ export default function StaffingMap() {
                   <Typography variant="body2" color="text.secondary">
                     {detailRow.campus} · {selectedMonthLabel}
                   </Typography>
+                  {detailRole.branchId == null && detailRow.assignments.length > 0 && (
+                    <AssignmentScopeChips
+                      assignments={detailRow.assignments}
+                      branches={branches}
+                    />
+                  )}
                   {detailRow.note && (
                     <Typography variant="body2" color="text.secondary">
                       {detailRow.note}
@@ -2215,11 +2236,20 @@ export default function StaffingMap() {
                               ? '—'
                               : `${detailRow.projectedGap} orang`,
                       },
-                      ...(detailRow.coverageBasis === 'monthly' && detailRow.assignments.length
+                      ...(detailRow.assignments.length
                         ? [
                             {
                               label: 'Jam teralokasi bulan ini',
                               value: `${detailRow.allocatedHours.toLocaleString('id-ID', {
+                                maximumFractionDigits: 2,
+                              })} jam`,
+                            },
+                            {
+                              label: 'Rata-rata jam/hari tercatat',
+                              value: `${(
+                                detailRow.allocatedHours /
+                                new Set(detailRow.assignments.map((item) => item.work_date)).size
+                              ).toLocaleString('id-ID', {
                                 maximumFractionDigits: 2,
                               })} jam`,
                             },
@@ -3072,7 +3102,7 @@ export default function StaffingMap() {
         </StaffingFormDialog>
       )}
 
-      {returnDialog.open && plans.some((plan) => plan.id === returnDialog.planId) && (
+      {returnDialog.open && hibro.loaded && plans.some((plan) => plan.id === returnDialog.planId) && (
         <StaffingFormDialog
           title="Kembalikan usulan"
           titleId="staffing-return-title"
@@ -3109,8 +3139,10 @@ export default function StaffingMap() {
         </StaffingFormDialog>
       )}
 
-      {planDialog && (!editingPlan || editingPlan.year === year) && (
-        <RequirementPlanDialog
+      {planDialog &&
+        manageableRows.length > 0 &&
+        (!editingPlan || editingPlan.year === year) && (
+          <RequirementPlanDialog
           key={`${year}-${planDialog.fromNeeds ? monthValue : ''}`}
           onClose={() => setPlanDialog(null)}
           onSubmit={submitPlan}
@@ -3125,7 +3157,7 @@ export default function StaffingMap() {
         />
       )}
 
-      {candidateDialog.open && (
+      {candidateDialog.open && manageableRows.length > 0 && (
         <CandidateDialog
           key={year}
           onClose={() => setCandidateDialog({ open: false, roleKey: null })}

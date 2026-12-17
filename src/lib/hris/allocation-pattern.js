@@ -26,23 +26,6 @@ const MONTH_NAMES = [
 /** Batas aman jumlah tanggal yang diisi sekaligus dalam satu tahun ajaran. */
 export const MAX_ALLOCATION_RANGE_DATES = 366;
 
-/** Daftar dukungan per bulan, unik per cabang tujuan/lokasi/jabatan/pegawai. */
-export function allocationServicesForMonth(allocations, period, destinationId) {
-  const services = new Map();
-  for (const allocation of allocations) {
-    const { cabang_id: locationId, jabatan_id: jobId, employee_id: employeeId } = allocation;
-    if (!allocation.work_date.startsWith(`${period}-`)) continue;
-
-    for (const branchId of allocation.serviceBranchIds ?? []) {
-      if (branchId === locationId || (destinationId && branchId !== destinationId)) continue;
-
-      const key = `${branchId}:${locationId}:${jobId}:${employeeId}`;
-      services.set(key, { key, branchId, locationId, jobId, employeeId, name: allocation.name });
-    }
-  }
-  return [...services.values()];
-}
-
 function isCalendarDate(value) {
   if (!ISO_DATE.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
@@ -172,7 +155,7 @@ export function latestAllocation(assignments = [], { jobId, branchId } = {}) {
 
 /**
  * Rekap alokasi satu bulan per cabang: total jam, jumlah hari tercatat,
- * dan pegawai unik. Untuk baris "Seluruh lembaga" yang mencatat penugasan
+ * dan pegawai unik. Untuk baris "Tanpa cabang khusus" yang mencatat penugasan
  * lintas cabang.
  *
  * @param {Array<{cabang_id?: string|null, work_date?: string, employee_id: string, allocated_hours?: number|string}>} assignments

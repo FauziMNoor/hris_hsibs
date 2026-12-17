@@ -14,7 +14,7 @@ const guides = {
   structural: {
     title: 'Posisi struktural',
     instructions: [
-      'Ambil Jumlah formasi dari struktur organisasi yang disahkan untuk cabang atau lembaga. Isian berlaku untuk semua bulan pada tahun ajaran yang dipilih.',
+      'Ambil jumlah formasi dari struktur organisasi yang disahkan. Untuk jabatan tanpa cabang khusus, isi formasi gabungannya satu kali. Isian berlaku untuk semua bulan pada tahun ajaran yang dipilih.',
     ],
     example: 'Untuk satu posisi Waka Kesiswaan, isi Jumlah formasi = 1.',
   },
