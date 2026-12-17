@@ -35,11 +35,39 @@ export const MONTH_LABELS = [
 const MONTH_COUNT = 12;
 
 export const ACADEMIC_MONTHS = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+const CALENDAR_MONTHS = MONTH_LABELS.map((_, index) => index + 1);
 export const academicCalendarYear = (year, month) => Number(year) + (month < 7 ? 1 : 0);
 export const academicMonthLabel = (year, month, academic = true) =>
   MONTH_LABELS[month - 1]
     ? `${MONTH_LABELS[month - 1]} ${academic ? academicCalendarYear(year, month) : year}`
     : '—';
+
+export function proposalAppliesInMonth({ effectiveMonth, schedule }, month) {
+  if (
+    !effectiveMonth ||
+    !schedule?.startMonth ||
+    !schedule.endMonth ||
+    !Number.isInteger(schedule.interval) ||
+    schedule.interval < 1
+  ) {
+    return false;
+  }
+  const position = schedule.academic ? academicMonthIndex : Number;
+  const current = position(month);
+  const start = position(schedule.startMonth);
+  return (
+    current >= position(effectiveMonth) &&
+    current >= start &&
+    current <= position(schedule.endMonth) &&
+    (current - start) % schedule.interval === 0
+  );
+}
+
+export function proposalFirstMonthLabel(year, plan) {
+  const academic = Boolean(plan.schedule?.academic);
+  const months = academic ? ACADEMIC_MONTHS : CALENDAR_MONTHS;
+  return academicMonthLabel(year, months.find((month) => proposalAppliesInMonth(plan, month)), academic);
+}
 
 export const BASIS_LABELS = {
   ratio: 'Rasio santri',
@@ -395,13 +423,9 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
 
   for (const plan of plans) {
     if (plan.roleKey !== roleKey || plan.status !== 'approved') continue;
-    const { startMonth, endMonth, interval } = plan.schedule;
+    if (!proposalAppliesInMonth(plan, month)) continue;
     const position = plan.schedule.academic ? academicMonthIndex : Number;
     const current = position(month);
-    const start = position(startMonth);
-    if (current < position(plan.effectiveMonth) || current < start || current > position(endMonth))
-      continue;
-    if ((current - start) % interval !== 0) continue;
 
     const linked = candidates.filter(
       (candidate) => candidate.planId === plan.id && candidate.roleKey === roleKey
@@ -439,6 +463,29 @@ export function staffingParameters(role) {
     genderGroup: role.genderGroup,
     version: 'staffing-v2',
   };
+}
+
+/** Rekonstruksi dasar hitung usulan; alokasi/kandidat tetap dibaca dari workspace. */
+export function computeProposalRow(role, plan, month, context) {
+  const { year, key, role: title, campus, branchId, jobId } = role;
+  const parameters = plan.parameters ?? {};
+  const population = parameters.proposalPopulationByMonth;
+  return computeRoleRow(
+    {
+      ...parameters,
+      year,
+      key,
+      role: title,
+      campus,
+      branchId,
+      jobId,
+      method: plan.method,
+      division: plan.division,
+      ...(population ? { populationByMonth: population } : {}),
+    },
+    month,
+    population ? { ...context, studentSnapshot: null } : context
+  );
 }
 
 /**

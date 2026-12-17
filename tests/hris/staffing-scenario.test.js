@@ -7,10 +7,13 @@ import {
   buildRowsCsv,
   academicMonthLabel,
   campusNeedMatrix,
+  computeProposalRow,
   computeRoleRow,
   jobGroupTotals,
   monthlySeries,
   projectedAdditions,
+  proposalAppliesInMonth,
+  proposalFirstMonthLabel,
   roleMonthlyNeed,
   shortageLabel,
   summarizeRows,
@@ -65,6 +68,50 @@ test('Tahun Ajaran 2026/2027: jadwal dan kandidat dapat melintasi Desember–Jan
   assert.equal(projectedAdditions('guru', 1, [academicPlan], [newHire]).total, 0);
   assert.equal(projectedAdditions('guru', 2, [academicPlan], [newHire]).total, 1);
   assert.equal(projectedAdditions('guru', 7, [academicPlan], [newHire]).total, 0);
+});
+
+test('usulan baru mulai dihitung pada bulan yang dipilih dan berhenti setelah bulan akhir', () => {
+  const proposal = {
+    effectiveMonth: 12,
+    schedule: { startMonth: 12, endMonth: 2, interval: 1, academic: true },
+  };
+  assert.equal(proposalFirstMonthLabel(2026, proposal), 'Des 2026');
+  assert.deepEqual(
+    [11, 12, 1, 2, 3].filter((month) => proposalAppliesInMonth(proposal, month)),
+    [12, 1, 2]
+  );
+  const legacy = {
+    effectiveMonth: 8,
+    schedule: { startMonth: 7, endMonth: 6, interval: 2, academic: true },
+  };
+  assert.equal(proposalFirstMonthLabel(2026, legacy), 'Sep 2026');
+});
+
+test('usulan rasio memakai populasi yang direkam, tanpa mengisi bulan yang dulu kosong', () => {
+  const role = {
+    key: 'job',
+    year: 2026,
+    branchId: 'branch',
+    jobId: 'job',
+    method: 'ratio',
+    studentsPerStaff: 20,
+    populationByMonth: { 8: 200 },
+  };
+  const proposal = {
+    method: 'ratio',
+    parameters: {
+      studentsPerStaff: 10,
+      proposalPopulationByMonth: { 8: 100, 9: null, 10: 0 },
+    },
+  };
+  const context = {
+    hibro: { loaded: true, allocations: [] },
+    studentSnapshot: { month: 9, rows: [{ branch_id: 'branch', total: 200 }] },
+  };
+  assert.equal(computeProposalRow(role, proposal, 8, context).need, 10);
+  assert.equal(computeProposalRow(role, proposal, 9, context).need, null);
+  assert.equal(computeProposalRow(role, proposal, 10, context).need, 0);
+  assert.equal(computeProposalRow(role, { method: 'ratio', parameters: {} }, 8, context).need, null);
 });
 
 const guru = {

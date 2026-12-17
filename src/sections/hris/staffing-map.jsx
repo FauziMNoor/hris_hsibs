@@ -49,10 +49,13 @@ import {
   computeRoleRow,
   ACADEMIC_MONTHS,
   campusNeedMatrix,
+  computeProposalRow,
   academicMonthLabel,
   staffingParameters,
   ALL_BRANCHES_CAMPUS,
   academicCalendarYear,
+  proposalAppliesInMonth,
+  proposalFirstMonthLabel,
 } from 'src/lib/hris/staffing-scenario';
 
 import { Iconify } from 'src/components/iconify';
@@ -410,6 +413,7 @@ export default function StaffingMap() {
   const [allocationSelection, setAllocationSelection] = useState(null);
   const [allocationResult, setAllocationResult] = useState(null);
   const [planDialog, setPlanDialog] = useState(null);
+  const [pendingPlanSubmission, setPendingPlanSubmission] = useState(null);
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
   const [candidateEdit, setCandidateEdit] = useState(null);
   const [returnDialog, setReturnDialog] = useState({ open: false, planId: null, reason: '' });
@@ -533,6 +537,7 @@ export default function StaffingMap() {
           })),
           allocationServicesAvailable: data.allocationServices != null,
           divisions: data.divisions,
+          lembaga: data.lembaga ?? null,
           parametersAvailable: savedParameters !== null,
         });
         loadedAt.current = Date.now();
@@ -563,6 +568,7 @@ export default function StaffingMap() {
           setAllocationDialog(null);
           setCandidateEdit(null);
           setPlanDialog(null);
+          setPendingPlanSubmission(null);
           setCandidateDialog({ open: false, roleKey: null });
           setReturnDialog({ open: false, planId: null, reason: '' });
           setDeleteDialog(null);
@@ -615,6 +621,7 @@ export default function StaffingMap() {
       Boolean(roleDraft) ||
       Boolean(allocationDialog) ||
       Boolean(planDialog) ||
+      Boolean(pendingPlanSubmission) ||
       candidateDialog.open ||
       Boolean(candidateEdit) ||
       returnDialog.open;
@@ -642,6 +649,7 @@ export default function StaffingMap() {
     roleDraft,
     allocationDialog,
     planDialog,
+    pendingPlanSubmission,
     candidateDialog.open,
     candidateEdit,
     returnDialog.open,
@@ -878,28 +886,17 @@ export default function StaffingMap() {
 
   const submitPlan = async (payload, requestId) => {
     const role = roles.find((item) => item.key === payload.roleKey);
-    if (
-      !role ||
-      sourceUnavailable ||
-      hibro.loading ||
-      writing ||
-      (hibro.loaded && role.year !== year)
-    )
-      return false;
-    const id = payload.id ?? requestId;
-    if (hibro.loaded) {
-      return runAction(payload.id ? 'edit' : 'create', id, {
-        ...payload,
-        branchId: role.branchId,
-        jobId: role.jobId,
-        year,
-      });
+    if (!role?.canManage || sourceUnavailable || hibro.loading || writing || role.year !== year) {
+      throw new Error('Data atau mandat jabatan belum siap. Muat ulang halaman lalu coba lagi.');
     }
-    setPlans((prev) => [
-      ...prev.filter((plan) => plan.id !== id),
-      { status: 'draft', ...prev.find((plan) => plan.id === id), ...payload, id, year },
-    ]);
-    return true;
+    const id = payload.id ?? requestId;
+    return runAction(
+      payload.id ? 'edit' : 'create',
+      id,
+      { ...payload, branchId: role.branchId, jobId: role.jobId, year },
+      'hris_staffing_action',
+      true
+    );
   };
 
   const setPlanStatus = async (id, status, reason) => {
@@ -1292,14 +1289,19 @@ export default function StaffingMap() {
     const scope = roles.find((role) => role.key === plan.roleKey);
     const own = hibro.loaded && Boolean(scope?.canManage) && plan.createdByMe;
     const editable = ['draft', 'returned'].includes(plan.status);
+    // Mandat hapus mengikuti cakupan cabang usulan (server memeriksa
+    // hris_has_permission('manpower.manage', cabang_id)). Jangan bergantung
+    // hanya pada pencocokan roleKey karena usulan lama untuk jabatan master
+    // tanpa cabang bisa memakai roleKey cabang yang tidak lagi ada di daftar
+    // jabatan setelah migrasi 16.
+    const canManageScope =
+      plan.branchId == null
+        ? Boolean(hibro.lembaga?.can_manage)
+        : Boolean(branches.find((branch) => branch.id === plan.branchId)?.can_manage);
     return {
       canEdit: own && editable && manageableKeys.has(plan.roleKey),
       canSubmit: own && editable,
-      canDelete:
-        hibro.loaded &&
-        plan.status === 'draft' &&
-        Boolean(scope?.canManage) &&
-        manageableKeys.has(plan.roleKey),
+      canDelete: hibro.loaded && plan.status === 'draft' && canManageScope,
       canReview:
         hibro.loaded && plan.status === 'submitted' && Boolean(scope?.canReview) && !plan.createdByMe,
       canApprove:
@@ -1329,39 +1331,61 @@ export default function StaffingMap() {
     !sourceUnavailable &&
     roles.length > 0 &&
     !roles.some((role) => role.canManage || role.canReview || role.canApprove);
-  const filteredPlanRows = needsRows.filter((row) => manageableKeys.has(row.key));
+  const needsKeys = new Set(needsRows.map((row) => row.key));
+  // Usulan mengikuti cabang master jabatan. Label lokasi kerja di tabel
+  // kebutuhan dapat berubah mengikuti alokasi jabatan lintas cabang.
+  const filteredPlanRows = manageableRows.filter((row) => needsKeys.has(row.key));
   const editingPlan = planDialog?.plan;
-  let planRows = planDialog?.fromNeeds ? filteredPlanRows : manageableRows;
-  if (editingPlan) {
-    const role = roles.find((item) => item.key === editingPlan.roleKey);
-    planRows =
-      role && manageableKeys.has(role.key)
-        ? [
-            computeRoleRow(
-              {
-                ...editingPlan.parameters,
-                year,
-                key: role.key,
-                campus: role.campus,
-                division: editingPlan.division,
-                role: role.role,
-                method: editingPlan.method,
-                branchId: role.branchId,
-                jobId: role.jobId,
-              },
-              monthValue,
-              context
-            ),
-          ]
-        : [];
-  }
+  const planRows = editingPlan
+    ? manageableRows.filter((row) => row.key === editingPlan.roleKey)
+    : planDialog?.fromNeeds
+      ? filteredPlanRows
+      : manageableRows;
+  const planReferenceMonth =
+    planDialog?.fromNeeds || requestedMonth === monthValue
+      ? monthValue
+      : academicCalendarYear(year, nowMonth) === nowYear
+        ? nowMonth
+        : monthValue;
+  const getPlanMonthRows = useCallback(
+    (key, snapshot, months) => {
+      const role = roles.find((item) => item.key === key);
+      if (!role) return [];
+      return months.map((month) => ({
+        month,
+        ...(snapshot
+          ? computeProposalRow(role, snapshot, month, context)
+          : computeRoleRow(role, month, context)),
+      }));
+    },
+    [roles, context]
+  );
+  const planToSubmit = pendingPlanSubmission
+    ? plans.find((plan) => plan.id === pendingPlanSubmission.id && planActionsFor(plan).canSubmit)
+    : null;
+  const requestPlanSubmission = (plan) => {
+    const months = ACADEMIC_MONTHS.filter((month) => proposalAppliesInMonth(plan, month));
+    const missing = getPlanMonthRows(plan.roleKey, plan, months).filter((row) => row.need == null);
+    if (!months.length || missing.length) {
+      const labels = plan.schedule.academic ? months : [...months].sort((a, b) => a - b);
+      setPendingPlanSubmission({
+        id: plan.id,
+        noActiveMonth: !months.length,
+        months: labels
+          .filter((month) => missing.some((row) => row.month === month))
+          .map((month) => academicMonthLabel(year, month, Boolean(plan.schedule.academic))),
+      });
+      return;
+    }
+    setPlanStatus(plan.id, 'submitted');
+  };
   const roleCandidates = detailRow
     ? candidates.filter((candidate) => candidate.roleKey === detailRow.key)
     : [];
   const planLabel = (planId) => {
     const plan = plans.find((item) => item.id === planId);
     if (!plan) return '—';
-    return `+${plan.tambahan} · efektif ${academicMonthLabel(year, plan.effectiveMonth, Boolean(plan.schedule?.academic))}`;
+    return `+${plan.tambahan} · mulai ${proposalFirstMonthLabel(year, plan)}`;
   };
   const candidateUsesAcademicSchedule = (candidate) => {
     const plan = plans.find((item) => item.id === candidate.planId);
@@ -1927,13 +1951,23 @@ export default function StaffingMap() {
               <Typography color="text.secondary">Belum ada usulan.</Typography>
             ) : (
               <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table size="small">
+                <Table size="small" sx={{ tableLayout: 'fixed', minWidth: 1080 }}>
+                  <colgroup>
+                    <col style={{ width: hasPlanActions ? '19%' : '22%' }} />
+                    <col style={{ width: hasPlanActions ? '6%' : '7%' }} />
+                    <col style={{ width: hasPlanActions ? '9%' : '11%' }} />
+                    <col style={{ width: hasPlanActions ? '9%' : '11%' }} />
+                    <col style={{ width: hasPlanActions ? '11%' : '13%' }} />
+                    <col style={{ width: hasPlanActions ? '8%' : '9%' }} />
+                    <col style={{ width: hasPlanActions ? '24%' : '27%' }} />
+                    {hasPlanActions && <col style={{ width: '14%' }} />}
+                  </colgroup>
                   <TableHead>
                     <TableRow>
                       <TableCell>Usulan</TableCell>
                       <TableCell align="right">Tambahan</TableCell>
-                      <TableCell>Jadwal</TableCell>
-                      <TableCell>Bulan efektif</TableCell>
+                      <TableCell>Periode usulan</TableCell>
+                      <TableCell>Bulan pertama</TableCell>
                       <TableCell>Penanggung jawab</TableCell>
                       <TableCell>Status</TableCell>
                       <TableCell>Alasan / catatan</TableCell>
@@ -1943,6 +1977,8 @@ export default function StaffingMap() {
                   <TableBody>
                     {plans.map((plan) => {
                       const actions = planActionsFor(plan);
+                      const { startMonth, endMonth, interval, academic } = plan.schedule;
+                      const monthLabel = (month) => academicMonthLabel(year, month, Boolean(academic));
                       return (
                         <TableRow key={plan.id}>
                           <TableCell>
@@ -1958,18 +1994,11 @@ export default function StaffingMap() {
                           </TableCell>
                           <TableCell align="right">+{plan.tambahan}</TableCell>
                           <TableCell>
-                            {MONTH_LABELS[plan.schedule.startMonth - 1]}–
-                            {MONTH_LABELS[plan.schedule.endMonth - 1]}
-                            {plan.schedule.interval > 1
-                              ? ` · tiap ${plan.schedule.interval} bln`
-                              : ''}
+                            {monthLabel(startMonth)}–{monthLabel(endMonth)}
+                            {interval > 1 ? ` · tiap ${interval} bln` : ''}
                           </TableCell>
                           <TableCell>
-                            {academicMonthLabel(
-                              year,
-                              plan.effectiveMonth,
-                              Boolean(plan.schedule?.academic)
-                            )}
+                            {proposalFirstMonthLabel(year, plan)}
                           </TableCell>
                           <TableCell>{plan.owner}</TableCell>
                           <TableCell>
@@ -1979,14 +2008,21 @@ export default function StaffingMap() {
                               label={PLAN_LABELS[plan.status]}
                             />
                           </TableCell>
-                          <TableCell sx={{ maxWidth: 220, minWidth: 0, wordBreak: 'break-word' }}>
+                          <TableCell sx={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                             {plan.status === 'returned' && plan.reason
                               ? plan.reason
                               : plan.note || '—'}
                           </TableCell>
                           {hasPlanActions && (
                             <TableCell align="right">
-                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                useFlexGap
+                                flexWrap="wrap"
+                                rowGap={0.5}
+                                justifyContent="flex-end"
+                              >
                                 {actions.canEdit && (
                                   <Button
                                     size="small"
@@ -2000,7 +2036,7 @@ export default function StaffingMap() {
                                   <Button
                                     size="small"
                                     disabled={hibro.loading || writing}
-                                    onClick={() => setPlanStatus(plan.id, 'submitted')}
+                                    onClick={() => requestPlanSubmission(plan)}
                                   >
                                     Ajukan
                                   </Button>
@@ -3225,18 +3261,53 @@ export default function StaffingMap() {
         manageableRows.length > 0 &&
         (!editingPlan || editingPlan.year === year) && (
           <RequirementPlanDialog
-          key={`${year}-${planDialog.fromNeeds ? monthValue : ''}`}
+          key={`${year}-${editingPlan?.id ?? planReferenceMonth}`}
           onClose={() => setPlanDialog(null)}
           onSubmit={submitPlan}
           rows={planRows}
+          branches={branches}
           plan={editingPlan}
-          operational={hibro.loaded}
           employees={hibro.employees}
           defaultRoleKey={planDialog.roleKey}
-          referenceMonth={planDialog.fromNeeds ? monthValue : undefined}
+          defaultBranchId={
+            branches.find((branch) => branch.name === filter.campus)?.id ?? null
+          }
+          referenceMonth={planReferenceMonth}
+          getMonthRows={getPlanMonthRows}
+          plans={plans}
           year={year}
           academicYear={academicYear}
         />
+      )}
+
+      {planToSubmit && (
+        <StaffingFormDialog
+          title="Periksa dasar hitung usulan"
+          titleId="staffing-plan-submit-warning-title"
+          onClose={() => setPendingPlanSubmission(null)}
+          submitLabel="Ajukan draf"
+          saving={writing}
+          disabled={pendingPlanSubmission.noActiveMonth || hibro.loading || sourceUnavailable}
+          error={pendingPlanSubmission.error}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (pendingPlanSubmission.noActiveMonth || writing) return;
+            try {
+              const submitted = await runAction(
+                'submit', planToSubmit.id, {}, 'hris_staffing_action', true
+              );
+              if (submitted) setPendingPlanSubmission(null);
+            } catch (error) {
+              setPendingPlanSubmission((previous) => ({ ...previous, error: error.message }));
+            }
+          }}
+        >
+          <Alert severity="warning">
+            {pendingPlanSubmission.noActiveMonth
+              ? 'Pola usulan ini tidak menghasilkan bulan aktif. Ubah periode usulan sebelum mengajukan.'
+              : `Kebutuhan belum dapat dihitung untuk ${pendingPlanSubmission.months.join(', ')}. Anda dapat kembali untuk memperbarui parameter draf atau mengajukannya dengan data yang tersedia.`}
+          </Alert>
+        </StaffingFormDialog>
       )}
 
       {candidateDialog.open && manageableRows.length > 0 && (

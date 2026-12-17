@@ -21,31 +21,16 @@ benar atau seluruh kemungkinan input sudah diuji.
 
 ## 1. Metode dan bukti
 
-1. REA `inspect_artifact` terhadap direktori bahan dan masing-masing workbook.
-2. Parsing OOXML dan openpyxl: seluruh sheet, sel berisi data/rumus, hasil cache,
+1. Parsing OOXML dan openpyxl: seluruh sheet, sel berisi data/rumus, hasil cache,
    proteksi, input kosong berformat, validasi, conditional formatting, grafik,
    relasi paket, nama terdefinisi, serta dependensi referensi sel eksplisit.
-3. Pembacaan empat halaman PDF dan isi kedua DOCX.
-4. Pemeriksaan drawing XML dan gambar logo manpower; drawing tidak seluruhnya
+2. Pembacaan empat halaman PDF dan isi kedua DOCX.
+3. Pemeriksaan drawing XML dan gambar logo manpower; drawing tidak seluruhnya
    direpresentasikan oleh openpyxl.
-5. Excel COM: buka sumber read-only, matikan macro/event dan pembaruan link,
+4. Excel COM: buka sumber read-only, matikan macro/event dan pembaruan link,
    `CalculateFullRebuild`, rekam baseline, ubah input dalam memori untuk probe,
    tutup tanpa menyimpan.
-6. SHA-256 kedua sumber sesudah pengujian sama dengan sebelum pengujian.
-
-### Bukti REA
-
-Disimpan dalam `rea-evidence-bundle.json` (9 record).
-
-| Target | Parent Evidence ID |
-|---|---|
-| Direktori bahan | `ev_ce6d30b1ca3c9b6af643301c4135f804ca9e15965e24f3d31f39dd33d706398a` |
-| Workbook upah | `ev_3df86d25dbe4b504ae7c6e85edbb07fff6f5e450de5c6ab22596cd0bca55a848` |
-| Workbook manpower | `ev_327272a4925721c38c4c5e828549f157338c64a5dbac30722a4dcb9354777167` |
-
-REA membuktikan identitas/inventaris container, bukan makna rumus ataupun hasil
-eksekusi Excel. Kesimpulan sel dan rumus di bawah berasal dari parser OOXML;
-kesimpulan runtime berasal dari Excel COM, bukan dari REA.
+5. SHA-256 kedua sumber sesudah pengujian sama dengan sebelum pengujian.
 
 SHA-256:
 - Upah: `ca8d1c1337ff2975485ba1d52f3291848b25cca8f6846e84f7f66951ec132427`
@@ -431,7 +416,6 @@ dicatat sebagai keputusan produk, bukan disamarkan sebagai migrasi identik.
 - `excel-probes.json`: 43 expected/actual dan observasi error M7.
 - `verification-summary.json` / `*.cache-comparison.json`: hasil rekonsiliasi.
 - `*.txt` dokumen: ekstraksi PDF/Word; `manpower-image1.png`: logo paket.
-- `rea-evidence-bundle.json`: bukti REA yang diekspor.
 
 Reproduksi menggunakan Python dengan openpyxl/pypdf yang sudah tersedia dan
 Microsoft Excel Windows yang terpasang:

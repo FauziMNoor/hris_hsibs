@@ -10,6 +10,7 @@ import {
   MONTH_LABELS,
   ACADEMIC_MONTHS,
   academicMonthLabel,
+  proposalFirstMonthLabel,
 } from 'src/lib/hris/staffing-scenario';
 
 import StaffingFormDialog from './staffing-form-dialog';
@@ -176,8 +177,7 @@ export default function CandidateDialog({
             {!operational && <MenuItem value="">Tidak ditautkan</MenuItem>}
             {linkedPlans.map((plan) => (
               <MenuItem key={plan.id} value={plan.id} sx={{ whiteSpace: 'normal' }}>
-                +{plan.tambahan} orang · efektif{' '}
-                {academicMonthLabel(year, plan.effectiveMonth, Boolean(plan.schedule?.academic))} ·{' '}
+                +{plan.tambahan} orang · mulai {proposalFirstMonthLabel(year, plan)} ·{' '}
                 {PLAN_LABELS[plan.status]} · {plan.owner}
               </MenuItem>
             ))}

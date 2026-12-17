@@ -372,8 +372,12 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       mengunci usulan, memeriksa sesi + mandat, menolak status selain draft,
       lalu menghapus kandidat usulan tersebut (laporan `candidatesDeleted`)
       dan usulannya; audit trigger mencatat keduanya. Dialog konfirmasi
-      menyebut jumlah kandidat yang ikut terhapus. Mode baca saja tetap tanpa
-      tombol. Diverifikasi PGlite (migrasi 00–22, ulang 22, draft+kandidat,
+      menyebut jumlah kandidat yang ikut terhapus. Tombol Hapus menghitung
+      mandat dari cakupan cabang usulan (`plan.branchId` + `branches.can_manage`
+      / `lembaga.can_manage`), bukan hanya pencocokan `roleKey`, agar usulan
+      lama untuk jabatan master tanpa cabang (roleKey cabang sebelum migrasi
+      16) tetap bisa dihapus pemegang `manpower.manage`. Mode baca saja tetap
+      tanpa tombol. Diverifikasi PGlite (migrasi 00–22, ulang 22, draft+kandidat,
       kandidat usulan lain aman, submitted/reviewed/approved/returned ditolak,
       mandat cabang/lembaga/read-only/tanpa sesi/id kosong); lint, 101 unit
       test, build lulus. Migrasi 22 belum terpasang di Supabase.
