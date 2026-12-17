@@ -364,6 +364,19 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       dikelola. RPC server tetap menjadi penjaga akhir. Diverifikasi dengan
       uji browser akun baca saja (tanpa satu pun tombol edit/RPC tulis),
       uji browser pemilik mandat, 101 unit test, lint, dan build lulus.
+- [x] Hapus usulan draft (17 Des 2026): tab Usulan mendapat tombol **Hapus**
+      untuk usulan berstatus `draft` saja, memakai mandat `manpower.manage`
+      pada cakupan cabang usulan (bukan `manpower.review`/`approve`, bukan
+      pembuat saja). Migrasi 22 `22_staffing_delete_draft_proposal.sql`
+      menambah RPC `hris_staffing_delete_proposal(p_id uuid)` yang
+      mengunci usulan, memeriksa sesi + mandat, menolak status selain draft,
+      lalu menghapus kandidat usulan tersebut (laporan `candidatesDeleted`)
+      dan usulannya; audit trigger mencatat keduanya. Dialog konfirmasi
+      menyebut jumlah kandidat yang ikut terhapus. Mode baca saja tetap tanpa
+      tombol. Diverifikasi PGlite (migrasi 00–22, ulang 22, draft+kandidat,
+      kandidat usulan lain aman, submitted/reviewed/approved/returned ditolak,
+      mandat cabang/lembaga/read-only/tanpa sesi/id kosong); lint, 101 unit
+      test, build lulus. Migrasi 22 belum terpasang di Supabase.
 
 ### Belum selesai
 

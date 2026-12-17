@@ -413,6 +413,7 @@ export default function StaffingMap() {
   const [candidateDialog, setCandidateDialog] = useState({ open: false, roleKey: null });
   const [candidateEdit, setCandidateEdit] = useState(null);
   const [returnDialog, setReturnDialog] = useState({ open: false, planId: null, reason: '' });
+  const [deleteDialog, setDeleteDialog] = useState(null);
   const [writing, setWriting] = useState(false);
   const [returnError, setReturnError] = useState(false);
   const writeLock = useRef(false);
@@ -564,6 +565,7 @@ export default function StaffingMap() {
           setPlanDialog(null);
           setCandidateDialog({ open: false, roleKey: null });
           setReturnDialog({ open: false, planId: null, reason: '' });
+          setDeleteDialog(null);
           setScopeFilter((previous) => ({
             ...previous,
             campus: ALL_SCOPES,
@@ -919,6 +921,37 @@ export default function StaffingMap() {
     return true;
   };
 
+  // Hapus usulan draft beserta kandidatnya. Server menolak status selain draft
+  // dan memeriksa mandat manpower.manage pada cakupan cabang usulan.
+  const deletePlan = async (id) => {
+    if (sourceUnavailable || hibro.loading || writing || writeLock.current) return false;
+    if (!plans.some((plan) => plan.id === id && plan.status === 'draft')) return false;
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      await hrisRpc('hris_staffing_delete_proposal', { p_id: id });
+      await loadHibro(year);
+      return true;
+    } catch (error) {
+      if (error.cause?.code === 'PGRST202') {
+        setDeleteDialog((previous) => ({
+          ...previous,
+          error:
+            'Hapus usulan belum aktif: migrasi 22 (22_staffing_delete_draft_proposal.sql) belum terpasang di database HRIS. Jalankan berkas itu lewat SQL Editor Supabase, lalu muat ulang halaman.',
+        }));
+      } else {
+        setDeleteDialog((previous) => ({
+          ...previous,
+          error: 'Usulan gagal dihapus. Pastikan usulan masih berstatus draft dan Anda memiliki mandat kelola.',
+        }));
+      }
+      return false;
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
+
   const submitCandidate = async (payload, id) => {
     if (sourceUnavailable) return false;
     if (hibro.loaded) return runAction('candidate-create', payload.planId, { ...payload, id });
@@ -1262,6 +1295,11 @@ export default function StaffingMap() {
     return {
       canEdit: own && editable && manageableKeys.has(plan.roleKey),
       canSubmit: own && editable,
+      canDelete:
+        hibro.loaded &&
+        plan.status === 'draft' &&
+        Boolean(scope?.canManage) &&
+        manageableKeys.has(plan.roleKey),
       canReview:
         hibro.loaded && plan.status === 'submitted' && Boolean(scope?.canReview) && !plan.createdByMe,
       canApprove:
@@ -1329,6 +1367,12 @@ export default function StaffingMap() {
     const plan = plans.find((item) => item.id === candidate.planId);
     return plan ? Boolean(plan.schedule?.academic) : true;
   };
+  const deletingPlan = deleteDialog
+    ? plans.find((plan) => plan.id === deleteDialog.planId && plan.status === 'draft')
+    : null;
+  const deletingPlanCandidateCount = deletingPlan
+    ? candidates.filter((candidate) => candidate.planId === deletingPlan.id).length
+    : 0;
 
   const parseEditableNumber = (value) =>
     value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
@@ -1959,6 +2003,16 @@ export default function StaffingMap() {
                                     onClick={() => setPlanStatus(plan.id, 'submitted')}
                                   >
                                     Ajukan
+                                  </Button>
+                                )}
+                                {actions.canDelete && (
+                                  <Button
+                                    size="small"
+                                    color="error"
+                                    disabled={hibro.loading || writing}
+                                    onClick={() => setDeleteDialog({ planId: plan.id, error: '' })}
+                                  >
+                                    Hapus
                                   </Button>
                                 )}
                                 {actions.canReview && (
@@ -3099,6 +3153,34 @@ export default function StaffingMap() {
             {allocationDate(selectedAllocation.work_date)} untuk {detailRole.role} ·{' '}
             {detailRole.campus} akan dihapus dari perhitungan ketersediaan.
           </Typography>
+        </StaffingFormDialog>
+      )}
+
+      {deletingPlan && deleteDialog && (
+        <StaffingFormDialog
+          title="Hapus usulan draft?"
+          titleId="staffing-delete-plan-title"
+          onClose={() => setDeleteDialog(null)}
+          submitLabel="Hapus usulan"
+          submitColor="error"
+          disabled={hibro.loading || writing || sourceUnavailable}
+          saving={writing}
+          error={deleteDialog.error ?? ''}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (writing || writeLock.current) return;
+            if (await deletePlan(deletingPlan.id)) setDeleteDialog(null);
+          }}
+        >
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            Usulan {deletingPlan.role} · {deletingPlan.campus} (+{deletingPlan.tambahan} orang)
+            berstatus draft akan dihapus permanen.
+          </Typography>
+          {deletingPlanCandidateCount > 0 && (
+            <Typography variant="body2" color="error">
+              {deletingPlanCandidateCount} kandidat pada usulan ini juga akan dihapus.
+            </Typography>
+          )}
         </StaffingFormDialog>
       )}
 

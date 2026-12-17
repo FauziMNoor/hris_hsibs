@@ -34,6 +34,7 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `19_staffing_bulk_delete_allocations.sql` | Hapus alokasi terpilih per bulan dengan pemeriksaan mandat dan revisi | 16 |
 | `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah/hapus lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
 | `21_staffing_allocation_services.sql` | Cakupan tugas per alokasi (cabang yang dilayani tanpa penempatan), terpisah dari lokasi dan jam kerja | 20 |
+| `22_staffing_delete_draft_proposal.sql` | Hapus usulan berstatus draft beserta kandidatnya (mandat `manpower.manage`) | 11 and 08 |
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -109,6 +110,13 @@ Cabang layanan hanya terlihat oleh akun yang berhak membaca lokasi kerja dan
 cabang tujuannya. Penyimpanan memerlukan mandat kelola lokasi kerja dan akses
 ke tujuan yang dipilih. Cakupan layanan tidak menambah headcount, jam
 teralokasi, atau cakupan kehadiran di cabang penerima.
+
+Pasang [`22_staffing_delete_draft_proposal.sql`](22_staffing_delete_draft_proposal.sql)
+untuk mengaktifkan tombol **Hapus** pada usulan berstatus draft di tab Usulan.
+Pemegang mandat `manpower.manage` pada cakupan cabang usulan dapat menghapus
+usulan draft beserta kandidat di dalamnya; usulan yang sudah diajukan, ditinjau,
+disetujui, atau dikembalikan tidak dapat dihapus. Penghapusan tercatat di audit
+untuk usulan dan tiap kandidat.
 
 Form **Ubah parameter kebutuhan** memiliki tab **Semua bulan** untuk mengisi
 proyeksi santri, hari efektif, dan tanggal layanan seluruh bulan tahun ajaran
