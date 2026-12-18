@@ -42,6 +42,8 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `27_wage_draft_access.sql` | Mandat input dan revisi usulan gaji pokok | 26 dan RPC 08 |
 | `28_ssu_salary_drafts.sql` | Draf dan pengajuan gaji pokok dari Data Pegawai SSU | Setelah 27, memakai RPC 08 dan master 23 |
 | `29_ssu_wage_decisions.sql` | Mandat penetapan Direktur dan antrean persetujuan gaji | Setelah 28, memakai RPC 08 |
+| `30_ssu_employee_regions.sql` | Wilayah acuan per pegawai untuk SSU | Setelah 29 |
+| `31_staffing_access_bulk.sql` | Simpan tambah/cabut mandat sekaligus dari matriks Pengaturan Mandat | 12, 13, 25, dan 29 |
 
 ### Struktur & Skala Upah
 
@@ -217,22 +219,31 @@ on conflict (user_id, permission, cabang_id, bidang_id) where revoked_at is null
 do nothing;
 ```
 
-Masuk sebagai pengelola, buka **Pengaturan Mandat → Tambah mandat**, lalu cari
-nama pegawai aktif yang memiliki akun login HIBRO terhubung. Periksa email yang
-terisi otomatis, lalu konfirmasi izin dan cakupan sebelum menyimpan. Form
-menyarankan cabang utama atau satu-satunya cabang pegawai jika tersedia.
-Pengelola juga dapat mengedit atau mencabut mandat dari halaman yang sama.
-Perubahan tercatat di audit HRIS.
+Masuk sebagai pengelola, buka **Pengaturan Mandat**. Pilih pegawai lewat
+**Pilih pegawai** (tidak seluruh pegawai ditampilkan); daftar izin pegawai
+tersebut muncul sebagai daftar centang. Pilih **Cakupan cabang**
+(`Semua cabang` atau satu cabang); izin bertanda **Semua cabang**
+(`policy.read`, `policy.manage`, `wage.decide`) selalu berlaku untuk semua
+cabang dan tidak bergantung pada pilihan cakupan. Centang beberapa izin
+sekaligus, lalu klik **Simpan perubahan**. Perubahan yang belum disimpan tetap
+ditahan saat cakupan diganti; mengganti akun meminta konfirmasi untuk
+membatalkannya. Daftar mandat yang sudah ada ditampilkan sebagai tabel di
+bawah form, dengan tombol **Atur** untuk membuka akun tersebut.
+Pasang [`31_staffing_access_bulk.sql`](31_staffing_access_bulk.sql) agar seluruh
+tambah/cabut diproses sekaligus dalam satu transaksi melalui
+`hris_save_staffing_access_bulk`. RPC lama tetap tersedia. Akun tanpa data
+pegawai aktif hanya dapat dilihat dan dicabut mandatnya, bukan diberi mandat
+baru. Perubahan tercatat di audit HRIS.
 `access.manage` membuka pengaturan. Setelah memasang migrasi 25, pilih
 **Tambah mandat** untuk memberikan **Kelola Struktur & Skala Upah**
 (`policy.manage`) atau **Lihat Struktur & Skala Upah** (`policy.read`).
-Keduanya berlaku untuk seluruh lembaga. Tambahkan mandat terpisah agar
+Keduanya berlaku untuk semua cabang. Tambahkan mandat terpisah agar
 izin Perencanaan Pegawai yang sudah ada tetap berlaku. Untuk pengelola SSU,
 pastikan akses master mencakup semua cabang, misalnya melalui `manpower.read`
 untuk semua cabang.
 
-Setelah migrasi 26, pemegang `access.manage` tingkat lembaga dapat memilih
-**Tambah mandat → Lihat nominal gaji pegawai** (`wage.nominal.read`).
+Setelah migrasi 26, pemegang `access.manage` tingkat lembaga dapat mencentang
+**Lihat nominal gaji pegawai** (`wage.nominal.read`) pada daftar izin pegawai.
 Pilih cabang secara eksplisit. **Semua cabang** memberikan akses lembaga,
 termasuk cabang baru. Gunakan Tambah untuk mempertahankan izin lain.
 Edit mengubah mandat yang dipilih. Cabut menonaktifkan satu mandat saja,
@@ -241,8 +252,8 @@ akses pada setiap permintaan. Muat ulang halaman SSU untuk memperbarui data
 yang sudah dibuka. Mandat ini tidak memberikan hak menyusun atau menetapkan
 upah. Migrasi 25 dan 26 tidak mengubah mandat yang ada.
 
-Setelah migrasi 27, pilih **Tambah mandat → Input dan revisi usulan gaji pokok**
-(`wage.draft`) dan tentukan cakupan. Pertahankan mandat `wage.nominal.read`
+Setelah migrasi 27, centang **Input dan revisi usulan gaji pokok**
+(`wage.draft`) pada cakupan yang diinginkan. Pertahankan mandat `wage.nominal.read`
 secara terpisah untuk cabang yang sama. Hanya cabang yang dicakup kedua izin
 dapat digunakan untuk menghitung dan mengajukan nominal lewat RPC 08.
 Migrasi 27 tidak memberi izin otomatis, menambah form input di SSU, atau
@@ -285,8 +296,8 @@ Draf, usulan yang belum disahkan dan tunjangan tidak masuk riwayat ini.
 #### Persetujuan gaji Direktur
 
 Pasang 29 setelah 28. Pengelola dengan `access.manage` tingkat lembaga
-memilih **Pengaturan Mandat → Tambah mandat → Penetapan gaji pokok Direktur**
-dan mengonfirmasi akun pegawai aktif yang ditunjuk. Mandat `wage.decide`
+mencentang **Penetapan gaji pokok Direktur** pada baris akun pegawai aktif
+yang ditunjuk di **Pengaturan Mandat** dan mengonfirmasi penunjukan tersebut. Mandat `wage.decide`
 hanya berlaku di tingkat lembaga. Penunjukan dilakukan oleh pengelola HRIS.
 Sistem tidak menentukan Direktur dari nama jabatan atau role HIBRO.
 Berikan juga `wage.nominal.read` untuk cabang yang ditinjau melalui mandat
@@ -419,7 +430,7 @@ Rencana permission (disimpan di `hris.hris_access_grants`):
 
 Aturan:
 
-- `cabang_id NULL` pada grant = berlaku seluruh lembaga.
+- `cabang_id NULL` pada grant = berlaku untuk semua cabang.
 - Tanpa grant = ditolak (fail-closed), termasuk bila UI menyembunyikan menu.
 - Nominal individu memerlukan `wage.nominal.read`; menetapkan upah memerlukan
   `wage.decide` (D11: Direktur).

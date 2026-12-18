@@ -506,7 +506,123 @@ set role authenticated;`);
       p_archive: null,
     })
   );
-  console.log('SSU 24–30 + riwayat gaji OK');
+  await db.exec('reset role');
+  const migration31 = readFileSync('db/hris/31_staffing_access_bulk.sql', 'utf8');
+  await db.exec(migration31);
+  await db.exec(migration31);
+  await db.exec('set role authenticated;');
+  const bulk = (changes) =>
+    db.query('select hris.hris_save_staffing_access_bulk($1::jsonb) as data', [
+      JSON.stringify(changes),
+    ]);
+  const accessSettings = async () =>
+    (await db.query('select hris.hris_staffing_access_settings() as data')).rows[0].data;
+  await actor(job);
+  await assert.rejects(() => bulk([]), { code: '42501' });
+  await actor(admin);
+  await assert.rejects(() => bulk([]), { code: '22023' });
+  await assert.rejects(() => bulk({ action: 'grant' }), { code: '22023' });
+  await assert.rejects(
+    () =>
+      bulk([
+        {
+          action: 'grant',
+          employeeId: reader,
+          userId: reader,
+          permission: 'access.manage',
+          branchId: null,
+        },
+      ]),
+    { code: '22023' }
+  );
+  await assert.rejects(
+    () =>
+      bulk([
+        {
+          action: 'grant',
+          employeeId: reader,
+          userId: job,
+          permission: 'manpower.read',
+          branchId: job,
+        },
+      ]),
+    { code: '22023' }
+  );
+  const bulkGranted = (
+    await bulk([
+      {
+        action: 'grant',
+        employeeId: reader,
+        userId: reader,
+        permission: 'manpower.read',
+        branchId: job,
+      },
+      {
+        action: 'grant',
+        employeeId: reader,
+        userId: reader,
+        permission: 'manpower.manage',
+        branchId: job,
+      },
+      {
+        action: 'grant',
+        employeeId: reader,
+        userId: reader,
+        permission: 'wage.decide',
+        branchId: null,
+      },
+    ])
+  ).rows[0].data;
+  assert.deepEqual(
+    bulkGranted.grants
+      .filter(
+        (g) =>
+          g.userId === reader &&
+          ['manpower.read', 'manpower.manage', 'wage.decide'].includes(g.permission)
+      )
+      .map((g) => [g.permission, g.branchId])
+      .sort(),
+    [
+      ['manpower.manage', job],
+      ['manpower.read', job],
+      ['wage.decide', null],
+    ]
+  );
+  await assert.rejects(
+    () =>
+      bulk([
+        {
+          action: 'grant',
+          employeeId: reader,
+          userId: reader,
+          permission: 'manpower.approve',
+          branchId: job,
+        },
+        {
+          action: 'grant',
+          employeeId: reader,
+          userId: reader,
+          permission: 'manpower.manage',
+          branchId: job,
+        },
+      ]),
+    { code: '22023' }
+  );
+  assert.ok(
+    !(await accessSettings()).grants.some(
+      (g) => g.userId === reader && g.permission === 'manpower.approve'
+    )
+  );
+  const bulkRead = bulkGranted.grants.find(
+    (g) => g.userId === reader && g.permission === 'manpower.read' && g.branchId === job
+  );
+  const bulkRevoked = (await bulk([{ action: 'revoke', id: bulkRead.id }])).rows[0].data;
+  assert.ok(!bulkRevoked.grants.some((g) => g.id === bulkRead.id));
+  await assert.rejects(() => bulk([{ action: 'revoke', id: bulkRead.id }]), { code: '22023' });
+  await db.exec('reset role; set role anon;');
+  await assert.rejects(() => bulk([]), { code: '42501' });
+  await db.exec('reset role; set role authenticated;');
+  console.log('SSU 24–31 + riwayat gaji OK');
 } catch (error) {
   console.error(error.message, error.detail, error.where, error.stack?.slice(0, 300));
   process.exitCode = 1;

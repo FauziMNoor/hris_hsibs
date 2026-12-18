@@ -198,6 +198,19 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ### Selesai (tambahan)
 
+- [x] Pengaturan mandat di `/dashboard/pengaturan-mandat` (18 Des 2026):
+      daftar satu-per-satu diganti pilihan pegawai (Autocomplete, hanya akun
+      terpilih yang tampil) dengan daftar centang izin dan filter cakupan
+      cabang (`Semua cabang` atau satu cabang). Izin lembaga (`policy.read`,
+      `policy.manage`, `wage.decide`) selalu berlaku seluruh lembaga. Centang
+      beberapa izin sekaligus ditampung lokal (termasuk saat cakupan diganti)
+      lalu disimpan lewat RPC baru `hris_save_staffing_access_bulk` (migrasi
+      31, satu transaksi, validasi `access.manage`, pegawai aktif, konflik
+      unik, dan audit; RPC lama tetap ada). Daftar mandat yang sudah ada
+      berupa tabel satu baris per akun yang dapat diperluas untuk melihat
+      rincian izin, cakupan, dan status, dengan tombol **Atur**. Helper murni
+      `src/lib/hris/staffing-access-matrix.js`; 133 unit test, lint, build,
+      dan uji PGlite 01–31 lulus. Migrasi 31 belum dipasang di Supabase.
 - [x] Sumber data HIBRO sepenuhnya otomatis di `/dashboard/perencanaan-pegawai`
       (15 Des 2026): tombol "Muat data/Muat ulang HIBRO" dihapus; pemuatan
       tetap otomatis saat halaman dibuka/tahun berubah, kegagalan memuat

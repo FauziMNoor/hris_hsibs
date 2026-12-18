@@ -1,11 +1,14 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 
+import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import Alert from '@mui/material/Alert';
 import Table from '@mui/material/Table';
+import Select from '@mui/material/Select';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
+import Tooltip from '@mui/material/Tooltip';
+import Checkbox from '@mui/material/Checkbox';
 import TableRow from '@mui/material/TableRow';
 import MenuItem from '@mui/material/MenuItem';
 import TableBody from '@mui/material/TableBody';
@@ -13,21 +16,30 @@ import TableHead from '@mui/material/TableHead';
 import TableCell from '@mui/material/TableCell';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import DialogTitle from '@mui/material/DialogTitle';
 import Autocomplete from '@mui/material/Autocomplete';
-import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
 import TableContainer from '@mui/material/TableContainer';
 
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
+import {
+  cellInfo,
+  isChecked,
+  matrixRows,
+  toggleCell,
+  ALL_BRANCHES,
+  isInstitutional,
+  buildBulkChanges,
+  groupGrantsByUser,
+} from 'src/lib/hris/staffing-access-matrix';
 
+import { Iconify } from 'src/components/iconify';
 import { LoadingScreen } from 'src/components/loading-screen';
 
 const wageDecide = 'wage.decide';
 const wageDraft = 'wage.draft';
 const nominal = 'wage.nominal.read';
-const isWage = (permission) => permission === nominal || permission === wageDraft;
+const allBranchesLabel = 'Semua cabang';
+
 const permissions = {
   'manpower.read': 'Lihat data',
   'manpower.manage': 'Susun rencana',
@@ -40,120 +52,152 @@ const permissions = {
   [nominal]: 'Lihat nominal gaji pegawai (wage.nominal.read)',
 };
 
-const isInstitutional = (permission) =>
-  permission === wageDecide || permission === 'policy.read' || permission === 'policy.manage';
-const allBranches = 'all';
-const allBranchesLabel = 'Semua cabang';
-const newGrant = { id: null, employee: null, permission: 'manpower.read', branch: '' };
+function isSupported(permission, settings) {
+  if (permission === wageDecide) return settings.supportsWageDecide;
+  if (permission === wageDraft) return settings.supportsWageDraft;
+  if (permission === nominal) return settings.supportsNominal;
+  return settings.supportsPolicy || !isInstitutional(permission);
+}
 
 export default function StaffingAccessSettings() {
   const [settings, setSettings] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [dialog, setDialog] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const [employees, setEmployees] = useState([]);
-  const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [employeeError, setEmployeeError] = useState('');
+  const [scope, setScope] = useState(ALL_BRANCHES);
+  const [selectedUserId, setSelectedUserId] = useState(null);
+  const [pending, setPending] = useState({});
+  const [expandedUserIds, setExpandedUserIds] = useState({});
 
   useEffect(() => {
     let ignore = false;
-    hrisRpc('hris_staffing_access_settings')
-      .then((result) => {
-        if (!ignore) setSettings(result);
-      })
-      .catch((error) => {
+
+    (async () => {
+      try {
+        const [settingsResult, employeesResult] = await Promise.all([
+          hrisRpc('hris_staffing_access_settings'),
+          hrisRpc('hris_staffing_access_employees').catch((error) => {
+            if (!ignore) setEmployeeError(error.message);
+            return [];
+          }),
+        ]);
+        if (ignore) return;
+        setSettings(settingsResult);
+        setEmployees(employeesResult ?? []);
+      } catch (error) {
         if (!ignore) setLoadError(error.message);
-      });
+      }
+    })();
+
     return () => {
       ignore = true;
     };
   }, []);
 
-  async function openDialog(grant, revoke = false) {
-    setFormError('');
-    setNotice('');
-    setDialog(grant ? { ...grant, branch: grant.branchId ?? allBranches, revoke } : newGrant);
-    if (grant) return;
+  if (!settings && !loadError) return <LoadingScreen />;
 
-    setEmployees([]);
-    setEmployeeError('');
-    setLoadingEmployees(true);
-    try {
-      setEmployees(await hrisRpc('hris_staffing_access_employees'));
-    } catch (error) {
-      setEmployeeError(error.message);
-    } finally {
-      setLoadingEmployees(false);
-    }
-  }
+  const grants = settings?.grants ?? [];
+  const branches = settings?.branches ?? [];
+  const branchNames = new Map(branches.map((branch) => [branch.id, branch.name]));
+  const knownBranchIds = new Set(branches.map((branch) => branch.id));
+  const unknownBranchIds = [
+    ...new Set(
+      grants
+        .filter((grant) => grant.branchId && !knownBranchIds.has(grant.branchId))
+        .map((grant) => grant.branchId)
+    ),
+  ];
+  const scopeLabel =
+    scope === ALL_BRANCHES ? allBranchesLabel : (branchNames.get(scope) ?? 'Cabang tidak tersedia');
+  const columns = settings
+    ? Object.entries(permissions)
+        .filter(([value]) => isSupported(value, settings))
+        .map(([value, label]) => ({ value, label, institutional: isInstitutional(value) }))
+    : [];
+  const allRows = matrixRows(employees, grants);
+  const grantGroups = groupGrantsByUser(grants);
+  const selectedRow = selectedUserId
+    ? (allRows.find((row) => row.userId === selectedUserId) ?? null)
+    : null;
+  const pendingCount = Object.keys(pending).length;
 
-  function changeField(event) {
-    const { name, value } = event.target;
-    setFormError('');
-    setDialog((current) => {
-      if (name !== 'permission') return { ...current, [name]: value };
-      let branch = current.branch;
-      if (isInstitutional(value)) branch = allBranches;
-      else if (isWage(value) || isInstitutional(current.permission)) branch = '';
-      return { ...current, permission: value, branch };
+  function toggleExpanded(userId) {
+    setExpandedUserIds((current) => {
+      const next = { ...current };
+      if (next[userId]) delete next[userId];
+      else next[userId] = true;
+      return next;
     });
   }
 
-  function changeEmployee(event, employee) {
-    setFormError('');
-    setDialog((current) => ({
-      ...current,
-      employee,
-      branch: isWage(current.permission)
-        ? ''
-        : isInstitutional(current.permission)
-          ? allBranches
-          : branchNames.has(employee?.branchId)
-            ? employee.branchId
-            : '',
-    }));
-  }
-
-  async function save(event) {
-    event.preventDefault();
-    if (saving || (!dialog.revoke && (!dialog.branch || (!dialog.id && !dialog.employee)))) return;
+  function chooseAccount(userId) {
+    if (userId === selectedUserId) return;
     if (
-      !dialog.revoke &&
-      dialog.permission === wageDecide &&
+      pendingCount > 0 &&
       !window.confirm(
-        'Berikan wewenang penetapan gaji Direktur kepada ' +
-          (dialog.email || dialog.employee?.email || dialog.userId) +
-          '?'
+        'Ada perubahan mandat yang belum disimpan. Ganti akun dan batalkan perubahan tersebut?'
       )
     )
       return;
+    setSelectedUserId(userId);
+    setPending({});
+    setFormError('');
+    setNotice('');
+  }
+
+  function toggle(row, permission) {
+    if (!settings || !row) return;
+    setFormError('');
+    setNotice('');
+    setPending((current) =>
+      toggleCell(current, cellInfo({ grants: settings.grants, row, permission, scope }))
+    );
+  }
+
+  function cancelPending() {
+    setPending({});
+    setFormError('');
+  }
+
+  async function saveChanges() {
+    if (saving || !settings) return;
+    const changes = buildBulkChanges({ rows: allRows, grants: settings.grants, pending });
+    if (!changes.length) {
+      setPending({});
+      return;
+    }
+
+    const revokes = changes.filter((change) => change.action === 'revoke');
+    const directorAdds = changes.filter(
+      (change) => change.action === 'grant' && change.permission === wageDecide
+    );
+    if (directorAdds.length) {
+      const rowByUser = new Map(allRows.map((row) => [row.userId, row]));
+      const accounts = directorAdds
+        .map((change) => rowByUser.get(change.userId)?.email || change.userId)
+        .join(', ');
+      if (
+        !window.confirm(
+          `Berikan wewenang penetapan gaji Direktur kepada ${accounts}?` +
+            (revokes.length ? ` ${revokes.length} mandat lain akan dicabut sekaligus.` : '')
+        )
+      )
+        return;
+    } else if (revokes.length && !window.confirm(`Cabut ${revokes.length} mandat terpilih?`)) {
+      return;
+    }
+
     setSaving(true);
     setFormError('');
+    setNotice('');
     try {
-      const scope = {
-        p_permission: dialog.permission,
-        p_branch_id:
-          isInstitutional(dialog.permission) || dialog.branch === allBranches
-            ? null
-            : dialog.branch,
-      };
-      const result = dialog.id
-        ? await hrisRpc('hris_save_staffing_access', {
-            ...scope,
-            p_id: dialog.id,
-            p_email: null,
-            p_revoke: Boolean(dialog.revoke),
-          })
-        : await hrisRpc('hris_add_staffing_access_for_employee', {
-            ...scope,
-            p_employee_id: dialog.employee.id,
-            p_user_id: dialog.employee.userId,
-          });
+      const result = await hrisRpc('hris_save_staffing_access_bulk', { p_changes: changes });
       setSettings(result);
-      setNotice(dialog.revoke ? 'Mandat dicabut.' : 'Mandat disimpan.');
-      setDialog(null);
+      setPending({});
+      setNotice('Mandat disimpan.');
     } catch (error) {
       setFormError(error.message);
     } finally {
@@ -161,46 +205,15 @@ export default function StaffingAccessSettings() {
     }
   }
 
-  if (!settings && !loadError) return <LoadingScreen />;
-
-  const branchNames = new Map(settings?.branches.map((branch) => [branch.id, branch.name]));
-
-  const hasNominal =
-    dialog?.permission === wageDraft &&
-    settings.grants.some(
-      (grant) =>
-        grant.permission === nominal &&
-        grant.active &&
-        grant.id !== dialog.id &&
-        grant.userId === (dialog.userId ?? dialog.employee?.userId) &&
-        (grant.branchId === null || grant.branchId === dialog.branch)
-    );
-
-  function branchName(id, permission) {
-    if (isInstitutional(permission)) return 'Seluruh lembaga';
-    return id ? (branchNames.get(id) ?? 'Cabang tidak tersedia') : allBranchesLabel;
-  }
-
   return (
     <DashboardContent>
       <Stack spacing={3}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
-          justifyContent="space-between"
-          spacing={2}
-        >
-          <Stack spacing={0.5}>
-            <Typography variant="h4">Pengaturan Mandat</Typography>
-            <Typography color="text.secondary">
-              Atur akses Perencanaan Pegawai, Struktur & Skala Upah, dan nominal gaji.
-            </Typography>
-          </Stack>
-          {settings && (
-            <Button variant="contained" onClick={() => openDialog()} disabled={loadingEmployees}>
-              Tambah mandat
-            </Button>
-          )}
+        <Stack spacing={0.5}>
+          <Typography variant="h4">Pengaturan Mandat</Typography>
+          <Typography color="text.secondary">
+            Pilih pegawai lalu atur daftar izinnya sekaligus. Daftar mandat yang sudah ada
+            ditampilkan di bawah.
+          </Typography>
         </Stack>
 
         {settings && !settings.supportsPolicy && (
@@ -224,225 +237,277 @@ export default function StaffingAccessSettings() {
           </Alert>
         )}
         {loadError && <Alert severity="error">{loadError}</Alert>}
+        {employeeError && (
+          <Alert severity="error">
+            Daftar pegawai HIBRO gagal dimuat: {employeeError} Pilihan akun hanya berasal dari
+            mandat yang sudah ada.
+          </Alert>
+        )}
+        {formError && <Alert severity="error">{formError}</Alert>}
         {notice && <Alert severity="success">{notice}</Alert>}
 
         {settings && (
           <Card>
-            {settings.grants.length === 0 ? (
-              <Typography sx={{ p: 3 }}>Belum ada mandat.</Typography>
-            ) : (
-              <TableContainer>
-                <Table size="small" aria-label="Daftar mandat HRIS">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Akun</TableCell>
-                      <TableCell>Izin</TableCell>
-                      <TableCell>Cakupan</TableCell>
-                      <TableCell>Status</TableCell>
-                      <TableCell align="right">Tindakan</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {settings.grants.map((grant) => (
-                      <TableRow key={grant.id}>
-                        <TableCell>{grant.email || grant.userId}</TableCell>
-                        <TableCell>{permissions[grant.permission]}</TableCell>
-                        <TableCell>{branchName(grant.branchId, grant.permission)}</TableCell>
-                        <TableCell>{grant.active ? 'Aktif' : 'Di luar masa berlaku'}</TableCell>
-                        <TableCell align="right">
-                          <Stack direction="row" justifyContent="flex-end">
-                            <Button onClick={() => openDialog(grant)}>Edit</Button>
-                            <Button color="error" onClick={() => openDialog(grant, true)}>
-                              Cabut
-                            </Button>
-                          </Stack>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Card>
-        )}
-      </Stack>
-
-      {dialog && (
-        <Dialog
-          open
-          onClose={saving ? undefined : () => setDialog(null)}
-          fullWidth
-          maxWidth="sm"
-          scroll="paper"
-          slotProps={{ paper: { component: 'form', onSubmit: save } }}
-        >
-          <DialogTitle>
-            {dialog.revoke ? 'Cabut mandat' : `${dialog.id ? 'Edit' : 'Tambah'} mandat`}
-          </DialogTitle>
-          <DialogContent>
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              {formError && <Alert severity="error">{formError}</Alert>}
-              {dialog.revoke ? (
-                <Typography sx={{ overflowWrap: 'anywhere' }}>
-                  Cabut izin {permissions[dialog.permission]} untuk {dialog.email || dialog.userId}{' '}
-                  di cakupan {branchName(dialog.branchId, dialog.permission)}?
-                </Typography>
-              ) : (
-                <>
-                  {!dialog.id && (
-                    <>
-                      {employeeError && <Alert severity="error">{employeeError}</Alert>}
-                      <Autocomplete
-                        options={employees}
-                        value={dialog.employee}
-                        onChange={changeEmployee}
-                        getOptionLabel={(employee) => `${employee.name} — ${employee.email}`}
-                        getOptionKey={(employee) => employee.id}
-                        isOptionEqualToValue={(option, value) => option.id === value.id}
-                        disabled={saving || Boolean(employeeError)}
-                        loading={loadingEmployees}
-                        loadingText="Memuat pegawai HIBRO…"
-                        noOptionsText={
-                          employees.length
-                            ? 'Pegawai tidak ditemukan.'
-                            : 'Tidak ada pegawai aktif dengan akun login HIBRO yang tersedia.'
-                        }
-                        renderInput={(params) => (
-                          <TextField
-                            {...params}
-                            label="Pegawai HIBRO"
-                            placeholder="Cari nama pegawai"
-                            helperText="Pilih pegawai dengan akun login HIBRO yang terhubung."
-                          />
-                        )}
-                      />
-                    </>
-                  )}
-                  <TextField
-                    label="Email akun login"
-                    value={
-                      dialog.id ? dialog.email || dialog.userId : (dialog.employee?.email ?? '')
-                    }
-                    slotProps={{ input: { readOnly: true } }}
-                  />
-                  <TextField
-                    select
-                    name="permission"
-                    label="Izin"
-                    value={dialog.permission}
-                    onChange={changeField}
-                    disabled={saving}
-                  >
-                    {Object.entries(permissions)
-                      .filter(([value]) =>
-                        value === wageDecide
-                          ? settings.supportsWageDecide
-                          : value === wageDraft
-                            ? settings.supportsWageDraft
-                            : value === nominal
-                              ? settings.supportsNominal
-                              : settings.supportsPolicy || !isInstitutional(value)
-                      )
-                      .map(([value, label]) => (
-                        <MenuItem key={value} value={value}>
-                          {label}
-                        </MenuItem>
-                      ))}
-                  </TextField>
-                  {isInstitutional(dialog.permission) ? (
-                    <>
-                      <TextField
-                        label="Cakupan"
-                        value="Seluruh lembaga"
-                        slotProps={{ input: { readOnly: true } }}
-                      />
-                      {dialog.permission === wageDecide ? (
-                        <Alert severity="warning">
-                          Pilih hanya akun Direktur yang berwenang menyetujui dan mengembalikan
-                          usulan gaji. Tambahkan mandat Lihat nominal gaji pegawai secara terpisah
-                          untuk cabang yang ditinjau.
-                        </Alert>
-                      ) : (
-                        <Alert severity="info">
-                          {dialog.permission === 'policy.manage'
-                            ? 'Dapat mengubah evaluasi jabatan, parameter, grade, dan skenario bersama. Pastikan pegawai memiliki akses master semua cabang.'
-                            : 'Dapat melihat simulasi bersama tanpa menyimpan perubahan. Akses master pegawai mengikuti mandat cabang.'}{' '}
-                          Mandat ini tidak membuka nominal gaji individu.
-                        </Alert>
-                      )}
-                    </>
-                  ) : (
+            <Stack spacing={2} sx={{ p: 3 }}>
+              <Typography variant="h6">Atur mandat pegawai</Typography>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                alignItems={{ xs: 'stretch', md: 'center' }}
+              >
+                <Autocomplete
+                  options={allRows}
+                  value={selectedRow}
+                  onChange={(event, row) => chooseAccount(row?.userId ?? null)}
+                  getOptionLabel={(row) => `${row.name} — ${row.email || row.userId}`}
+                  getOptionKey={(row) => row.userId}
+                  isOptionEqualToValue={(option, value) => option.userId === value.userId}
+                  disabled={saving}
+                  sx={{ flex: 1, minWidth: 240 }}
+                  noOptionsText="Pegawai atau akun tidak ditemukan."
+                  renderInput={(params) => (
                     <TextField
-                      select
-                      name="branch"
-                      label="Cakupan cabang"
-                      value={dialog.branch}
-                      onChange={changeField}
-                      helperText={
-                        dialog.permission === nominal
-                          ? 'Pilih cakupan akses nominal gaji.'
-                          : dialog.permission === wageDraft
-                            ? 'Pilih cakupan usulan gaji pokok.'
-                            : 'Semua cabang juga mencakup jabatan tanpa cabang khusus.'
-                      }
-                      disabled={saving}
-                      required
-                    >
-                      {settings.branches.map((branch) => (
-                        <MenuItem key={branch.id} value={branch.id}>
-                          {branch.name}
-                        </MenuItem>
-                      ))}
-                      {dialog.branchId && !branchNames.has(dialog.branchId) && (
-                        <MenuItem value={dialog.branchId} disabled>
-                          Cabang tidak tersedia
-                        </MenuItem>
-                      )}
-                      <MenuItem value={allBranches}>{allBranchesLabel}</MenuItem>
-                    </TextField>
+                      {...params}
+                      label="Pilih pegawai"
+                      placeholder="Cari nama atau email"
+                    />
                   )}
-                  {dialog.permission === wageDraft && (
-                    <Alert
-                      severity={dialog.branch === allBranches || !hasNominal ? 'warning' : 'info'}
-                    >
-                      {dialog.branch === allBranches &&
-                        'Mandat usulan berlaku untuk semua cabang. '}
-                      Pengajuan memerlukan izin Lihat nominal gaji pegawai di cabang yang sama.
-                      Penetapan tetap oleh Direktur.
-                      {dialog.branch &&
-                        (dialog.id || dialog.employee) &&
-                        !hasNominal &&
-                        ' Pastikan ada mandat baca terpisah untuk setiap cabang yang ditangani. Gunakan Tambah mandat agar izin lama tetap aktif.'}
-                    </Alert>
+                />
+                <Select
+                  size="small"
+                  value={scope}
+                  onChange={(event) => setScope(event.target.value)}
+                  disabled={saving || !selectedRow}
+                  inputProps={{ 'aria-label': 'Cakupan cabang' }}
+                  renderValue={(value) =>
+                    value === ALL_BRANCHES
+                      ? allBranchesLabel
+                      : (branchNames.get(value) ?? 'Cabang tidak tersedia')
+                  }
+                  sx={{ minWidth: 220 }}
+                >
+                  <MenuItem value={ALL_BRANCHES}>{allBranchesLabel}</MenuItem>
+                  {branches.map((branch) => (
+                    <MenuItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </MenuItem>
+                  ))}
+                  {unknownBranchIds.map((id) => (
+                    <MenuItem key={id} value={id}>
+                      Cabang tidak tersedia ({id.slice(0, 8)}…)
+                    </MenuItem>
+                  ))}
+                </Select>
+                <Stack direction="row" spacing={1} justifyContent="flex-end">
+                  {pendingCount > 0 && (
+                    <Button onClick={cancelPending} disabled={saving}>
+                      Batalkan
+                    </Button>
                   )}
-                  {dialog.permission === nominal && (
-                    <Alert severity={dialog.branch === allBranches ? 'warning' : 'info'}>
-                      {dialog.branch === allBranches
-                        ? 'Akun ini akan dapat melihat nominal gaji individu di semua cabang.'
-                        : 'Akun ini dapat melihat nominal gaji individu di cabang yang dipilih.'}{' '}
-                      Izin ini tidak memberi hak mengubah atau menetapkan gaji.
-                    </Alert>
-                  )}
+                  <Button
+                    variant="contained"
+                    onClick={saveChanges}
+                    loading={saving}
+                    disabled={pendingCount === 0 || saving}
+                  >
+                    {pendingCount > 0 ? `Simpan perubahan (${pendingCount})` : 'Simpan perubahan'}
+                  </Button>
+                </Stack>
+              </Stack>
+
+              {selectedRow && (
+                <>
+                  <Box>
+                    <Typography variant="subtitle1">{selectedRow.name}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {selectedRow.email || selectedRow.userId}
+                    </Typography>
+                    {!selectedRow.employeeId && (
+                      <Typography variant="caption" color="warning.main">
+                        Akun tanpa data pegawai aktif — hanya mandat yang sudah ada yang dapat
+                        dicabut.
+                      </Typography>
+                    )}
+                  </Box>
+                  <Stack spacing={1}>
+                    {columns.map((column) => {
+                      const cell = cellInfo({
+                        grants: settings.grants,
+                        row: selectedRow,
+                        permission: column.value,
+                        scope,
+                      });
+                      const entry = pending[cell.key];
+                      const checked = isChecked(cell, pending);
+                      const inactive = cell.existing && !cell.active && !entry;
+                      const disabled = saving || (!cell.existing && !cell.canGrant);
+                      const tooltip =
+                        !cell.canGrant && !cell.existing
+                          ? 'Hanya pegawai aktif dengan akun HIBRO yang dapat diberi mandat.'
+                          : inactive
+                            ? 'Mandat di luar masa berlaku. Hapus centang untuk mencabut.'
+                            : column.institutional
+                              ? 'Berlaku untuk semua cabang.'
+                              : `Cakupan: ${scopeLabel}.`;
+
+                      return (
+                        <Box
+                          key={column.value}
+                          component="label"
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 1,
+                            p: 1,
+                            borderRadius: 1,
+                            cursor: disabled ? 'default' : 'pointer',
+                            bgcolor: entry ? 'action.selected' : undefined,
+                          }}
+                        >
+                          <Tooltip title={tooltip}>
+                            <span>
+                              <Checkbox
+                                checked={checked}
+                                onChange={() => toggle(selectedRow, column.value)}
+                                disabled={disabled}
+                                color={inactive ? 'warning' : 'primary'}
+                                inputProps={{
+                                  'aria-label': `${selectedRow.name} — ${column.label} — ${
+                                    column.institutional ? allBranchesLabel : scopeLabel
+                                  }`,
+                                }}
+                              />
+                            </span>
+                          </Tooltip>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2">{column.label}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Cakupan: {column.institutional ? allBranchesLabel : scopeLabel}
+                            </Typography>
+                          </Box>
+                        </Box>
+                      );
+                    })}
+                  </Stack>
                 </>
               )}
             </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDialog(null)} disabled={saving}>
-              Batal
-            </Button>
-            <Button
-              type="submit"
-              variant="contained"
-              color={dialog.revoke ? 'error' : 'primary'}
-              loading={saving}
-              disabled={!dialog.revoke && (!dialog.branch || (!dialog.id && !dialog.employee))}
-            >
-              {dialog.revoke ? 'Cabut mandat' : 'Simpan'}
-            </Button>
-          </DialogActions>
-        </Dialog>
-      )}
+          </Card>
+        )}
+
+        {settings && (
+          <Card>
+            <Stack spacing={2} sx={{ p: 3 }}>
+              <Typography variant="h6">Daftar mandat</Typography>
+              {grantGroups.length === 0 ? (
+                <Typography color="text.secondary">Belum ada mandat.</Typography>
+              ) : (
+                <TableContainer>
+                  <Table size="small" aria-label="Daftar mandat HRIS">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Akun</TableCell>
+                        <TableCell>Jumlah mandat</TableCell>
+                        <TableCell align="right">Tindakan</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {grantGroups.map((group) => {
+                        const expanded = Boolean(expandedUserIds[group.userId]);
+                        const selected = group.userId === selectedUserId;
+                        const inactiveCount = group.grants.filter((grant) => !grant.active).length;
+                        return (
+                          <Fragment key={group.userId}>
+                            <TableRow selected={selected} hover>
+                              <TableCell>
+                                <Button
+                                  size="small"
+                                  color="inherit"
+                                  aria-expanded={expanded}
+                                  aria-label={`${expanded ? 'Sembunyikan' : 'Tampilkan'} mandat ${group.email || group.userId}`}
+                                  onClick={() => toggleExpanded(group.userId)}
+                                  startIcon={
+                                    <Iconify
+                                      icon={
+                                        expanded ? 'eva:chevron-down-fill' : 'carbon:chevron-right'
+                                      }
+                                    />
+                                  }
+                                  sx={{
+                                    px: 0.5,
+                                    minWidth: 0,
+                                    justifyContent: 'flex-start',
+                                    textAlign: 'left',
+                                    overflowWrap: 'anywhere',
+                                  }}
+                                >
+                                  {group.email || group.userId}
+                                </Button>
+                              </TableCell>
+                              <TableCell>
+                                {group.grants.length} mandat
+                                {inactiveCount > 0
+                                  ? ` (${inactiveCount} di luar masa berlaku)`
+                                  : ''}
+                              </TableCell>
+                              <TableCell align="right">
+                                <Button
+                                  size="small"
+                                  onClick={() => chooseAccount(group.userId)}
+                                  disabled={selected || saving}
+                                >
+                                  {selected ? 'Dipilih' : 'Atur'}
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                            {expanded && (
+                              <TableRow>
+                                <TableCell
+                                  colSpan={3}
+                                  sx={{ py: 0, bgcolor: 'background.neutral' }}
+                                >
+                                  <Table
+                                    size="small"
+                                    aria-label={`Daftar mandat ${group.email || group.userId}`}
+                                  >
+                                    <TableHead>
+                                      <TableRow>
+                                        <TableCell>Izin</TableCell>
+                                        <TableCell>Cakupan</TableCell>
+                                        <TableCell>Status</TableCell>
+                                      </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                      {group.grants.map((grant) => (
+                                        <TableRow key={grant.id}>
+                                          <TableCell>{permissions[grant.permission]}</TableCell>
+                                          <TableCell>
+                                            {isInstitutional(grant.permission) || !grant.branchId
+                                              ? allBranchesLabel
+                                              : (branchNames.get(grant.branchId) ??
+                                                'Cabang tidak tersedia')}
+                                          </TableCell>
+                                          <TableCell>
+                                            {grant.active ? 'Aktif' : 'Di luar masa berlaku'}
+                                          </TableCell>
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Stack>
+          </Card>
+        )}
+      </Stack>
     </DashboardContent>
   );
 }

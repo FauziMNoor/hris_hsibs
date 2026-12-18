@@ -26,8 +26,8 @@ import { LoadingScreen } from 'src/components/loading-screen';
 
 import { useAuthContext } from 'src/auth/hooks';
 
-import { Row, Tag, Metrics } from './ssu-shared';
 import { SalaryApproval } from './ssu-approval';
+import { Row, Tag, Metrics } from './ssu-shared';
 import { WageEditor } from './wage-scale-dialogs';
 import { Career, Matrix, Budget, Summary } from './ssu-overview';
 import { Jobs, Guide, Roster, Scenarios, Parameters } from './ssu-data';
