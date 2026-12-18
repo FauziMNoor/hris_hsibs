@@ -1,22 +1,26 @@
-import { useMemo, useCallback } from 'react';
+import { useLocation } from 'react-router';
 import { useBoolean } from 'minimal-shared/hooks';
+import { useMemo, useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
-import { iconButtonClasses } from '@mui/material/IconButton';
+import useMediaQuery from '@mui/material/useMediaQuery';
+
+import { paths } from 'src/routes/paths';
+import { sectionHref } from 'src/routes/dashboard-sections';
 
 import { hasAnyRole } from 'src/utils/role-utils';
 
-import { Logo } from 'src/components/logo';
+import { hrisRpc } from 'src/lib/supabase';
+
 import { useSettingsContext } from 'src/components/settings';
 
 import { useMockedUser } from 'src/auth/hooks';
 
 import { NavMobile } from './nav-mobile';
-import { VerticalDivider } from './content';
 import { NavVertical } from './nav-vertical';
 import { layoutClasses } from '../core/classes';
-import { NavHorizontal } from './nav-horizontal';
+import { navData } from '../nav-config-dashboard';
 import { MainSection } from '../core/main-section';
 import { Searchbar } from '../components/searchbar';
 import { accountMenu } from '../nav-config-account';
@@ -25,179 +29,131 @@ import { HeaderSection } from '../core/header-section';
 import { LayoutSection } from '../core/layout-section';
 import { AccountDrawer } from '../components/account-drawer';
 import { SettingsButton } from '../components/settings-button';
-import { navData as dashboardNavData } from '../nav-config-dashboard';
 import { dashboardLayoutVars, dashboardNavColorVars } from './css-vars';
 import { filterNavSectionsByPermissions } from '../components/searchbar/utils';
 
-// ----------------------------------------------------------------------
-// Layout dasbor HRIS — mengikuti pola DashboardLayout HIBRO:
-// - navLayout dari settings (vertical / mini / horizontal) + tombol toggle
-// - Logo di sidebar (vertical/mini) atau header (horizontal)
-// - Searchbar (Ctrl+K / Cmd+K) pada menu yang boleh diakses user
-// - AccountDrawer (profil + keluar) + SettingsButton di header kanan
-// - Kartu profil user di bagian bawah sidebar
-// ----------------------------------------------------------------------
-
 export function DashboardLayout({ children }) {
   const theme = useTheme();
-
-  const layoutQuery = 'lg';
-
-  const { user, loading: userLoading } = useMockedUser();
-
   const settings = useSettingsContext();
-
-  const navVars = dashboardNavColorVars(theme, settings.state.navColor, settings.state.navLayout);
-
+  const { user, loading } = useMockedUser();
+  const location = useLocation();
+  const layoutQuery = 'lg';
+  const desktop = useMediaQuery(theme.breakpoints.up(layoutQuery));
   const { value: open, onFalse: onClose, onTrue: onOpen } = useBoolean();
+  const navVars = dashboardNavColorVars(theme, settings.state.navColor);
+  const [reviewer, setReviewer] = useState(null);
+  const canReview = Boolean(user.id && reviewer === user.id);
+  const menus = useMemo(() => {
+    const allowed = filterNavSectionsByPermissions(
+      navData,
+      (roles) => roles?.length && (loading || !hasAnyRole(user, roles))
+    );
+    return allowed.map((menu) =>
+      menu.sections
+        ? {
+            ...menu,
+            items: menu.items
+              .filter((item) => item.id !== 'approval' || canReview)
+              .map((item) => ({
+                ...item,
+                path: sectionHref(menu.path, menu.sections, item.id, location),
+              })),
+          }
+        : menu
+    );
+  }, [user, loading, location, canReview]);
 
-  const navData = dashboardNavData;
-
-  const isNavMini = settings.state.navLayout === 'mini';
-  const isNavHorizontal = settings.state.navLayout === 'horizontal';
-  const isNavVertical = isNavMini || settings.state.navLayout === 'vertical';
-
-  /**
-   * Saring item menu berdasarkan role (pola canDisplayItemByRole HIBRO).
-   * Mengembalikan true = SEMBUNYIKAN item, false = tampilkan.
-   *
-   * HRIS saat ini hanya memakai allowedRoles (role HIBRO sebagai konteks
-   * tampilan); parameter permissionKey/permissionKeys diterima agar kompatibel
-   * dengan nav-section tetapi belum dipakai — izin yang sah tetap di RPC mandat.
-   */
-  const canDisplayItemByRole = useCallback(
-    (allowedRoles) => {
-      if (allowedRoles && allowedRoles.length > 0) {
-        if (userLoading) return true; // sembunyikan dulu selama profil belum termuat
-        return !hasAnyRole(user, allowedRoles); // true = hide jika tidak ada role yang cocok
-      }
-      return false; // tanpa batasan role: tampilkan ke semua user
-    },
-    [user, userLoading]
-  );
-
-  // Data navigasi untuk live search di navbar — hanya menu yang boleh
-  // diakses user (aturan sama dengan panel kiri).
-  const searchableNavData = useMemo(
-    () => filterNavSectionsByPermissions(navData, canDisplayItemByRole),
-    [navData, canDisplayItemByRole]
-  );
-
-  const renderHeader = () => {
-    const headerSlotProps = {
-      container: {
-        maxWidth: false,
-        sx: {
-          ...(isNavVertical && { px: { [layoutQuery]: 5 } }),
-          ...(isNavHorizontal && {
-            bgcolor: 'var(--layout-nav-bg)',
-            height: { [layoutQuery]: 'var(--layout-nav-horizontal-height)' },
-            [`& .${iconButtonClasses.root}`]: { color: 'var(--layout-nav-text-secondary-color)' },
-          }),
-        },
-      },
+  // Membuka atau menutup panel tidak mengubah URL dan tidak melepas halaman aktif.
+  // Saat pengguna mengikuti tautan, panel mengikuti modul tujuan.
+  const [choice, setChoice] = useState(() => ({
+    key: location.key,
+    path: location.search ? location.pathname : null,
+  }));
+  const selectedPath =
+    choice.key === location.key
+      ? choice.path
+      : location.pathname === paths.dashboard.root
+        ? null
+        : location.pathname;
+  const panel = menus.find((menu) => menu.path === selectedPath);
+  const checkingWages =
+    selectedPath === paths.dashboard.wageScale || location.pathname === paths.dashboard.wageScale;
+  useEffect(() => {
+    if (!checkingWages || !user.id) return undefined;
+    let active = true;
+    hrisRpc('hris_get_access')
+      .then((grants) => {
+        const allowed =
+          grants.some((g) => g.permission === 'wage.decide' && g.cabang_id === null) &&
+          grants.some((g) => g.permission === 'wage.nominal.read');
+        if (active) setReviewer(allowed ? user.id : null);
+      })
+      .catch(() => {
+        if (active) setReviewer(null);
+      });
+    return () => {
+      active = false;
     };
+  }, [checkingWages, user.id, location.key]);
+  function select(path) {
+    setChoice({ key: location.key, path });
+  }
+  useEffect(() => {
+    if (desktop) onClose();
+  }, [desktop, onClose]);
 
-    const headerSlots = {
-      bottomArea: isNavHorizontal ? (
-        <NavHorizontal
-          data={navData}
-          layoutQuery={layoutQuery}
-          cssVars={navVars.section}
-          checkPermissions={canDisplayItemByRole}
-        />
-      ) : null,
-      leftArea: (
-        <>
-          {/** Nav mobile */}
+  const sidebarProps = { menus, panel, select, location, onClose };
+  const header = (
+    <HeaderSection
+      layoutQuery={layoutQuery}
+      disableElevation
+      slotProps={{ container: { maxWidth: false, sx: { px: { [layoutQuery]: 5 } } } }}
+      slots={{
+        leftArea: !desktop && (
           <MenuButton
             aria-label="Buka menu navigasi"
+            aria-expanded={open}
             onClick={onOpen}
-            sx={{ mr: 1, ml: -1, [theme.breakpoints.up(layoutQuery)]: { display: 'none' } }}
+            sx={{ mr: 1, ml: -1 }}
           />
-          <NavMobile
-            data={navData}
-            open={open}
-            onClose={onClose}
-            cssVars={navVars.section}
-            checkPermissions={canDisplayItemByRole}
-            aria-label="Navigasi HRIS"
-          />
-
-          {/** Logo (mode horizontal) */}
-          {isNavHorizontal && (
-            <Logo
-              sx={{
-                display: 'none',
-                [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
-              }}
-            />
-          )}
-
-          {/** Divider (mode horizontal) */}
-          {isNavHorizontal && (
-            <VerticalDivider sx={{ [theme.breakpoints.up(layoutQuery)]: { display: 'flex' } }} />
-          )}
-        </>
-      ),
-      rightArea: (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, sm: 0.75 } }}>
-          {/** Live search (Ctrl+K / Cmd+K) */}
-          <Searchbar data={searchableNavData} sx={{ mr: { xs: 0, sm: 0.75 } }} />
-
-          <SettingsButton />
-
-          <AccountDrawer data={accountMenu} />
-        </Box>
-      ),
-    };
-
-    return (
-      <HeaderSection
-        layoutQuery={layoutQuery}
-        disableElevation={isNavVertical}
-        slots={headerSlots}
-        slotProps={headerSlotProps}
-      />
-    );
-  };
-
-  const renderSidebar = () => (
-    <NavVertical
-      data={navData}
-      isNavMini={isNavMini}
-      layoutQuery={layoutQuery}
-      cssVars={navVars.section}
-      checkPermissions={canDisplayItemByRole}
-      onToggleNav={() =>
-        settings.setField(
-          'navLayout',
-          settings.state.navLayout === 'vertical' ? 'mini' : 'vertical'
-        )
-      }
+        ),
+        rightArea: (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, sm: 0.75 } }}>
+            <Searchbar data={menus} sx={{ mr: { xs: 0, sm: 0.75 } }} />
+            <SettingsButton />
+            <AccountDrawer data={accountMenu} />
+          </Box>
+        ),
+      }}
     />
   );
-
-  const renderMain = () => <MainSection>{children}</MainSection>;
-
   return (
     <LayoutSection
-      headerSection={renderHeader()}
-      sidebarSection={isNavHorizontal ? null : renderSidebar()}
-      cssVars={{ ...dashboardLayoutVars(theme), ...navVars.layout }}
+      headerSection={header}
+      sidebarSection={
+        desktop ? <NavVertical {...sidebarProps} /> : <NavMobile open={open} {...sidebarProps} />
+      }
+      cssVars={{
+        ...dashboardLayoutVars(theme),
+        ...navVars.layout,
+        '--layout-sidebar-width': panel
+          ? 'var(--layout-nav-vertical-width)'
+          : 'var(--layout-nav-mini-width)',
+      }}
       sx={{
-        [`& .${layoutClasses.sidebarContainer}`]: {
+        ['& .' + layoutClasses.sidebarContainer]: {
+          minWidth: 0,
           [theme.breakpoints.up(layoutQuery)]: {
-            pl: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
-            transition: theme.transitions.create(['padding-left'], {
-              easing: 'var(--layout-transition-easing)',
-              duration: 'var(--layout-transition-duration)',
-            }),
+            pl: 'var(--layout-sidebar-width)',
+            transition:
+              'padding-left var(--layout-transition-duration) var(--layout-transition-easing)',
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
           },
+          '@media print': { paddingLeft: 0 },
         },
       }}
     >
-      {renderMain()}
+      <MainSection>{children}</MainSection>
     </LayoutSection>
   );
 }

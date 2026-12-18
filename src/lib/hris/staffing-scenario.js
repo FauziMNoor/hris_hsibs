@@ -69,6 +69,51 @@ export function proposalFirstMonthLabel(year, plan) {
   return academicMonthLabel(year, months.find((month) => proposalAppliesInMonth(plan, month)), academic);
 }
 
+/**
+ * Key peran/usulan berbentuk `<branchId>:<jobId>` (prefix `null` = lembaga).
+ * Jabatan global HIBRO (`cabang_id NULL`) dapat diusulkan untuk cabang
+ * tertentu; key usulan memakai cabang pilihan, sedangkan daftar peran hanya
+ * memuat baris lembaga `null:<jobId>`.
+ */
+export const roleJobId = (key) =>
+  typeof key === 'string' && key.includes(':') ? key.slice(key.indexOf(':') + 1) : '';
+
+export const roleBranchId = (key) => {
+  if (typeof key !== 'string' || !key.includes(':')) return null;
+  const prefix = key.slice(0, key.indexOf(':'));
+  return prefix && prefix !== 'null' ? prefix : null;
+};
+
+/**
+ * Peran untuk key usulan. Bila key menunjuk cabang untuk jabatan global yang
+ * hanya tersedia sebagai baris lembaga, turunkan peran cabangnya agar
+ * perhitungan memakai populasi dan alokasi cabang tersebut serta otorisasi
+ * memakai mandat cabang.
+ */
+export function scopedRoleForKey(roles = [], branches = [], key) {
+  const exact = roles.find((role) => role.key === key);
+  if (exact) return exact;
+  const branchId = roleBranchId(key);
+  const jobId = roleJobId(key);
+  if (!branchId || !jobId) return null;
+  const global = roles.find((role) => role.branchId == null && role.jobId === jobId);
+  const branch = branches.find((item) => item.id === branchId);
+  if (!global || !branch) return null;
+  const scoped = { ...global };
+  // Proyeksi populasi parameter jabatan global adalah agregat lembaga;
+  // untuk cabang pilihan gunakan data populasi cabang itu sendiri.
+  delete scoped.populationByMonth;
+  return {
+    ...scoped,
+    key,
+    branchId,
+    campus: branch.name ?? branch.cabang ?? '',
+    canManage: Boolean(branch.can_manage),
+    canReview: Boolean(branch.can_review),
+    canApprove: Boolean(branch.can_approve),
+  };
+}
+
 export const BASIS_LABELS = {
   ratio: 'Rasio santri',
   workload: 'Beban kerja',
@@ -450,6 +495,31 @@ export function projectedAdditions(roleKey, month, plans = [], candidates = []) 
   return { total, represented: total, hours };
 }
 
+/**
+ * Proyeksi untuk baris lembaga juga memasukkan usulan cabang pada jabatan
+ * global yang sama, karena usulan ber-cabang memakai key `<cabang>:<jobId>`.
+ */
+function projectedAdditionsForRole(role, month, plans = [], candidates = []) {
+  const base = projectedAdditions(role.key, month, plans, candidates);
+  if (role.branchId != null || !role.jobId) return base;
+  const suffix = `:${role.jobId}`;
+  const extraKeys = new Set(
+    plans
+      .filter((plan) => plan.roleKey !== role.key && plan.roleKey?.endsWith(suffix))
+      .map((plan) => plan.roleKey)
+  );
+  if (!extraKeys.size) return base;
+  const total = { ...base, hours: { ...base.hours } };
+  for (const key of extraKeys) {
+    const part = projectedAdditions(key, month, plans, candidates);
+    total.total += part.total;
+    total.represented += part.represented;
+    total.hours.FT += part.hours.FT;
+    total.hours.PT += part.hours.PT;
+  }
+  return total;
+}
+
 export function staffingParameters(role) {
   return {
     studentsPerStaff: role.studentsPerStaff,
@@ -559,7 +629,12 @@ export function computeRoleRow(role, month, context = {}) {
   // direktur lintas cabang); tanggal layanan tidak dipakai pada basis ini.
   const monthlyBasis =
     role.coverageBasis === 'monthly' && ['ratio', 'structural'].includes(role.method);
-  const projected = projectedAdditions(role.key, month, context.plans, context.candidates);
+  const projected = projectedAdditionsForRole(
+    role,
+    month,
+    context.plans,
+    context.candidates
+  );
   if (context.hibro?.loaded) {
     // Alokasi baris lembaga mencakup semua cabang untuk jabatan itu
     // (pegawai dihitung unik di tahap penjumlahan); baris cabang tetap

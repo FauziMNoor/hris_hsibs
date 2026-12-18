@@ -1,4 +1,5 @@
 import { paths } from 'src/routes/paths';
+import { sectionHref, wageSections, staffingSections } from 'src/routes/dashboard-sections';
 
 import { CONFIG } from 'src/global-config';
 
@@ -20,43 +21,37 @@ const HRIS_ELIGIBLE_ROLES = ['direktur_pendidikan', 'super_admin', 'kepala_sekol
 
 const icon = (name) => <SvgColor src={`${CONFIG.assetsDir}/assets/icons/navbar/${name}.svg`} />;
 
+function moduleMenu(subheader, path, iconName, sections) {
+  return {
+    subheader,
+    path,
+    icon: icon(iconName),
+    allowedRoles: HRIS_ELIGIBLE_ROLES,
+    sections,
+    items: sections.map(({ id, label, divider }) => ({
+      id,
+      title: label,
+      divider,
+      path: sectionHref(path, sections, id),
+    })),
+  };
+}
+
 export const navData = [
   {
-    subheader: 'Overview',
+    subheader: 'Dasbor',
+    path: paths.dashboard.root,
+    icon: icon('ic-dashboard'),
     allowedRoles: HRIS_ELIGIBLE_ROLES,
-    items: [{ title: 'Dasbor', path: paths.dashboard.root, icon: icon('ic-dashboard') }],
+    items: [{ title: 'Dasbor Kepegawaian', path: paths.dashboard.root }],
   },
-  {
-    subheader: 'Upah',
-    allowedRoles: HRIS_ELIGIBLE_ROLES,
-    items: [
-      {
-        title: 'Struktur & Skala Upah',
-        path: paths.dashboard.wageScale,
-        icon: icon('ic-banking'),
-      },
-    ],
-  },
-  {
-    subheader: 'Tenaga kerja',
-    allowedRoles: HRIS_ELIGIBLE_ROLES,
-    items: [
-      {
-        title: 'Man Power Planning',
-        path: paths.dashboard.staffingMap,
-        icon: icon('ic-user'),
-      },
-    ],
-  },
+  moduleMenu('Struktur & Skala Upah', paths.dashboard.wageScale, 'ic-banking', wageSections),
+  moduleMenu('Man Power Planning', paths.dashboard.staffingMap, 'ic-user', staffingSections),
   {
     subheader: 'Pengaturan',
+    path: paths.dashboard.staffingAccess,
+    icon: icon('ic-lock'),
     allowedRoles: HRIS_ELIGIBLE_ROLES,
-    items: [
-      {
-        title: 'Pengaturan Mandat',
-        path: paths.dashboard.staffingAccess,
-        icon: icon('ic-lock'),
-      },
-    ],
+    items: [{ title: 'Pengaturan Mandat', path: paths.dashboard.staffingAccess }],
   },
 ];

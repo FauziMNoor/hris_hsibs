@@ -1,0 +1,35 @@
+import { paths } from './paths.js';
+
+export const wageSections = [
+  { id: 'summary', label: 'Ringkasan' },
+  { id: 'career', label: 'Uji 30 tahun' },
+  { id: 'roster', label: 'Data pegawai', divider: true },
+  { id: 'approval', label: 'Persetujuan gaji' },
+  { id: 'evaluation', label: 'Evaluasi jabatan' },
+  { id: 'structure', label: 'Matriks upah' },
+  { id: 'parameters', label: 'Parameter' },
+  { id: 'budget', label: 'Anggaran', divider: true },
+  { id: 'scenarios', label: 'Skenario & data' },
+  { id: 'guide', label: 'Panduan' },
+];
+
+export const staffingSections = [
+  { id: 'ringkasan', label: 'Ringkasan' },
+  { id: 'kebutuhan', label: 'Kebutuhan' },
+  { id: 'usulan', label: 'Usulan' },
+  { id: 'kandidat', label: 'Kandidat' },
+];
+
+export function activeSection(sections, search) {
+  const id = new URLSearchParams(search).get('tab');
+  return sections.find((item) => item.id === id) ?? sections[0];
+}
+
+// Menu dan pencarian menggunakan tautan yang sama. Filter milik modul lain tidak ikut dibawa.
+export function sectionHref(path, sections, id, location) {
+  const params = new URLSearchParams(location?.pathname === path ? location.search : '');
+  if (path === paths.dashboard.wageScale) params.delete('cek');
+  if (id === sections[0].id) params.delete('tab');
+  else params.set('tab', id);
+  return params.size ? path + '?' + params.toString() : path;
+}

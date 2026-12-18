@@ -40,6 +40,7 @@ import {
   summarizeAllocationMonths,
 } from 'src/lib/hris/allocation-pattern';
 import {
+  roleJobId,
   PLAN_LABELS,
   MONTH_LABELS,
   buildRowsCsv,
@@ -49,6 +50,7 @@ import {
   computeRoleRow,
   ACADEMIC_MONTHS,
   campusNeedMatrix,
+  scopedRoleForKey,
   computeProposalRow,
   academicMonthLabel,
   staffingParameters,
@@ -885,15 +887,30 @@ export default function StaffingMap() {
   };
 
   const submitPlan = async (payload, requestId) => {
-    const role = roles.find((item) => item.key === payload.roleKey);
-    if (!role?.canManage || sourceUnavailable || hibro.loading || writing || role.year !== year) {
+    // Key usulan cabang untuk jabatan global diturunkan dari baris lembaga
+    // (`null:<jobId>`) agar mandat dan jobId mengikuti jabatan tersebut.
+    const role = scopedRoleForKey(roles, branches, payload.roleKey);
+    // Cabang tujuan dipilih di dialog: lembaga (null) untuk jabatan tanpa
+    // cabang, atau cabang tertentu termasuk untuk jabatan global HIBRO.
+    const branchId =
+      payload.branchId === undefined
+        ? role?.branchId ?? null
+        : payload.branchId;
+    const branch = branchId == null ? null : branches.find((item) => item.id === branchId);
+    const manages =
+      Boolean(role) &&
+      (branchId == null
+        ? role.branchId == null && Boolean(role.canManage) && Boolean(hibro.lembaga?.can_manage)
+        : (role.branchId == null || role.branchId === branchId) &&
+          Boolean(branch?.can_manage));
+    if (!manages || sourceUnavailable || hibro.loading || writing || role.year !== year) {
       throw new Error('Data atau mandat jabatan belum siap. Muat ulang halaman lalu coba lagi.');
     }
     const id = payload.id ?? requestId;
     return runAction(
       payload.id ? 'edit' : 'create',
       id,
-      { ...payload, branchId: role.branchId, jobId: role.jobId, year },
+      { ...payload, branchId, jobId: role.jobId, year },
       'hris_staffing_action',
       true
     );
@@ -1281,12 +1298,46 @@ export default function StaffingMap() {
   // lembaga) dengan mandat manpower.manage dan data HIBRO sudah termuat.
   // Akun tanpa mandat tulis mendapat tampilan baca saja (server tetap
   // menolak semua RPC tulis).
-  const manageableRows = allRows.filter(
-    (row) => !sourceUnavailable && roles.find((role) => role.key === row.key)?.canManage
-  );
-  const manageableKeys = new Set(manageableRows.map((row) => row.key));
+  const manageableRows = allRows.filter((row) => {
+    if (sourceUnavailable) return false;
+    const role = roles.find((item) => item.key === row.key);
+    if (role?.canManage) return true;
+    // Jabatan global (tanpa cabang) boleh diusulkan untuk cabang tertentu
+    // selama akun memegang mandat kelola pada cabang tersebut.
+    return Boolean(role && role.branchId == null && branches.some((branch) => branch.can_manage));
+  });
+  // Pilihan kandidat: jabatan global dapat direkrut untuk cabang mana pun
+  // yang akun berwenang mengelola, memakai key cabang (sama dengan usulan
+  // cabangnya) agar tautan usulan dan kandidat cocok.
+  const candidateRows = (() => {
+    const list = [];
+    for (const row of manageableRows) {
+      const role = roles.find((item) => item.key === row.key);
+      if (!role) continue;
+      if (role.branchId != null) {
+        list.push(row);
+        continue;
+      }
+      if (role.canManage) list.push(row);
+      for (const branch of branches) {
+        if (!branch.can_manage || !role.jobId) continue;
+        list.push({
+          ...row,
+          key: `${branch.id}:${role.jobId}`,
+          branchId: branch.id,
+          campus: branch.name ?? branch.cabang ?? '',
+        });
+      }
+    }
+    return list.sort(
+      (a, b) =>
+        (a.role ?? '').localeCompare(b.role ?? '', 'id') ||
+        (a.campus ?? '').localeCompare(b.campus ?? '', 'id') ||
+        (a.key ?? '').localeCompare(b.key ?? '', 'id')
+    );
+  })();
   const planActionsFor = (plan) => {
-    const scope = roles.find((role) => role.key === plan.roleKey);
+    const scope = scopedRoleForKey(roles, branches, plan.roleKey);
     const own = hibro.loaded && Boolean(scope?.canManage) && plan.createdByMe;
     const editable = ['draft', 'returned'].includes(plan.status);
     // Mandat hapus mengikuti cakupan cabang usulan (server memeriksa
@@ -1299,7 +1350,7 @@ export default function StaffingMap() {
         ? Boolean(hibro.lembaga?.can_manage)
         : Boolean(branches.find((branch) => branch.id === plan.branchId)?.can_manage);
     return {
-      canEdit: own && editable && manageableKeys.has(plan.roleKey),
+      canEdit: own && editable,
       canSubmit: own && editable,
       canDelete: hibro.loaded && plan.status === 'draft' && canManageScope,
       canReview:
@@ -1312,7 +1363,7 @@ export default function StaffingMap() {
     Object.values(planActionsFor(plan)).some(Boolean)
   );
   const candidateActionsFor = (candidate) => {
-    const scope = roles.find((role) => role.key === candidate.roleKey);
+    const scope = scopedRoleForKey(roles, branches, candidate.roleKey);
     const canEdit =
       hibro.loaded && !candidate.employeeId && Boolean(scope?.canManage);
     return {
@@ -1326,18 +1377,36 @@ export default function StaffingMap() {
   const hasCandidateActions = candidates.some((candidate) =>
     Object.values(candidateActionsFor(candidate)).some(Boolean)
   );
+  const hasScopedWriteRole =
+    roles.some((role) => role.canManage || role.canReview || role.canApprove) ||
+    branches.some(
+      (branch) => branch.can_manage || branch.can_review || branch.can_approve
+    ) ||
+    Boolean(
+      hibro.lembaga?.can_manage || hibro.lembaga?.can_review || hibro.lembaga?.can_approve
+    );
   const readOnlyViewer =
-    hibro.loaded &&
-    !sourceUnavailable &&
-    roles.length > 0 &&
-    !roles.some((role) => role.canManage || role.canReview || role.canApprove);
+    hibro.loaded && !sourceUnavailable && roles.length > 0 && !hasScopedWriteRole;
   const needsKeys = new Set(needsRows.map((row) => row.key));
   // Usulan mengikuti cabang master jabatan. Label lokasi kerja di tabel
   // kebutuhan dapat berubah mengikuti alokasi jabatan lintas cabang.
   const filteredPlanRows = manageableRows.filter((row) => needsKeys.has(row.key));
   const editingPlan = planDialog?.plan;
+  // Usulan cabang untuk jabatan global memakai baris peran lembaga
+  // (`null:<jobId>`) sebagai dasar dialog, dengan cabang dari usulan.
+  const editingRow = editingPlan
+    ? (() => {
+        const direct = manageableRows.find((row) => row.key === editingPlan.roleKey);
+        if (direct) return direct;
+        const jobId = roleJobId(editingPlan.roleKey);
+        const base = roles.find((role) => role.branchId == null && role.jobId === jobId);
+        return base ? manageableRows.find((row) => row.key === base.key) ?? null : null;
+      })()
+    : null;
   const planRows = editingPlan
-    ? manageableRows.filter((row) => row.key === editingPlan.roleKey)
+    ? editingRow
+      ? [editingRow]
+      : []
     : planDialog?.fromNeeds
       ? filteredPlanRows
       : manageableRows;
@@ -1349,7 +1418,9 @@ export default function StaffingMap() {
         : monthValue;
   const getPlanMonthRows = useCallback(
     (key, snapshot, months) => {
-      const role = roles.find((item) => item.key === key);
+      // Key cabang untuk jabatan global diturunkan dari peran lembaga agar
+      // kebutuhan dan ketersediaan dihitung untuk cabang pilihan.
+      const role = scopedRoleForKey(roles, branches, key);
       if (!role) return [];
       return months.map((month) => ({
         month,
@@ -1358,7 +1429,7 @@ export default function StaffingMap() {
           : computeRoleRow(role, month, context)),
       }));
     },
-    [roles, context]
+    [roles, branches, context]
   );
   const planToSubmit = pendingPlanSubmission
     ? plans.find((plan) => plan.id === pendingPlanSubmission.id && planActionsFor(plan).canSubmit)
@@ -2102,7 +2173,7 @@ export default function StaffingMap() {
 
           <StaffingPanel id="kandidat" active={tab === 'kandidat'}>
             <SectionHeading title="Kandidat rekrutmen">
-              {manageableRows.length > 0 && (
+              {candidateRows.length > 0 && (
                 <Button
                   variant="contained"
                   disabled={hibro.loading || writing}
@@ -2203,7 +2274,7 @@ export default function StaffingMap() {
           linking={candidateEdit.linking}
           academic={candidateUsesAcademicSchedule(candidateEdit.candidate)}
           employees={employeesForRole(
-            roles.find((role) => role.key === candidateEdit.candidate.roleKey)
+            scopedRoleForKey(roles, branches, candidateEdit.candidate.roleKey)
           )}
           onClose={() => setCandidateEdit(null)}
           onSave={saveCandidateEdit}
@@ -3266,6 +3337,7 @@ export default function StaffingMap() {
           onSubmit={submitPlan}
           rows={planRows}
           branches={branches}
+          canManageLembaga={Boolean(hibro.lembaga?.can_manage)}
           plan={editingPlan}
           employees={hibro.employees}
           defaultRoleKey={planDialog.roleKey}
@@ -3310,12 +3382,12 @@ export default function StaffingMap() {
         </StaffingFormDialog>
       )}
 
-      {candidateDialog.open && manageableRows.length > 0 && (
+      {candidateDialog.open && candidateRows.length > 0 && (
         <CandidateDialog
           key={year}
           onClose={() => setCandidateDialog({ open: false, roleKey: null })}
           onSubmit={submitCandidate}
-          rows={manageableRows}
+          rows={candidateRows}
           plans={plans}
           operational={hibro.loaded}
           defaultRoleKey={candidateDialog.roleKey}

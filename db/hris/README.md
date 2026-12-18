@@ -35,6 +35,47 @@ snapshot tetap tersimpan saat master HIBRO berubah.
 | `20_staffing_cross_month_allocations.sql` | Alokasi berpola/ubah/hapus lintas bulan dan salin alokasi bulan sebelumnya dalam satu tahun ajaran | 18 dan 19 |
 | `21_staffing_allocation_services.sql` | Cakupan tugas per alokasi (cabang yang dilayani tanpa penempatan), terpisah dari lokasi dan jam kerja | 20 |
 | `22_staffing_delete_draft_proposal.sql` | Hapus usulan berstatus draft beserta kandidatnya (mandat `manpower.manage`) | 11 and 08 |
+| `23_ssu_workspace.sql` | Sumber baca Struktur & Skala Upah dengan pemeriksaan mandat per cabang | 01–06, 08 |
+| `24_ssu_persistence.sql` | Revisi simulasi SSU dan skenario bersama | 01–06, 08, disarankan setelah 23 |
+| `25_ssu_access_settings.sql` | Kelola mandat SSU melalui Pengaturan Mandat | 12 dan 13, gunakan bersama 24 |
+| `26_wage_nominal_access.sql` | Lihat nominal gaji per cabang atau semua cabang | 25, gunakan bersama 23 |
+| `27_wage_draft_access.sql` | Mandat input dan revisi usulan gaji pokok | 26 dan RPC 08 |
+| `28_ssu_salary_drafts.sql` | Draf dan pengajuan gaji pokok dari Data Pegawai SSU | Setelah 27, memakai RPC 08 dan master 23 |
+| `29_ssu_wage_decisions.sql` | Mandat penetapan Direktur dan antrean persetujuan gaji | Setelah 28, memakai RPC 08 |
+
+### Struktur & Skala Upah
+
+RPC `hris_ssu_workspace()` membaca pegawai aktif dan jabatan HIBRO. Mandat
+manpower hanya membuka master. Tanggal masuk dan jenjang memerlukan
+`wage.draft` atau `wage.nominal.read`. Hanya `wage.nominal.read` membuka
+penetapan berstatus approved pada cabang terkait. Browser menghitung pegawai
+unik dan memilih satu penetapan per komponen pada tanggal acuan.
+
+Jika RPC 23 belum terpasang (PGRST202), aplikasi memakai RPC 08 dan
+`hris_staffing_workspace` sesuai mandat. Jenjang pendidikan dan tunjangan
+tetap belum tersedia melalui jalur ini. Kesalahan otorisasi tidak memicu
+jalur alternatif.
+
+Jalankan 24 setelah 23 untuk mengaktifkan penyimpanan. Migrasi ini dapat
+dijalankan ulang dan tidak memberikan mandat otomatis. Selain akses master
+di atas, gunakan mandat tingkat lembaga (cabang dan bidang NULL) berupa
+`policy.read` untuk membaca atau `policy.manage` untuk membaca dan menulis.
+Pengelola perlu melihat semua jabatan agar bisa menyimpan. Tanpa RPC 24
+atau izin yang sesuai, aplikasi menandai perubahan sebagai pratinjau lokal.
+
+`hris_get_ssu_state()` membaca revisi terakhir dan skenario aktif.
+`hris_save_ssu_state` memeriksa revisi dan menyimpan satu konfigurasi
+lembaga ke `hris_ssu_revisions`. Konfigurasi mencakup parameter, faktor,
+rubrik, batas grade, dan level berdasarkan UUID jabatan. Skor dan grade
+dihitung ulang dari nilai tersebut. Simpan skenario juga memperbarui
+simulasi aktif dan menautkan nama ke revisi melalui `hris_ssu_scenarios`.
+Arsip mempertahankan riwayat. Kedua tabel diaudit dan tertutup untuk
+akses langsung aplikasi. Konflik revisi mengharuskan muat ulang.
+
+Skenario memakai master dan keputusan sesuai hak akses saat dibuka.
+Pilihan wilayah manual per pegawai bersifat sementara. Simulasi tidak
+menerbitkan kebijakan resmi atau penetapan upah. Uji integrasi lokal
+memakai `node tests/hris/ssu-db.mjs` dengan `@electric-sql/pglite`.
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -182,9 +223,87 @@ terisi otomatis, lalu konfirmasi izin dan cakupan sebelum menyimpan. Form
 menyarankan cabang utama atau satu-satunya cabang pegawai jika tersedia.
 Pengelola juga dapat mengedit atau mencabut mandat dari halaman yang sama.
 Perubahan tercatat di audit HRIS.
-`access.manage` membuka pengaturan; akses ke data perencanaan tetap mengikuti
-izin yang ditetapkan di halaman tersebut. Mandat upah dan pengelola HRIS tidak
-dapat diubah lewat halaman ini.
+`access.manage` membuka pengaturan. Setelah memasang migrasi 25, pilih
+**Tambah mandat** untuk memberikan **Kelola Struktur & Skala Upah**
+(`policy.manage`) atau **Lihat Struktur & Skala Upah** (`policy.read`).
+Keduanya berlaku untuk seluruh lembaga. Tambahkan mandat terpisah agar
+izin Perencanaan Pegawai yang sudah ada tetap berlaku. Untuk pengelola SSU,
+pastikan akses master mencakup semua cabang, misalnya melalui `manpower.read`
+untuk semua cabang.
+
+Setelah migrasi 26, pemegang `access.manage` tingkat lembaga dapat memilih
+**Tambah mandat → Lihat nominal gaji pegawai** (`wage.nominal.read`).
+Pilih cabang secara eksplisit. **Semua cabang** memberikan akses lembaga,
+termasuk cabang baru. Gunakan Tambah untuk mempertahankan izin lain.
+Edit mengubah mandat yang dipilih. Cabut menonaktifkan satu mandat saja,
+jadi periksa juga mandat lain yang mencakup cabang tersebut. RPC memeriksa
+akses pada setiap permintaan. Muat ulang halaman SSU untuk memperbarui data
+yang sudah dibuka. Mandat ini tidak memberikan hak menyusun atau menetapkan
+upah. Migrasi 25 dan 26 tidak mengubah mandat yang ada.
+
+Setelah migrasi 27, pilih **Tambah mandat → Input dan revisi usulan gaji pokok**
+(`wage.draft`) dan tentukan cakupan. Pertahankan mandat `wage.nominal.read`
+secara terpisah untuk cabang yang sama. Hanya cabang yang dicakup kedua izin
+dapat digunakan untuk menghitung dan mengajukan nominal lewat RPC 08.
+Migrasi 27 tidak memberi izin otomatis, menambah form input di SSU, atau
+membuka pemberian `wage.decide`. Revisi mengacu ke keputusan sebelumnya,
+memerlukan kalkulasi resmi dan baru berlaku setelah penetapan Direktur.
+
+#### Form gaji pokok di Data Pegawai SSU
+
+Jalankan 28 setelah 27. Di **Struktur & Skala Upah → Data Pegawai**, buka
+**Input gaji** atau **Edit gaji** di kolom Pokok disetujui. Kedua mandat
+harus aktif di cabang penugasan yang sama. Untuk pegawai lintas cabang,
+pilih cabang penetapan. Form memuat data terbaru lewat `hris_ssu_salary`.
+
+- **Simpan draf** menyimpan nominal, tanggal mulai dan catatan. Satu draf
+  bersama per pegawai dan cabang, dengan cek revisi dan audit perubahan.
+  Buka kembali form untuk melanjutkan. Draf tidak memengaruhi simulasi
+  atau nominal yang sudah disahkan.
+- **Periksa rekomendasi** memakai kebijakan resmi cabang, evaluasi jabatan,
+  rentang grade resmi, pendidikan dan tanggal masuk. Parameter simulasi
+  migrasi 24 tidak dapat menggantikan persyaratan penetapan resmi RPC 08.
+  Jika data belum lengkap, draf tetap bisa disimpan.
+- **Ajukan ke Direktur** memeriksa ulang rekomendasi, meminta alasan jika
+  nominal berbeda, dan mengirim usulan ke alur persetujuan 08. Tanggal revisi
+  harus setelah awal keputusan sebelumnya. Usulan terkunci saat ditinjau.
+  Jika dikembalikan, form menampilkan alasan dan nominal untuk diperbaiki.
+  Setelah persetujuan, muat ulang SSU dan pilih tanggal acuan yang sesuai.
+
+Form hanya untuk gaji pokok. Akses langsung ke tabel draf ditutup.
+
+#### Riwayat gaji per pegawai
+
+Di **Data Pegawai → Pokok disetujui → Riwayat gaji**, aplikasi memanggil
+`hris_get_wage_history` dari migrasi 08 dengan UUID pegawai dan cabang.
+Cukup dengan `wage.nominal.read`. Filter Semua cabang menyertakan cabang
+lama yang masih dapat dibaca. Filter satu cabang membatasi riwayat ke cabang
+tersebut. Status periode mengikuti tanggal acuan SSU. Selisih rupiah dan
+persentase hanya dihitung untuk dua periode berurutan tanpa jeda.
+Draf, usulan yang belum disahkan dan tunjangan tidak masuk riwayat ini.
+
+#### Persetujuan gaji Direktur
+
+Pasang 29 setelah 28. Pengelola dengan `access.manage` tingkat lembaga
+memilih **Pengaturan Mandat → Tambah mandat → Penetapan gaji pokok Direktur**
+dan mengonfirmasi akun pegawai aktif yang ditunjuk. Mandat `wage.decide`
+hanya berlaku di tingkat lembaga. Penunjukan dilakukan oleh pengelola HRIS.
+Sistem tidak menentukan Direktur dari nama jabatan atau role HIBRO.
+Berikan juga `wage.nominal.read` untuk cabang yang ditinjau melalui mandat
+terpisah. Migrasi tidak memberikan izin kepada akun mana pun.
+
+Di **Struktur & Skala Upah → Persetujuan gaji** (`?tab=approval`),
+Direktur dapat memfilter usulan menurut cabang dan mencari pegawai atau jabatan.
+RPC `hris_ssu_review_queue` hanya memuat usulan gaji pokok berstatus
+`proposed` di cabang yang dapat dibaca. **Tinjau** menampilkan nominal lama
+untuk revisi, rekomendasi, usulan, selisih, tanggal berlaku dan alasan.
+**Setujui dan tetapkan** memakai `hris_approve_wage_decision` yang memeriksa
+ulang input resmi. **Kembalikan** memerlukan alasan melalui
+`hris_reject_wage_decision`. Pengusul dapat membuka kembali form gaji di
+Data Pegawai untuk memperbaiki usulan. Kedua tindakan memeriksa ulang mandat
+di server dan dicatat di audit. Keputusan HRIS tidak menjalankan payroll.
+
+Uji integrasi memakai `node tests/hris/ssu-db.mjs` pada database lokal sementara.
 
 Populasi aktif HIBRO hanya menjadi acuan untuk bulan berjalan dalam WIB.
 Untuk bulan lain, masukkan proyeksi. Keanggotaan cabang bukan penugasan

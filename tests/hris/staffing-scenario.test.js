@@ -14,7 +14,10 @@ import {
   projectedAdditions,
   proposalAppliesInMonth,
   proposalFirstMonthLabel,
+  roleBranchId,
+  roleJobId,
   roleMonthlyNeed,
+  scopedRoleForKey,
   shortageLabel,
   summarizeRows,
 } from '../../src/lib/hris/staffing-scenario.js';
@@ -642,4 +645,123 @@ test('matriks kebutuhan per cabang: kolom Juli–Juni, belum terhitung tidak jad
   const filtered = campusNeedMatrix(scopedRows, ['Bekasi']);
   assert.equal(filtered.total[0].total, null);
   assert.deepEqual(filtered.rows[0].jobs.map((job) => job.role), ['Guru']);
+});
+
+test('key usulan cabang jabatan global diturunkan dari baris lembaga dengan mandat cabang', () => {
+  const roles = [
+    {
+      key: 'null:job-g',
+      branchId: null,
+      jobId: 'job-g',
+      campus: ALL_BRANCHES_CAMPUS,
+      role: 'Guru',
+      method: 'ratio',
+      studentsPerStaff: 10,
+      populationByMonth: { 5: 999 },
+      year: 2026,
+      canManage: false,
+    },
+  ];
+  const branches = [
+    { id: 'pwr', name: 'Purworejo', can_manage: true, can_review: false, can_approve: false },
+    { id: 'skb', name: 'Sukabumi', can_manage: false },
+  ];
+  assert.equal(roleJobId('null:job-g'), 'job-g');
+  assert.equal(roleJobId('pwr:job-g'), 'job-g');
+  assert.equal(roleBranchId('null:job-g'), null);
+  assert.equal(roleBranchId('pwr:job-g'), 'pwr');
+
+  const scoped = scopedRoleForKey(roles, branches, 'pwr:job-g');
+  assert.equal(scoped.key, 'pwr:job-g');
+  assert.equal(scoped.branchId, 'pwr');
+  assert.equal(scoped.campus, 'Purworejo');
+  assert.equal(scoped.role, 'Guru');
+  assert.equal(scoped.studentsPerStaff, 10);
+  assert.equal(scoped.canManage, true);
+  assert.equal(scoped.populationByMonth, undefined);
+  assert.equal(scopedRoleForKey(roles, branches, 'skb:job-g').canManage, false);
+  assert.equal(scopedRoleForKey(roles, branches, 'null:job-g'), roles[0]);
+  assert.equal(scopedRoleForKey(roles, branches, 'hilang:job-g'), null);
+});
+
+test('usulan cabang jabatan global menghitung kebutuhan, saran, dan proyeksi per cabang', () => {
+  const roles = [
+    {
+      key: 'null:job-g',
+      branchId: null,
+      jobId: 'job-g',
+      campus: ALL_BRANCHES_CAMPUS,
+      role: 'Guru',
+      method: 'ratio',
+      studentsPerStaff: 10,
+      year: 2026,
+    },
+  ];
+  const branches = [{ id: 'skb', name: 'Sukabumi', can_manage: true }];
+  const scoped = scopedRoleForKey(roles, branches, 'skb:job-g');
+  const context = {
+    hibro: { loaded: true, allocations: [] },
+    studentSnapshot: {
+      month: 5,
+      rows: [
+        { branch_id: 'pwr', total: 100 },
+        { branch_id: 'skb', total: 50 },
+      ],
+    },
+  };
+  assert.equal(computeRoleRow(roles[0], 5, context).need, 15);
+  const branchRow = computeRoleRow(scoped, 5, context);
+  assert.equal(branchRow.need, 5);
+  assert.equal(branchRow.students, 50);
+  assert.equal(branchRow.campus, 'Sukabumi');
+  const proposal = {
+    method: 'ratio',
+    parameters: { studentsPerStaff: 10, proposalPopulationByMonth: { 5: 40 } },
+  };
+  assert.equal(computeProposalRow(scoped, proposal, 5, context).need, 4);
+  assert.equal(computeProposalRow(scoped, proposal, 5, context).campus, 'Sukabumi');
+});
+
+test('baris lembaga menghitung proyeksi usulan cabang untuk jabatan global yang sama', () => {
+  const role = {
+    key: 'null:job-g',
+    branchId: null,
+    jobId: 'job-g',
+    year: 2026,
+    method: 'structural',
+    formation: 5,
+  };
+  const branchPlan = {
+    id: 'plan-b',
+    roleKey: 'skb:job-g',
+    status: 'approved',
+    tambahan: 1,
+    effectiveMonth: 5,
+    schedule: { startMonth: 5, endMonth: 5, interval: 1, academic: false },
+  };
+  const branchCandidate = {
+    planId: 'plan-b',
+    roleKey: 'skb:job-g',
+    stage: 'accepted',
+    startMonth: 5,
+    workType: 'FT',
+    monthlyHours: 20,
+  };
+  const base = computeRoleRow(role, 5, { policy: EXAMPLE_MANPOWER_POLICY });
+  assert.equal(base.projected.total, 0);
+  assert.equal(base.projectedGap, 5);
+  const covered = computeRoleRow(role, 5, {
+    policy: EXAMPLE_MANPOWER_POLICY,
+    plans: [branchPlan],
+    candidates: [branchCandidate],
+  });
+  assert.equal(covered.projected.total, 1);
+  assert.equal(covered.projectedGap, 4);
+  // Cabang lain dengan jabatan berbeda tidak ikut terhitung.
+  const other = computeRoleRow(role, 5, {
+    policy: EXAMPLE_MANPOWER_POLICY,
+    plans: [{ ...branchPlan, roleKey: 'skb:job-lain' }],
+    candidates: [{ ...branchCandidate, roleKey: 'skb:job-lain' }],
+  });
+  assert.equal(other.projected.total, 0);
 });

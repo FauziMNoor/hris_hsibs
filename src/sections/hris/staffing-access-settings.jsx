@@ -24,13 +24,24 @@ import { DashboardContent } from 'src/layouts/dashboard';
 
 import { LoadingScreen } from 'src/components/loading-screen';
 
+const wageDecide = 'wage.decide';
+const wageDraft = 'wage.draft';
+const nominal = 'wage.nominal.read';
+const isWage = (permission) => permission === nominal || permission === wageDraft;
 const permissions = {
   'manpower.read': 'Lihat data',
   'manpower.manage': 'Susun rencana',
   'manpower.review': 'Tinjau usulan',
   'manpower.approve': 'Setujui usulan',
+  'policy.read': 'Lihat Struktur & Skala Upah (policy.read)',
+  'policy.manage': 'Kelola Struktur & Skala Upah (policy.manage)',
+  [wageDecide]: 'Penetapan gaji pokok Direktur (wage.decide)',
+  [wageDraft]: 'Input dan revisi usulan gaji pokok (wage.draft)',
+  [nominal]: 'Lihat nominal gaji pegawai (wage.nominal.read)',
 };
 
+const isInstitutional = (permission) =>
+  permission === wageDecide || permission === 'policy.read' || permission === 'policy.manage';
 const allBranches = 'all';
 const allBranchesLabel = 'Semua cabang';
 const newGrant = { id: null, employee: null, permission: 'manpower.read', branch: '' };
@@ -80,7 +91,14 @@ export default function StaffingAccessSettings() {
 
   function changeField(event) {
     const { name, value } = event.target;
-    setDialog((current) => ({ ...current, [name]: value }));
+    setFormError('');
+    setDialog((current) => {
+      if (name !== 'permission') return { ...current, [name]: value };
+      let branch = current.branch;
+      if (isInstitutional(value)) branch = allBranches;
+      else if (isWage(value) || isInstitutional(current.permission)) branch = '';
+      return { ...current, permission: value, branch };
+    });
   }
 
   function changeEmployee(event, employee) {
@@ -88,19 +106,38 @@ export default function StaffingAccessSettings() {
     setDialog((current) => ({
       ...current,
       employee,
-      branch: branchNames.has(employee?.branchId) ? employee.branchId : '',
+      branch: isWage(current.permission)
+        ? ''
+        : isInstitutional(current.permission)
+          ? allBranches
+          : branchNames.has(employee?.branchId)
+            ? employee.branchId
+            : '',
     }));
   }
 
   async function save(event) {
     event.preventDefault();
     if (saving || (!dialog.revoke && (!dialog.branch || (!dialog.id && !dialog.employee)))) return;
+    if (
+      !dialog.revoke &&
+      dialog.permission === wageDecide &&
+      !window.confirm(
+        'Berikan wewenang penetapan gaji Direktur kepada ' +
+          (dialog.email || dialog.employee?.email || dialog.userId) +
+          '?'
+      )
+    )
+      return;
     setSaving(true);
     setFormError('');
     try {
       const scope = {
         p_permission: dialog.permission,
-        p_branch_id: dialog.branch === allBranches ? null : dialog.branch,
+        p_branch_id:
+          isInstitutional(dialog.permission) || dialog.branch === allBranches
+            ? null
+            : dialog.branch,
       };
       const result = dialog.id
         ? await hrisRpc('hris_save_staffing_access', {
@@ -128,7 +165,19 @@ export default function StaffingAccessSettings() {
 
   const branchNames = new Map(settings?.branches.map((branch) => [branch.id, branch.name]));
 
-  function branchName(id) {
+  const hasNominal =
+    dialog?.permission === wageDraft &&
+    settings.grants.some(
+      (grant) =>
+        grant.permission === nominal &&
+        grant.active &&
+        grant.id !== dialog.id &&
+        grant.userId === (dialog.userId ?? dialog.employee?.userId) &&
+        (grant.branchId === null || grant.branchId === dialog.branch)
+    );
+
+  function branchName(id, permission) {
+    if (isInstitutional(permission)) return 'Seluruh lembaga';
     return id ? (branchNames.get(id) ?? 'Cabang tidak tersedia') : allBranchesLabel;
   }
 
@@ -144,7 +193,7 @@ export default function StaffingAccessSettings() {
           <Stack spacing={0.5}>
             <Typography variant="h4">Pengaturan Mandat</Typography>
             <Typography color="text.secondary">
-              Atur akses Perencanaan Pegawai berdasarkan akun login dan cabang.
+              Atur akses Perencanaan Pegawai, Struktur & Skala Upah, dan nominal gaji.
             </Typography>
           </Stack>
           {settings && (
@@ -154,16 +203,36 @@ export default function StaffingAccessSettings() {
           )}
         </Stack>
 
+        {settings && !settings.supportsPolicy && (
+          <Alert severity="info">
+            Pasang migrasi 25 untuk mengelola mandat Struktur & Skala Upah.
+          </Alert>
+        )}
+        {settings && !settings.supportsNominal && (
+          <Alert severity="info">
+            Pasang migrasi 26 setelah migrasi 25 untuk mengelola akses nominal gaji.
+          </Alert>
+        )}
+        {settings && !settings.supportsWageDraft && (
+          <Alert severity="info">
+            Pasang migrasi 27 setelah migrasi 26 untuk mengelola mandat usulan gaji pokok.
+          </Alert>
+        )}
+        {settings && !settings.supportsWageDecide && (
+          <Alert severity="info">
+            Pasang migrasi 29 untuk mengelola mandat penetapan gaji Direktur.
+          </Alert>
+        )}
         {loadError && <Alert severity="error">{loadError}</Alert>}
         {notice && <Alert severity="success">{notice}</Alert>}
 
         {settings && (
           <Card>
             {settings.grants.length === 0 ? (
-              <Typography sx={{ p: 3 }}>Belum ada mandat Perencanaan Pegawai.</Typography>
+              <Typography sx={{ p: 3 }}>Belum ada mandat.</Typography>
             ) : (
               <TableContainer>
-                <Table size="small" aria-label="Daftar mandat Perencanaan Pegawai">
+                <Table size="small" aria-label="Daftar mandat HRIS">
                   <TableHead>
                     <TableRow>
                       <TableCell>Akun</TableCell>
@@ -178,7 +247,7 @@ export default function StaffingAccessSettings() {
                       <TableRow key={grant.id}>
                         <TableCell>{grant.email || grant.userId}</TableCell>
                         <TableCell>{permissions[grant.permission]}</TableCell>
-                        <TableCell>{branchName(grant.branchId)}</TableCell>
+                        <TableCell>{branchName(grant.branchId, grant.permission)}</TableCell>
                         <TableCell>{grant.active ? 'Aktif' : 'Di luar masa berlaku'}</TableCell>
                         <TableCell align="right">
                           <Stack direction="row" justifyContent="flex-end">
@@ -216,7 +285,7 @@ export default function StaffingAccessSettings() {
               {dialog.revoke ? (
                 <Typography sx={{ overflowWrap: 'anywhere' }}>
                   Cabut izin {permissions[dialog.permission]} untuk {dialog.email || dialog.userId}{' '}
-                  di cakupan {branchName(dialog.branchId)}?
+                  di cakupan {branchName(dialog.branchId, dialog.permission)}?
                 </Typography>
               ) : (
                 <>
@@ -264,34 +333,96 @@ export default function StaffingAccessSettings() {
                     onChange={changeField}
                     disabled={saving}
                   >
-                    {Object.entries(permissions).map(([value, label]) => (
-                      <MenuItem key={value} value={value}>
-                        {label}
-                      </MenuItem>
-                    ))}
+                    {Object.entries(permissions)
+                      .filter(([value]) =>
+                        value === wageDecide
+                          ? settings.supportsWageDecide
+                          : value === wageDraft
+                            ? settings.supportsWageDraft
+                            : value === nominal
+                              ? settings.supportsNominal
+                              : settings.supportsPolicy || !isInstitutional(value)
+                      )
+                      .map(([value, label]) => (
+                        <MenuItem key={value} value={value}>
+                          {label}
+                        </MenuItem>
+                      ))}
                   </TextField>
-                  <TextField
-                    select
-                    name="branch"
-                    label="Cakupan cabang"
-                    value={dialog.branch}
-                    onChange={changeField}
-                    helperText="Semua cabang juga mencakup jabatan tanpa cabang khusus."
-                    disabled={saving}
-                    required
-                  >
-                    {settings.branches.map((branch) => (
-                      <MenuItem key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </MenuItem>
-                    ))}
-                    {dialog.branchId && !branchNames.has(dialog.branchId) && (
-                      <MenuItem value={dialog.branchId} disabled>
-                        Cabang tidak tersedia
-                      </MenuItem>
-                    )}
-                    <MenuItem value={allBranches}>{allBranchesLabel}</MenuItem>
-                  </TextField>
+                  {isInstitutional(dialog.permission) ? (
+                    <>
+                      <TextField
+                        label="Cakupan"
+                        value="Seluruh lembaga"
+                        slotProps={{ input: { readOnly: true } }}
+                      />
+                      {dialog.permission === wageDecide ? (
+                        <Alert severity="warning">
+                          Pilih hanya akun Direktur yang berwenang menyetujui dan mengembalikan
+                          usulan gaji. Tambahkan mandat Lihat nominal gaji pegawai secara terpisah
+                          untuk cabang yang ditinjau.
+                        </Alert>
+                      ) : (
+                        <Alert severity="info">
+                          {dialog.permission === 'policy.manage'
+                            ? 'Dapat mengubah evaluasi jabatan, parameter, grade, dan skenario bersama. Pastikan pegawai memiliki akses master semua cabang.'
+                            : 'Dapat melihat simulasi bersama tanpa menyimpan perubahan. Akses master pegawai mengikuti mandat cabang.'}{' '}
+                          Mandat ini tidak membuka nominal gaji individu.
+                        </Alert>
+                      )}
+                    </>
+                  ) : (
+                    <TextField
+                      select
+                      name="branch"
+                      label="Cakupan cabang"
+                      value={dialog.branch}
+                      onChange={changeField}
+                      helperText={
+                        dialog.permission === nominal
+                          ? 'Pilih cakupan akses nominal gaji.'
+                          : dialog.permission === wageDraft
+                            ? 'Pilih cakupan usulan gaji pokok.'
+                            : 'Semua cabang juga mencakup jabatan tanpa cabang khusus.'
+                      }
+                      disabled={saving}
+                      required
+                    >
+                      {settings.branches.map((branch) => (
+                        <MenuItem key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </MenuItem>
+                      ))}
+                      {dialog.branchId && !branchNames.has(dialog.branchId) && (
+                        <MenuItem value={dialog.branchId} disabled>
+                          Cabang tidak tersedia
+                        </MenuItem>
+                      )}
+                      <MenuItem value={allBranches}>{allBranchesLabel}</MenuItem>
+                    </TextField>
+                  )}
+                  {dialog.permission === wageDraft && (
+                    <Alert
+                      severity={dialog.branch === allBranches || !hasNominal ? 'warning' : 'info'}
+                    >
+                      {dialog.branch === allBranches &&
+                        'Mandat usulan berlaku untuk semua cabang. '}
+                      Pengajuan memerlukan izin Lihat nominal gaji pegawai di cabang yang sama.
+                      Penetapan tetap oleh Direktur.
+                      {dialog.branch &&
+                        (dialog.id || dialog.employee) &&
+                        !hasNominal &&
+                        ' Pastikan ada mandat baca terpisah untuk setiap cabang yang ditangani. Gunakan Tambah mandat agar izin lama tetap aktif.'}
+                    </Alert>
+                  )}
+                  {dialog.permission === nominal && (
+                    <Alert severity={dialog.branch === allBranches ? 'warning' : 'info'}>
+                      {dialog.branch === allBranches
+                        ? 'Akun ini akan dapat melihat nominal gaji individu di semua cabang.'
+                        : 'Akun ini dapat melihat nominal gaji individu di cabang yang dipilih.'}{' '}
+                      Izin ini tidak memberi hak mengubah atau menetapkan gaji.
+                    </Alert>
+                  )}
                 </>
               )}
             </Stack>

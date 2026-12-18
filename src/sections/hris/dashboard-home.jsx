@@ -21,7 +21,7 @@ const modules = [
   {
     title: 'Struktur & Skala Upah',
     description:
-      'Atur parameter upah (UMK, jarak, lebar rentang), evaluasi jabatan, cek posisi gaji pegawai, dan simulasi dampak perubahan UMK terhadap anggaran. Data pegawai dimuat dari HIBRO; parameter contoh hanya untuk pengembangan.',
+      'Lihat pegawai aktif dan jabatan HIBRO. Simulasikan kenaikan 30 tahun dan anggaran lima tahun berdasarkan penetapan upah HRIS sesuai mandat.',
     href: paths.dashboard.wageScale,
     button: 'Buka Struktur & Skala Upah',
   },

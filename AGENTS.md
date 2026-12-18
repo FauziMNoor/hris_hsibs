@@ -381,6 +381,19 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       kandidat usulan lain aman, submitted/reviewed/approved/returned ditolak,
       mandat cabang/lembaga/read-only/tanpa sesi/id kosong); lint, 101 unit
       test, build lulus. Migrasi 22 belum terpasang di Supabase.
+- [x] Usulan jabatan global untuk cabang tertentu (17 Des 2026, Opsi A):
+      jabatan HIBRO tanpa cabang (`cabang_id NULL`) kini dapat diusulkan ke
+      cabang pilihan lewat field **Cabang tujuan** di dialog "Buat usulan"
+      (`branchId` dikirim ke `hris_staffing_action`; RPC 16/18 sudah menerima
+      jabatan global untuk cabang sehingga tidak ada migrasi SQL baru). Daftar
+      jabatan cabang menyertakan baris lembaga untuk jabatan global; usulan
+      tersimpan dengan `cabang_id` cabang dan `roleKey` `<cabang>:<jabatan>`.
+      Perhitungan pratinjau, saran tambahan, validasi, dan pengajuan memakai
+      `scopedRoleForKey` (populasi dan alokasi cabang terpilih; proyeksi
+      populasi agregat lembaga tidak diwariskan). Aksi usulan/kandidat dan
+      pilihan kandidat memakai key cabang yang sama; baris lembaga menghitung
+      proyeksi usulan cabang ber-jobId sama. 106 unit test, lint, dan build
+      lulus; pengujian browser/PostgREST dengan akun bermandat belum dilakukan.
 
 ### Belum selesai
 

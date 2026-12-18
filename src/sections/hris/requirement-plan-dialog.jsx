@@ -17,6 +17,7 @@ import TableContainer from '@mui/material/TableContainer';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
 import {
+  roleJobId,
   MONTH_LABELS,
   shortageLabel,
   ACADEMIC_MONTHS,
@@ -43,7 +44,7 @@ function CalculationSummary({ row, monthLabel, parameters }) {
   return (
     <Stack spacing={0.5}>
       <Typography variant="subtitle2">Dasar perhitungan · {monthLabel}</Typography>
-      <Typography variant="body2">{row.basisLabel} · {row.division}</Typography>
+      <Typography variant="body2">{row.basisLabel} · {row.division} · {row.campus}</Typography>
       {row.method === 'ratio' && (
         <Typography variant="body2" color="text.secondary">
           Standar rasio: {row.ratio ?? '—'} santri per petugas · {group} ·{' '}
@@ -86,6 +87,7 @@ export default function RequirementPlanDialog({
   onSubmit,
   rows,
   branches = [],
+  canManageLembaga = false,
   defaultRoleKey,
   defaultBranchId = null,
   referenceMonth,
@@ -104,15 +106,16 @@ export default function RequirementPlanDialog({
     if (prefix) return prefix;
     return branches.find((branch) => branch.name === row.campus)?.id ?? null;
   };
-  const destinationOf = (row) => branchIdOf(row) ?? 'lembaga';
-  // Opsi cabang sama dengan filter cabang halaman: daftar `branches` dari
-  // workspace; bila kosong, pakai nama cabang dari jabatan. Tidak ada opsi
-  // "Pilih cabang tujuan" maupun "Lintas cabang".
+  const jobIdOf = (row) => roleJobId(row?.key);
+  // Opsi cabang dari workspace; hanya cabang ber-mandat kelola yang
+  // ditawarkan. Jabatan global HIBRO (tanpa cabang) dapat diusulkan untuk
+  // cabang tertentu, atau seluruh lembaga bila akun bermandat lembaga.
   const branchOptions = branches.length
     ? branches
         .filter(
           (branch, index) => branches.findIndex((item) => item.id === branch.id) === index
         )
+        .filter((branch) => branch.can_manage !== false)
         .map((branch) => ({ key: branch.id, label: branch.name }))
     : rows.reduce((options, row) => {
         const branchId = branchIdOf(row);
@@ -121,24 +124,45 @@ export default function RequirementPlanDialog({
         }
         return options;
       }, []);
+  const branchLabel = (id) =>
+    branchOptions.find((option) => option.key === id)?.label ??
+    branches.find((branch) => branch.id === id)?.name ??
+    'cabang terpilih';
   const hasBranchRows = rows.some((row) => branchIdOf(row) != null);
   const hasLembagaRows = rows.some((row) => branchIdOf(row) == null);
+  const lembagaAllowed =
+    hasLembagaRows && (canManageLembaga || Boolean(plan && plan.branchId == null));
+  const destinationChoices = [
+    ...(lembagaAllowed ? [{ key: 'lembaga', label: 'Seluruh lembaga (tanpa cabang)' }] : []),
+    ...branchOptions,
+  ];
+  const canDestination = (row, value) => {
+    if (!value) return false;
+    if (value === 'lembaga') return branchIdOf(row) == null;
+    const branchId = branchIdOf(row);
+    return branchId === value || branchId == null;
+  };
   const initialRole =
     rows.find((row) => row.key === (plan?.roleKey ?? defaultRoleKey)) ??
+    (plan ? rows.find((row) => jobIdOf(row) === roleJobId(plan.roleKey)) : null) ??
     (rows.length === 1 ? rows[0] : null);
-  const initialDestination = initialRole
-    ? destinationOf(initialRole)
-    : !hasBranchRows && hasLembagaRows
-      ? 'lembaga'
-      : defaultBranchId && branchOptions.some((option) => option.key === defaultBranchId)
-        ? defaultBranchId
+  const defaultBranchAllowed =
+    Boolean(defaultBranchId) && branchOptions.some((option) => option.key === defaultBranchId);
+  const initialDestination = plan
+    ? (plan.branchId ?? 'lembaga')
+    : defaultBranchAllowed
+      ? defaultBranchId
+      : initialRole && branchIdOf(initialRole) != null
+        ? branchIdOf(initialRole)
         : branchOptions.length === 1
           ? branchOptions[0].key
-          : '';
+          : !hasBranchRows && hasLembagaRows && branchOptions.length === 0
+            ? 'lembaga'
+            : '';
   const initialRoleKey =
     initialRole?.key ??
     (() => {
-      const matching = rows.filter((row) => destinationOf(row) === initialDestination);
+      const matching = rows.filter((row) => canDestination(row, initialDestination));
       return matching.length === 1 ? matching[0].key : '';
     })();
   const [roleKey, setRoleKey] = useState(initialRoleKey);
@@ -166,11 +190,24 @@ export default function RequirementPlanDialog({
   const [error, setError] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
 
-  const destinationRows = rows.filter((row) => destinationOf(row) === destination);
+  const destinationRows = rows.filter((row) => {
+    if (!destination) return false;
+    if (destination === 'lembaga') return branchIdOf(row) == null;
+    const rowBranch = branchIdOf(row);
+    // Jabatan global HIBRO (tanpa cabang) dapat ditujukan ke cabang pilihan.
+    return rowBranch === destination || rowBranch == null;
+  });
   const currentRole = destinationRows.find((item) => item.key === roleKey);
   const lembagaScope = destination === 'lembaga';
+  const currentBranchId = currentRole ? branchIdOf(currentRole) : null;
+  const effectiveRoleKey = !currentRole || !destination
+    ? ''
+    : currentBranchId != null
+      ? currentRole.key
+      : destination === 'lembaga'
+        ? currentRole.key
+        : `${destination}:${jobIdOf(currentRole)}`;
   const snapshot = refreshParameters ? null : plan;
-  const parameters = (snapshot ? snapshot.parameters : currentRole?.parameters) ?? {};
   const monthLabel = (month) => academicMonthLabel(year, month, academic);
   const schedule = {
     startMonth: legacyPattern ? legacyStart : effectiveMonth,
@@ -179,15 +216,19 @@ export default function RequirementPlanDialog({
     academic,
   };
   const monthRows = useMemo(
-    () => getMonthRows(roleKey, snapshot, monthOrder),
-    [getMonthRows, roleKey, snapshot, monthOrder]
+    () => (effectiveRoleKey ? getMonthRows(effectiveRoleKey, snapshot, monthOrder) : []),
+    [getMonthRows, effectiveRoleKey, snapshot, monthOrder]
   );
   const activeRows = monthRows.filter(({ month }) =>
     proposalAppliesInMonth({ schedule, effectiveMonth }, month)
   );
   const first = activeRows[0];
   const reference = first ?? monthRows.find(({ month }) => month === effectiveMonth);
-  const approved = plans.filter((item) => item.roleKey === roleKey && item.status === 'approved');
+  const parameters =
+    (snapshot ? snapshot.parameters : (reference?.parameters ?? currentRole?.parameters)) ?? {};
+  const approved = plans.filter(
+    (item) => item.roleKey === effectiveRoleKey && item.status === 'approved'
+  );
   const approvedFor = (month) =>
     approved
       .filter((item) => proposalAppliesInMonth(item, month))
@@ -241,7 +282,8 @@ export default function RequirementPlanDialog({
       const saved = await onSubmit(
         {
           id: plan?.id,
-          roleKey,
+          roleKey: effectiveRoleKey,
+          branchId: destination === 'lembaga' ? null : destination,
           division: first.division,
           method: first.method,
           parameters: savedParameters,
@@ -288,7 +330,7 @@ export default function RequirementPlanDialog({
       <Typography variant="body2" color="text.secondary">
         Tahun Ajaran {academicYear}{!academic && ` · Jadwal lama memakai kalender ${year}`}
       </Typography>
-      {!lembagaScope && branchOptions.length > 0 && (
+      {branchOptions.length > 0 ? (
         <TextField
           id="staffing-plan-branch"
           fullWidth
@@ -302,29 +344,38 @@ export default function RequirementPlanDialog({
               ? 'Cabang tujuan mengikuti jabatan usulan yang sudah tersimpan.'
               : !destination
                 ? 'Pilih cabang tujuan dari daftar.'
-                : destinationRows.length
-                  ? 'Daftar jabatan mengikuti cabang tujuan.'
-                  : 'Belum ada jabatan yang dapat diusulkan pada cabang ini.'
+                : destination === 'lembaga'
+                  ? 'Usulan berlaku untuk seluruh lembaga (jabatan tanpa cabang).'
+                  : destinationRows.length
+                    ? `Daftar jabatan untuk ${branchLabel(destination)}.`
+                    : 'Belum ada jabatan yang dapat diusulkan pada cabang ini.'
           }
           slotProps={nativeSelect}
           onChange={(event) => {
             const value = event.target.value;
-            const matching = rows.filter((row) => destinationOf(row) === value);
+            const matching = rows.filter((row) => canDestination(row, value));
             setDestination(value);
-            setRoleKey(matching.length === 1 ? matching[0].key : '');
+            setRoleKey((previous) =>
+              previous && matching.some((row) => row.key === previous)
+                ? previous
+                : matching.length === 1
+                  ? matching[0].key
+                  : ''
+            );
             setAdditional(null);
           }}
         >
           <option value="" disabled hidden />
-          {branchOptions.map((option) => (
+          {destinationChoices.map((option) => (
             <option key={option.key} value={option.key}>{option.label}</option>
           ))}
         </TextField>
-      )}
-      {lembagaScope && (
-        <Typography variant="body2" color="text.secondary">
-          Cakupan usulan: seluruh lembaga (jabatan tanpa cabang).
-        </Typography>
+      ) : (
+        lembagaScope && (
+          <Typography variant="body2" color="text.secondary">
+            Cakupan usulan: seluruh lembaga (jabatan tanpa cabang).
+          </Typography>
+        )
       )}
       <TextField
         id="staffing-plan-role"

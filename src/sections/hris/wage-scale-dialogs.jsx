@@ -1,262 +1,439 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
-import Box from '@mui/material/Box';
-import Grid from '@mui/material/Grid';
-import Stack from '@mui/material/Stack';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import MenuItem from '@mui/material/MenuItem';
-import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import InputAdornment from '@mui/material/InputAdornment';
+import {
+  Box,
+  Alert,
+  Stack,
+  Button,
+  Dialog,
+  TextField,
+  Typography,
+  DialogTitle,
+  DialogActions,
+  DialogContent,
+} from '@mui/material';
 
-export const GRADES = ['I', 'II', 'III', 'IV', 'V'];
+import {
+  edu,
+  sum,
+  areas,
+  units,
+  check,
+  grade,
+  score,
+  ranges,
+  states,
+  calculate,
+  validateParameters,
+} from 'src/lib/hris/calc/ssu';
 
-const FACTORS = ['Pendidikan', 'Pengalaman', 'Tanggung jawab', 'Kompleksitas', 'Kondisi kerja'];
-const EDUCATION_OPTIONS = ['SMA', 'D3', 'S1'];
-const EDUCATION_FIELDS = [
-  { label: 'Tambahan SMA', key: 'eduSma' },
-  { label: 'Tambahan D3', key: 'eduD3' },
-  { label: 'Tambahan S1', key: 'eduS1' },
-];
+import { fmt, grid, wide, money, Select, percent } from './ssu-shared';
 
-function WageDialog({ title, onClose, onSubmit, onRemove, submitLabel = 'Simpan', children }) {
-  const titleId = useId();
+const blankFactor = () => ({ n: '', w: '', r: Array(5).fill('') });
+const titles = {
+  setup: 'Konfigurasi awal SSU',
+  parameters: 'Parameter simulasi',
+  bounds: 'Batas skor grade',
+  factors: 'Bobot dan rubrik penilaian',
+  job: 'Evaluasi jabatan',
+  person: 'Rincian pegawai',
+  snapshot: 'Simpan skenario',
+};
+const replaceAt = (list, index, value) => list.map((item, i) => (i === index ? value : item));
+const removeAt = (list, index) => list.filter((_, i) => i !== index);
 
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      maxWidth="sm"
-      fullWidth
-      scroll="paper"
-      aria-labelledby={titleId}
-      slotProps={{ paper: { component: 'form', onSubmit } }}
-    >
-      <DialogTitle id={titleId}>{title}</DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2.5} sx={{ pt: 0.5 }}>
-          {children}
-        </Stack>
-      </DialogContent>
-      <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-        {onRemove && (
-          <Button color="error" onClick={onRemove} sx={{ mr: 'auto' }}>
-            Keluarkan
-          </Button>
-        )}
-        <Button variant="outlined" onClick={onClose}>Batal</Button>
-        <Button type="submit" variant="contained">{submitLabel}</Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function NumberField({ unit, min = 0, max, step = 'any', required = true, ...props }) {
+function Field({ label, value, onChange, min = 0, max = 1e9, step = 1, type = 'number', ...rest }) {
+  const attrs =
+    type === 'number'
+      ? { min, max, step }
+      : type === 'date'
+        ? { min: '1950-01-01', max: '2100-12-31' }
+        : { maxLength: 149 };
   return (
     <TextField
-      fullWidth
-      required={required}
-      type="number"
-      slotProps={{
-        htmlInput: { min, max, step },
-        input: unit ? {
-          startAdornment: unit === 'Rp' ? <InputAdornment position="start">Rp</InputAdornment> : undefined,
-          endAdornment: unit !== 'Rp' ? <InputAdornment position="end">{unit}</InputAdornment> : undefined,
-        } : undefined,
-      }}
-      {...props}
+      required
+      size="small"
+      label={label}
+      type={type}
+      value={value}
+      slotProps={{ htmlInput: attrs, inputLabel: { shrink: true } }}
+      onChange={(e) =>
+        onChange(
+          type === 'number' && e.target.value !== '' ? Number(e.target.value) : e.target.value
+        )
+      }
+      {...rest}
     />
   );
 }
-
-export function ParametersDialog({ initial, onClose, onSave }) {
-  const [draft, setDraft] = useState(initial);
-  const field = (key) => ({
-    value: draft[key],
-    onChange: (event) => setDraft((previous) => ({ ...previous, [key]: event.target.value })),
-  });
-
+function ParameterFields({ draft, update }) {
   return (
-    <WageDialog
-      title="Pengaturan upah"
-      onClose={onClose}
-      onSubmit={(event) => { event.preventDefault(); onSave(draft); }}
-    >
-      <Typography variant="body2" color="text.secondary">
-        Nilai awal adalah contoh. Perubahan berlaku untuk simulasi ini.
-      </Typography>
-      <Grid container spacing={2}>
-        <Grid size={{ xs: 12, sm: 6 }}><NumberField label="UMK dasar" unit="Rp" min={1} {...field('umk')} /></Grid>
-        <Grid size={{ xs: 12, sm: 6 }}><NumberField label="UMK simulasi" unit="Rp" min={1} {...field('umkSimulation')} /></Grid>
-        <Grid size={{ xs: 12, sm: 6 }}><NumberField label="Jarak antargolongan" unit="%" {...field('gradeGap')} /></Grid>
-        <Grid size={{ xs: 12, sm: 6 }}><NumberField label="Lebar rentang" unit="%" {...field('rangeWidth')} /></Grid>
-        <Grid size={12}><NumberField label="Kenaikan per tahun masa kerja" unit="%" {...field('tenureRate')} /></Grid>
-        {EDUCATION_FIELDS.map(({ key, label }) => (
-          <Grid key={key} size={{ xs: 12, sm: 4 }}>
-            <NumberField label={label} unit="%" {...field(key)} />
-          </Grid>
-        ))}
-      </Grid>
-    </WageDialog>
-  );
-}
-
-export function EvaluationDialog({ initial, onClose, onSave }) {
-  const [draft, setDraft] = useState(initial);
-  const [submitted, setSubmitted] = useState(false);
-  const weightTotal = draft.weights.reduce((sum, value) => sum + Number(value), 0);
-  const validWeightTotal = Math.abs(weightTotal - 100) <= 1e-7;
-
-  const field = (key) => ({
-    value: draft[key],
-    onChange: (event) => setDraft((previous) => ({ ...previous, [key]: event.target.value })),
-  });
-  const factorField = (key, index) => ({
-    value: draft[key][index],
-    onChange: (event) => setDraft((previous) => ({
-      ...previous,
-      [key]: previous[key].map((value, i) => (i === index ? event.target.value : value)),
-    })),
-  });
-
-  return (
-    <WageDialog
-      title="Evaluasi jabatan"
-      onClose={onClose}
-      submitLabel="Hitung"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSubmitted(true);
-        if (validWeightTotal) onSave(draft);
-      }}
-    >
-      <Grid container spacing={2}>
-        <Grid size={12}><TextField fullWidth label="Nama jabatan" {...field('jabatan')} /></Grid>
-        <Grid size={{ xs: 12, sm: 6 }}><NumberField label="Masa kerja" unit="tahun" step={1} {...field('years')} /></Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth select label="Pendidikan terakhir" {...field('education')}>
-            {EDUCATION_OPTIONS.map((level) => <MenuItem key={level} value={level}>{level}</MenuItem>)}
-          </TextField>
-        </Grid>
-        <Grid size={12}><NumberField label="Gaji pokok aktual" unit="Rp" {...field('currentSalary')} /></Grid>
-      </Grid>
-      <Stack spacing={1.5}>
-        <Typography variant="subtitle2">Faktor jabatan</Typography>
-        {FACTORS.map((label, index) => (
-          <Box
-            key={label}
-            role="group"
-            aria-label={label}
-            sx={{ display: 'grid', gap: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '1fr 1fr', sm: '1.35fr 1fr 1fr' } }}
-          >
-            <Typography variant="body2" sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}>{label}</Typography>
-            <NumberField
-              size="small"
-              label="Bobot"
-              unit="%"
-              max={100}
-              {...factorField('weights', index)}
-            />
-            <TextField select fullWidth size="small" label="Level" {...factorField('levels', index)}>
-              {[1, 2, 3, 4, 5].map((level) => <MenuItem key={level} value={String(level)}>{level}</MenuItem>)}
-            </TextField>
-          </Box>
-        ))}
-        <Typography variant="body2" color={validWeightTotal ? 'text.secondary' : 'error'} role={submitted && !validWeightTotal ? 'alert' : undefined}>
-          Total bobot: {Number(weightTotal.toFixed(4))}%{validWeightTotal ? '' : ' · Harus 100%'}
-        </Typography>
-      </Stack>
-    </WageDialog>
-  );
-}
-
-export function RosterDialog({ initial, editing, projectedMidpoint, onClose, onSave, onRemove }) {
-  const [draft, setDraft] = useState({
-    name: initial.name,
-    code: initial.code,
-    grade: initial.grade,
-    salary: initial.salary,
-  });
-  const field = (key) => ({
-    value: draft[key],
-    onChange: (event) => setDraft((previous) => ({ ...previous, [key]: event.target.value })),
-  });
-  const education = initial.education
-    ? `${initial.education}${initial.educationKey ? '' : ' (belum terpetakan)'}`
-    : null;
-  const details = [
-    initial.years !== null && `Masa kerja ${initial.years} tahun`,
-    education,
-  ].filter(Boolean).join(' · ');
-
-  return (
-    <WageDialog
-      title={editing ? 'Ubah gaji pegawai' : 'Tambah pegawai manual'}
-      onClose={onClose}
-      onRemove={onRemove}
-      submitLabel={editing ? 'Simpan' : 'Tambah'}
-      onSubmit={(event) => { event.preventDefault(); onSave(draft); }}
-    >
-      <Grid container spacing={2}>
-        <Grid size={{ xs: 12, sm: 7 }}><TextField fullWidth label="Nama pegawai" required={!editing} {...field('name')} /></Grid>
-        <Grid size={{ xs: 12, sm: 5 }}><TextField fullWidth label="Kode pegawai" {...field('code')} /></Grid>
-        <Grid size={{ xs: 12, sm: 5 }}>
-          <TextField fullWidth select label="Golongan" {...field('grade')}>
-            {GRADES.map((grade) => <MenuItem key={grade} value={grade}>{grade}</MenuItem>)}
-          </TextField>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 7 }}>
-          <NumberField label="Gaji pokok" unit="Rp" required={false} {...field('salary')} />
-        </Grid>
-      </Grid>
-      {details && <Typography variant="body2" color="text.secondary">{details}</Typography>}
-      <Typography variant="body2" color="text.secondary">
-        Nilai tengah simulasi: <strong>{projectedMidpoint(draft.grade)}</strong>
-      </Typography>
-    </WageDialog>
-  );
-}
-
-export function BudgetDialog({ initial, rosterSize, onClose, onSave }) {
-  const [draft, setDraft] = useState(initial);
-
-  return (
-    <WageDialog
-      title="Atur jumlah pegawai"
-      onClose={onClose}
-      onSubmit={(event) => { event.preventDefault(); onSave(draft); }}
-    >
-      <TextField
-        select
-        fullWidth
-        label="Sumber jumlah pegawai"
-        value={draft.source}
-        onChange={(event) => setDraft((previous) => ({ ...previous, source: event.target.value }))}
-      >
-        <MenuItem value="manual">Isi manual</MenuItem>
-        <MenuItem value="roster">Dari tabel pegawai ({rosterSize} orang)</MenuItem>
-      </TextField>
-      {draft.source === 'manual' && (
-        <Grid container spacing={2}>
-          {GRADES.map((grade) => (
-            <Grid key={grade} size={{ xs: 6, sm: 4 }}>
-              <NumberField
-                label={`Golongan ${grade}`}
-                step={1}
-                value={draft.counts[grade]}
-                onChange={(event) => setDraft((previous) => ({
-                  ...previous,
-                  counts: { ...previous.counts, [grade]: event.target.value },
-                }))}
-              />
-            </Grid>
-          ))}
-        </Grid>
+    <>
+      <Field
+        label="Tanggal acuan"
+        type="date"
+        value={draft.date}
+        onChange={(date) => update({ date })}
+      />
+      <Field
+        label="Plafon bulanan (Rp)"
+        value={draft.budget}
+        max={1e12}
+        onChange={(budget) => update({ budget })}
+        helperText="Isi 0 untuk simulasi tanpa plafon."
+      />
+      {draft.source.regions && (
+        <Field
+          required={false}
+          label="Ambang porsi pokok (%)"
+          value={draft.minBaseShare ?? ''}
+          step={0.01}
+          max={100}
+          onChange={(v) => update({ minBaseShare: v === '' ? undefined : v })}
+          helperText="Kosongkan jika pemeriksaan porsi belum ditetapkan."
+          sx={wide}
+        />
       )}
-    </WageDialog>
+      <Typography variant="subtitle2" sx={wide}>
+        Acuan wilayah (Rp)
+      </Typography>
+      {areas.map((label, i) => (
+        <Field
+          key={label}
+          label={label}
+          value={draft.umk[i]}
+          min={100000}
+          max={30000000}
+          onChange={(v) => update({ umk: replaceAt(draft.umk, i, v) })}
+        />
+      ))}
+      <Typography variant="subtitle2" sx={wide}>
+        Struktur dan masa kerja
+      </Typography>
+      {ranges.map(([k, label, min, max]) => (
+        <Field
+          key={k}
+          label={label + ' (%)'}
+          min={min}
+          max={max}
+          step={0.01}
+          value={draft[k]}
+          onChange={(v) => update({ [k]: v })}
+        />
+      ))}
+      <Select
+        label="Pembulatan"
+        items={units.map(money)}
+        required
+        value={draft.unit === '' ? '' : units.indexOf(draft.unit)}
+        onChange={(i) => update({ unit: units[i] })}
+      />
+      <Field
+        label="Jumlah step"
+        min={1}
+        max={60}
+        value={draft.limit}
+        onChange={(limit) => update({ limit })}
+      />
+      <Field
+        label="Tahun per step"
+        min={1}
+        max={10}
+        value={draft.interval}
+        onChange={(interval) => update({ interval })}
+      />
+      {['growth', 'budgetGrowth'].map((key, i) => (
+        <Field
+          key={key}
+          label={i ? 'Kenaikan plafon / tahun (%)' : 'Kenaikan acuan / tahun (%)'}
+          max={25}
+          step={0.01}
+          value={draft[key]}
+          onChange={(v) => update({ [key]: v })}
+        />
+      ))}
+      <Typography variant="subtitle2" sx={wide}>
+        Tambahan pendidikan (%)
+      </Typography>
+      {edu.map((label, i) => (
+        <Field
+          key={label}
+          label={label}
+          step={0.01}
+          max={100}
+          value={draft.bonus[i]}
+          onChange={(v) => update({ bonus: replaceAt(draft.bonus, i, v) })}
+        />
+      ))}
+      <Alert severity="info" sx={wide}>
+        Tanggal acuan menentukan masa kerja. Perbarui nilai wilayah secara manual saat mengganti
+        tahun.
+      </Alert>
+    </>
+  );
+}
+
+function Factors({ draft, update }) {
+  const { factors, jobs } = draft;
+  function set(i, values) {
+    update({ factors: replaceAt(factors, i, { ...factors[i], ...values }) });
+  }
+  return (
+    <Stack spacing={2} sx={wide}>
+      <Alert severity={sum(factors, 'w') === 100 ? 'success' : 'warning'}>
+        Total bobot {fmt(sum(factors, 'w'))}% dari 100%. Faktor baru perlu dinilai untuk setiap
+        jabatan.
+      </Alert>
+      {factors.map((f, i) => (
+        <Box
+          key={i}
+          sx={{ ...grid, p: 1.75, border: 1, borderColor: 'divider', borderRadius: 1.5 }}
+        >
+          <Field
+            type="text"
+            label={'Faktor ' + (i + 1)}
+            value={f.n}
+            onChange={(n) => set(i, { n })}
+          />
+          <Field label="Bobot (%)" max={100} value={f.w} onChange={(w) => set(i, { w })} />
+          <Box sx={wide} component="details" open={f.r.some((v) => !v) || undefined}>
+            <Typography component="summary" variant="subtitle2" sx={{ cursor: 'pointer' }}>
+              Rubrik level 1–5
+            </Typography>
+            <Stack spacing={1.5} sx={{ mt: 2 }}>
+              {f.r.map((v, k) => (
+                <Field
+                  required={false}
+                  key={k}
+                  type="text"
+                  label={'Level ' + (k + 1)}
+                  value={v}
+                  onChange={(text) => set(i, { r: replaceAt(f.r, k, text) })}
+                />
+              ))}
+            </Stack>
+          </Box>
+          {factors.length > 1 && (
+            <Button
+              color="error"
+              onClick={() =>
+                update({
+                  factors: removeAt(factors, i),
+                  jobs: jobs.map((j) => ({ ...j, l: removeAt(j.l, i) })),
+                })
+              }
+            >
+              Hapus faktor
+            </Button>
+          )}
+        </Box>
+      ))}
+      {factors.length < 12 && (
+        <Button
+          onClick={() =>
+            update({
+              factors: [...factors, blankFactor()],
+              jobs: jobs.map((j) => ({ ...j, l: [...j.l, null] })),
+            })
+          }
+        >
+          Tambah faktor
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+function PersonFields({ d, person, patch }) {
+  const x = calculate({ ...d, staff: [person] })[0];
+  return (
+    <Stack spacing={2} sx={wide}>
+      <Typography variant="subtitle1">{x.name}</Typography>
+      <Typography variant="body2">
+        {d.jobs[x.j]?.n ?? 'Jabatan belum terpetakan'} · {x.branches.join(', ')}
+      </Typography>
+      <Typography variant="body2">
+        Tanggal masuk {x.start ?? '—'} · Pendidikan {edu[x.e] ?? '—'}
+      </Typography>
+      {x.canRead && (
+        <>
+          {x.canMapRegion ? (
+            <Select
+              label="Wilayah acuan HRIS"
+              value={x.a ?? ''}
+              items={[...areas, 'Belum ditetapkan']}
+              onChange={(a) => patch({ a: a === areas.length ? null : a })}
+            />
+          ) : (
+            <Typography>Wilayah acuan · {areas[x.a] ?? 'Belum ditetapkan'}</Typography>
+          )}
+          <Typography>
+            Pokok disetujui {money(x.pay)} · Tunjangan tetap {money(x.fixed)}
+          </Typography>
+          <Typography>
+            Target {money(x.target)} · Tambahan {money(x.extra)} · Usulan {money(x.newpay)}
+          </Typography>
+          {x.status != null && (
+            <Typography>
+              {states[x.status]} · Posisi terhadap tengah {percent(x.pay, x.mid)}
+            </Typography>
+          )}
+          {x.under && (
+            <Alert severity="warning">Pokok dan tunjangan tetap di bawah acuan wilayah.</Alert>
+          )}
+          {x.ratio && (
+            <Alert severity="warning">Porsi pokok di bawah {fmt(d.minBaseShare)}%.</Alert>
+          )}
+        </>
+      )}
+      {!!x.missing.length && <Alert severity="info">{x.missing.join(' · ')}</Alert>}
+    </Stack>
+  );
+}
+
+export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy }) {
+  const { type, index } = editor;
+  const [draft, setDraft] = useState(() =>
+      type === 'setup'
+        ? { ...d, factors: [blankFactor()], jobs: d.jobs.map((j) => ({ ...j, l: [null] })) }
+        : d
+    ),
+    [name, setName] = useState(''),
+    [error, setError] = useState('');
+  const [person, setPerson] = useState(d.staff[index]);
+  const [job, setJob] = useState(d.jobs[index]);
+  const update = (values) => setDraft({ ...draft, ...values });
+  async function submit(event) {
+    event.preventDefault();
+    try {
+      if (type === 'snapshot') {
+        check(name.trim(), 'Isi nama skenario.');
+        await snapshot(name.trim());
+        onClose();
+        return;
+      }
+      let next = draft;
+      if (type === 'job') {
+        check(
+          job.l.every((level) => Number.isInteger(level) && level >= 1 && level <= 5),
+          'Isi semua level jabatan.'
+        );
+        next = { ...d, jobs: replaceAt(d.jobs, index, job) };
+      }
+      if (type === 'person') next = { ...d, staff: replaceAt(d.staff, index, person) };
+      await save(type === 'person' ? next : validateParameters(next));
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      scroll="paper"
+      slotProps={{ paper: { component: 'form', onSubmit: submit } }}
+    >
+      <DialogTitle>{titles[type]}</DialogTitle>
+      <DialogContent dividers>
+        <Box sx={{ ...grid, pt: 1 }}>
+          {type === 'snapshot' && (
+            <Field
+              type="text"
+              autoFocus
+              label="Nama skenario"
+              value={name}
+              onChange={setName}
+              sx={wide}
+              helperText="Simpan konfigurasi aktif beserta penilaian jabatan di HRIS. Maksimal 149 karakter."
+            />
+          )}
+          {(type === 'parameters' || type === 'setup') && (
+            <ParameterFields draft={draft} update={update} />
+          )}
+          {(type === 'bounds' || type === 'setup') && (
+            <>
+              <Select
+                label="Jumlah grade"
+                items={Array.from({ length: 11 }, (_, i) => i + 2)}
+                required
+                value={draft.bounds.length ? draft.bounds.length - 2 : ''}
+                onChange={(i) =>
+                  update({
+                    bounds: Array.from({ length: i + 2 }, (_, j) => (j === i + 1 ? 500 : '')),
+                  })
+                }
+              />
+              <Typography variant="body2">
+                Isi batas berurutan. Batas terakhir harus 500.
+              </Typography>
+              {draft.bounds.map((value, i) => (
+                <Field
+                  key={i}
+                  label={'Batas atas G' + (i + 1)}
+                  min={100}
+                  max={500}
+                  value={value}
+                  onChange={(v) => update({ bounds: replaceAt(draft.bounds, i, v) })}
+                />
+              ))}
+            </>
+          )}
+          {(type === 'factors' || type === 'setup') && <Factors draft={draft} update={update} />}
+          {type === 'job' && (
+            <>
+              <Typography variant="subtitle1">{job.n}</Typography>
+              <Alert severity="info">
+                {score(job, d) == null
+                  ? 'Pilih level untuk setiap faktor.'
+                  : 'Skor ' + score(job, d) + ' · G' + (grade(job, d) + 1)}
+              </Alert>
+              {d.factors.map((f, i) => (
+                <Select
+                  key={i}
+                  sx={wide}
+                  label={f.n + ' · ' + f.w + '%'}
+                  items={f.r.map((v, k) => k + 1 + ' · ' + v)}
+                  value={job.l[i] == null ? '' : job.l[i] - 1}
+                  onChange={(k) => setJob({ ...job, l: replaceAt(job.l, i, k + 1) })}
+                />
+              ))}
+            </>
+          )}
+          {type === 'person' && (
+            <PersonFields
+              d={d}
+              person={person}
+              patch={(values) => setPerson({ ...person, ...values })}
+            />
+          )}
+        </Box>
+      </DialogContent>
+      {type !== 'person' && canManage && (
+        <Alert severity="info">Penyimpanan memperbarui simulasi bersama seluruh lembaga.</Alert>
+      )}
+      {error && <Alert severity="error">{error}</Alert>}
+      <DialogActions>
+        <Button disabled={busy} onClick={onClose}>
+          Batal
+        </Button>
+        {(type !== 'person' || person.canMapRegion) && (
+          <Button
+            variant="contained"
+            color="primary"
+            disabled={busy || (type === 'person' && person.a === d.staff[index].a)}
+            type="submit"
+          >
+            {busy
+              ? 'Menyimpan…'
+              : type !== 'person' && !canManage
+                ? 'Terapkan sementara'
+                : 'Simpan ke HRIS'}
+          </Button>
+        )}
+      </DialogActions>
+    </Dialog>
   );
 }

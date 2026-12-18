@@ -10,7 +10,6 @@ export const defaultSettings = {
   colorScheme: themeConfig.defaultMode,
   direction: themeConfig.direction,
   contrast: 'default',
-  navLayout: 'vertical',
   primaryColor: 'default',
   navColor: 'integrate',
   compactLayout: true,
