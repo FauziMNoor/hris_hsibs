@@ -1054,7 +1054,156 @@ set role authenticated;`);
     'Eksperimen'
   );
   assert.deepEqual(await list37(), official37);
-  console.log('SSU 24–37 + UMK dan draf atomik OK');
+  // Pengajuan yang sudah menunggu sebelum migrasi tetap bisa ditinjau.
+  const sc38 = (await read()).scenarios.find((x) => x.name === 'Eksperimen').id;
+  const submit38 = () =>
+    call36("hris_ssu_policy_action_checked('submit',$1,null,null,$2,current_date+60)", [
+      sc38,
+      notes,
+    ]);
+  const req38 = (await submit38()).requests.find((x) => x.scenario === sc38);
+  const migration38 = readFileSync('db/hris/38_ssu_director_exception.sql', 'utf8');
+  const ops38 = readFileSync('db/hris/ops/ssu_director_exception.sql', 'utf8');
+  const setDirector = (id, op = 'aktifkan') =>
+    db.exec(
+      ops38
+        .replace('uuid := null', "uuid := '" + id + "'")
+        .replace('tindakan text := null', "tindakan text := '" + op + "'")
+        .replace('dasar text := null', "dasar text := 'Uji penunjukan'")
+    );
+  await db.exec(`reset role;
+    insert into auth.users values ('${manager}','manager@example.invalid');
+    insert into public.kepegawaian(id,nama_lengkap,status) values ('${manager}','Direktur uji','active');
+    insert into public.users_hibro values ('${manager}','${manager}',true);`);
+  await db.exec(migration38);
+  await db.exec(migration38);
+  await assert.rejects(() => db.exec(ops38), /Isi UID/);
+  await assert.rejects(() => setDirector(reader), /policy.manage/);
+  const self38 = (reason = 'Keputusan Direktur', initial = active36.policyId) =>
+    action('approve_self', req38.id, reason, initial);
+  const exception38 = (uid, revoke = null, changes = [], employee = uid) =>
+    call36('hris_save_ssu_director_access($1,$2,$3,$4)', [
+      uid,
+      employee,
+      revoke,
+      JSON.stringify(changes),
+    ]);
+  const special38 = (data) => data.grants.find((g) => g.permission === 'policy.self_approve');
+  await db.exec('set role anon');
+  await assert.rejects(() => exception38(manager), { code: '42501' });
+  await assert.rejects(board, { code: '42501' });
+  await assert.rejects(() => self38(), { code: '42501' });
+  await db.exec('reset role;set role authenticated');
+  await actor(admin);
+  await assert.rejects(() => bulk([{ ...permission, permission: 'policy.self_approve' }]), {
+    code: '22023',
+  });
+  await assert.rejects(() => setDirector(manager), { code: '42501' });
+  assert.equal((await accessSettings()).supportsPolicySelfApprove, true);
+  await assert.rejects(() => exception38(reader), /Kelola Struktur/);
+  await assert.rejects(() => exception38(manager, null, [], reader), /pegawai aktif/);
+  const decision38 = { ...permission, employeeId: manager, userId: manager };
+  const base38 = (await accessSettings()).grants.find(
+    (g) => g.userId === manager && g.permission === 'policy.decide'
+  );
+  await bulk([{ action: 'revoke', id: base38.id }]);
+  await assert.rejects(() => exception38(manager, null, [decision38], reader), /pegawai aktif/);
+  assert.ok(
+    !(await accessSettings()).grants.some(
+      (g) => g.userId === manager && g.permission === 'policy.decide'
+    )
+  );
+  const assigned38 = special38(await exception38(manager, null, [decision38]));
+  assert.equal(assigned38.userId, manager);
+  assert.equal(assigned38.branchId, null);
+  await assert.rejects(() => exception38(reader, assigned38.id), /sudah berubah/);
+  await assert.rejects(() => bulk([{ action: 'revoke', id: assigned38.id }]), { code: '22023' });
+  const revised38 = (await accessSettings()).grants.find(
+    (g) => g.userId === manager && g.permission === 'policy.decide'
+  );
+  await bulk([{ action: 'revoke', id: revised38.id }]);
+  assert.equal(special38(await accessSettings()), undefined);
+  await bulk([decision38]);
+  await actor(manager);
+  await assert.rejects(() => exception38(manager), { code: '42501' });
+  assert.equal((await board()).canSelfApprove, false);
+  await assert.rejects(() => self38(), { code: '42501' });
+  await db.exec('reset role');
+  await db.exec(`insert into hris.hris_access_grants(user_id,permission)
+    values ('${reader}','policy.manage'),('${manager}','access.manage');set role authenticated`);
+  const own38 = special38(await exception38(manager));
+  assert.equal(own38.active, true);
+  await assert.rejects(() => exception38(reader), /sudah diberikan/);
+  assert.equal((await board()).canSelfApprove, true);
+  await assert.rejects(() => action('approve', req38.id, null, active36.policyId), {
+    code: '42501',
+  });
+  await assert.rejects(() => action('return', req38.id, 'Uji'), { code: '42501' });
+  for (const invalid of [null, ' \n\t ', 'x'.repeat(1001)])
+    await assert.rejects(() => self38(invalid), { code: '22023' });
+  await assert.rejects(() => self38('Uji', null), /aktif berubah/);
+  await actor(reader);
+  assert.equal((await board()).canSelfApprove, false);
+  await assert.rejects(() => self38(), { code: '42501' });
+  await actor(manager);
+  assert.equal(special38(await exception38(manager, own38.id, [], null)), undefined);
+  await assert.rejects(() => self38(), { code: '42501' });
+  await db.exec('reset role');
+  await setDirector(manager);
+  await assert.rejects(() => setDirector(reader), /sudah ada/);
+  await db.exec(`update hris.hris_access_grants set valid_from=current_date+1
+    where user_id='${manager}' and permission='policy.decide';set role authenticated`);
+  assert.equal((await board()).canSelfApprove, false);
+  await assert.rejects(() => self38(), { code: '42501' });
+  await db.exec(`reset role;update hris.hris_access_grants set valid_from=current_date
+    where user_id='${manager}' and permission='policy.decide';set role authenticated`);
+  const approved38 = (await self38()).requests.find((q) => q.id === req38.id);
+  assert.equal(approved38.status, 'active');
+  assert.equal(approved38.selfApproved, true);
+  assert.equal(approved38.reason, 'Keputusan Direktur');
+  await assert.rejects(() => self38(), /diproses/);
+  await db.exec('reset role');
+  await setDirector(manager, 'cabut');
+  await db.exec(migration38);
+  const evidence38 = (
+    await db.query(
+      `select actor_user_id, after_data from hris.hris_audit_events
+    where object_table='hris_ssu_policy_requests' and object_id=$1 and action='approve'`,
+      [req38.id]
+    )
+  ).rows;
+  const audit38 = (
+    await db.query(
+      `select actor_user_id,after_data from hris.hris_audit_events
+    where object_table='hris_access_grants' and object_id=$1 and action='create'`,
+      [own38.id]
+    )
+  ).rows[0];
+  assert.equal(audit38.actor_user_id, manager);
+  assert.equal(audit38.after_data.granted_by, manager);
+  assert.equal(evidence38.length, 1);
+  assert.equal(evidence38[0].actor_user_id, manager);
+  assert.equal(evidence38[0].after_data.decided_by, manager);
+  assert.equal(evidence38[0].after_data.submitted_by, manager);
+  assert.ok(evidence38[0].after_data.self_approval_grant_id);
+  assert.equal(evidence38[0].after_data.reason, approved38.reason);
+  await db.exec('set role authenticated');
+  assert.deepEqual(await system(), { api: true, rls: true, audit: true, guard: true });
+  assert.equal((await board()).canSelfApprove, false);
+  const next38 = await saveSsu(rpc, await read(), updatedModel, 'Jalur biasa');
+  const other38 = next38.scenarios.find((s) => s.name === 'Jalur biasa').id;
+  const normal38 = (
+    await call36("hris_ssu_policy_action_checked('submit',$1,null,null,$2,current_date+60)", [
+      other38,
+      notes,
+    ])
+  ).requests.find((x) => x.scenario === other38);
+  await actor(reader);
+  const ordinary38 = (await action('approve', normal38.id, null, approved38.policyId)).requests;
+  assert.equal(ordinary38.find((x) => x.id === normal38.id).selfApproved, false);
+  assert.equal(ordinary38.find((x) => x.id === req38.id).selfApproved, true);
+  assert.equal(Number((await history(job, job))[0].official_salary), 4000000);
+  console.log('SSU 24–38 + UMK, draf atomik dan pengecualian Direktur OK');
 } catch (error) {
   console.error(
     error.message,

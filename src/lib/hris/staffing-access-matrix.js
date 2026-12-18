@@ -6,9 +6,11 @@
  */
 
 export const ALL_BRANCHES = 'all';
+export const SELF_APPROVE = 'policy.self_approve';
+const policyRequirements = ['policy.manage', 'policy.decide'];
 
 export function isInstitutional(permission) {
-  return ['wage.decide', 'policy.read', 'policy.manage', 'policy.decide'].includes(permission);
+  return ['wage.decide', 'policy.read', ...policyRequirements, SELF_APPROVE].includes(permission);
 }
 
 export function effectiveBranchId(permission, scope) {
@@ -106,6 +108,29 @@ export function isChecked(cell, pending) {
   return entry ? entry.checked : cell.existing;
 }
 
+export function exceptionBlocker({ grants, row, pending }) {
+  const holder = grants.find((g) => g.permission === SELF_APPROVE);
+  if (holder && holder.userId !== row.userId)
+    return 'Cabut pengecualian pada akun Direktur sebelumnya terlebih dahulu.';
+  if (!row.employeeId) return 'Pilih pegawai aktif dengan akun HIBRO yang terhubung.';
+  const ready = policyRequirements.every((permission) => {
+    const cell = cellInfo({ grants, row, permission });
+    return isChecked(cell, pending) && (!cell.existing || cell.active);
+  });
+  return ready
+    ? ''
+    : 'Centang Kelola Struktur & Skala Upah dan Pengesahan kebijakan SSU Direktur terlebih dahulu.';
+}
+
+export function toggleAccess(pending, cell, grants) {
+  const next = toggleCell(pending, cell);
+  if (policyRequirements.includes(cell.permission) && !isChecked(cell, next)) {
+    const special = cellInfo({ grants, row: { userId: cell.userId }, permission: SELF_APPROVE });
+    if (isChecked(special, next)) return toggleCell(next, special);
+  }
+  return next;
+}
+
 export function toggleCell(pending, cell) {
   const desired = !isChecked(cell, pending);
   const next = { ...(pending ?? {}) };
@@ -147,4 +172,26 @@ export function buildBulkChanges({ rows, grants, pending }) {
   }
 
   return changes;
+}
+
+export function accessSaveRequest({ rows, grants, pending }) {
+  const special = Object.values(pending).find((entry) => entry.permission === SELF_APPROVE);
+  const changes = buildBulkChanges({ rows, grants, pending });
+  if (!special) return { rpc: 'hris_save_staffing_access_bulk', args: { p_changes: changes } };
+
+  const row = rows.find((r) => r.userId === special.userId);
+  const existing = findGrant(grants, special.userId, SELF_APPROVE, null);
+  if (!row || (special.checked ? !row.employeeId || existing : !existing))
+    throw new Error('Data akun atau mandat sudah berubah. Muat ulang Pengaturan Mandat.');
+  return {
+    rpc: 'hris_save_ssu_director_access',
+    args: {
+      p_user_id: row.userId,
+      p_employee_id: row.employeeId,
+      p_revoke_id: existing?.id ?? null,
+      p_changes: changes.filter((c) =>
+        c.action === 'grant' ? c.permission !== SELF_APPROVE : c.id !== existing?.id
+      ),
+    },
+  };
 }

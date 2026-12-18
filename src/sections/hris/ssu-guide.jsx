@@ -232,7 +232,7 @@ const policySteps = [
     menu: 'policy',
     title: 'Direktur mengesahkan kebijakan',
     action:
-      'Pemegang mandat policy.decide yang berbeda dari pengaju membuka Menunggu Direktur → Tinjau. Pilih Sahkan sebagai kebijakan aktif bila sesuai. Jika perlu koreksi, pilih Kembalikan dan isi alasan. Penyusun dapat memuat skenario, memperbaikinya lalu mengulangi langkah 5.',
+      'Di Menunggu Direktur → Tinjau, pemegang mandat policy.decide dapat mengesahkan usulan orang lain atau memilih Kembalikan dengan alasan. Penyusun dapat memperbaiki skenario lalu mengulangi langkah 5. Khusus Direktur dengan mandat tambahan policy.self_approve dan policy.manage, isi alasan lalu pilih Sahkan usulan sendiri. Pengecualian ini hanya berlaku untuk kebijakan SSU.',
     check:
       'Cocokkan versi dan tanggal berlaku. Pilih Cetak lampiran PP / PKB. Pengingat tampil di Ringkasan dan Kebijakan aktif. Setelah evaluasi berkala, isi hasil dan jadwal berikutnya lalu pilih Catat tinjauan. Untuk kebijakan lama tanpa tanggal, pilih Jadwalkan.',
   },

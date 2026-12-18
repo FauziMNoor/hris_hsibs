@@ -63,7 +63,14 @@ export function DataTable({
   empty = 'Belum ada data.',
   alignFrom = 1,
   sticky = false,
+  sx,
 }) {
+  const columns = headers.map((header, i) =>
+    typeof header === 'string'
+      ? { label: header, align: i >= alignFrom ? 'right' : 'left' }
+      : header
+  );
+
   return (
     <TableContainer
       sx={{
@@ -75,20 +82,23 @@ export function DataTable({
       <Table
         size="small"
         stickyHeader={sticky}
-        sx={{
-          whiteSpace: 'nowrap',
-          fontVariantNumeric: 'tabular-nums',
-          '& td, & th': { px: 1.5, py: 1.4 },
-          '& td:first-of-type': { fontWeight: 600 },
-          '& tr:last-of-type td': { borderBottom: 0 },
-          '@media print': { '& td,& th': { px: 0.5, whiteSpace: 'normal', fontSize: 10 } },
-        }}
+        sx={[
+          {
+            whiteSpace: 'nowrap',
+            fontVariantNumeric: 'tabular-nums',
+            '& td, & th': { px: 1.5, py: 1.4 },
+            '& td:first-of-type': { fontWeight: 600 },
+            '& tr:last-of-type td': { borderBottom: 0 },
+            '@media print': { '& td,& th': { px: 0.5, whiteSpace: 'normal', fontSize: 10 } },
+          },
+          sx,
+        ]}
       >
         <TableHead>
           <TableRow>
-            {headers.map((v, i) => (
-              <TableCell key={i} align={i >= alignFrom ? 'right' : 'left'}>
-                {v}
+            {columns.map(({ label, align, width }, i) => (
+              <TableCell key={i} align={align} sx={{ width }}>
+                {label}
               </TableCell>
             ))}
           </TableRow>
@@ -97,7 +107,7 @@ export function DataTable({
           {rows.map((cells, r) => (
             <TableRow hover key={r}>
               {cells.map((v, i) => (
-                <TableCell key={i} align={i >= alignFrom ? 'right' : 'left'}>
+                <TableCell key={i} align={columns[i].align}>
                   {v}
                 </TableCell>
               ))}

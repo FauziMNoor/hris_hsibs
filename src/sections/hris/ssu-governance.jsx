@@ -8,6 +8,7 @@ import {
   TextField,
   Typography,
   DialogTitle,
+  Autocomplete,
   DialogActions,
   DialogContent,
 } from '@mui/material';
@@ -29,7 +30,50 @@ const fields = {
   response: 'Pertimbangan dan tindak lanjut',
   reference: 'Nomor atau lokasi berita acara',
 };
-export function Consultation({ scenario, submit, close }) {
+
+function RepresentativeField({ staff, value, onChange, disabled }) {
+  return (
+    <Autocomplete
+      freeSolo
+      openOnFocus
+      forcePopupIcon={staff.length > 0}
+      disabled={disabled}
+      options={staff}
+      getOptionKey={(person) => person.employeeId}
+      getOptionLabel={(person) => (typeof person === 'string' ? person : person.name)}
+      inputValue={value}
+      onInputChange={(_, name) => onChange(name)}
+      clearText="Hapus nama"
+      openText="Tampilkan daftar pegawai"
+      closeText="Tutup daftar pegawai"
+      renderOption={({ key, ...props }, person) => (
+        <li key={key} {...props}>
+          <Stack sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Typography variant="body2">{person.name}</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {person.branches.join(', ')}
+            </Typography>
+          </Stack>
+        </li>
+      )}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          required
+          label={fields.representative}
+          helperText={
+            staff.length
+              ? 'Cari pegawai HIBRO atau ketik nama perwakilan jika tidak ada di daftar.'
+              : 'Daftar pegawai kosong. Ketik nama perwakilan sesuai berita acara.'
+          }
+          slotProps={{ htmlInput: { ...params.inputProps, maxLength: 2000 } }}
+        />
+      )}
+    />
+  );
+}
+
+export function Consultation({ scenario, staff = [], submit, close }) {
   const [form, setForm] = useState({});
   const [next, setNext] = useState('');
   const [error, setError] = useState('');
@@ -67,22 +111,32 @@ export function Consultation({ scenario, submit, close }) {
             Catat konsultasi yang sudah berlangsung. Simpan dokumen asli di arsip lembaga. Hindari
             data pribadi yang tidak diperlukan.
           </Typography>
-          {Object.entries(fields).map(([key, label]) => (
-            <TextField
-              required
-              key={key}
-              label={label}
-              type={key === 'date' ? 'date' : 'text'}
-              multiline={['suggestions', 'response'].includes(key)}
-              disabled={busy}
-              value={form[key] ?? ''}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: key === 'date' ? { max: todayJakarta() } : { maxLength: 2000 },
-              }}
-            />
-          ))}
+          {Object.entries(fields).map(([key, label]) =>
+            key === 'representative' ? (
+              <RepresentativeField
+                key={key}
+                staff={staff}
+                disabled={busy}
+                value={form[key] ?? ''}
+                onChange={(name) => setForm((prev) => ({ ...prev, [key]: name }))}
+              />
+            ) : (
+              <TextField
+                required
+                key={key}
+                label={label}
+                type={key === 'date' ? 'date' : 'text'}
+                multiline={['suggestions', 'response'].includes(key)}
+                disabled={busy}
+                value={form[key] ?? ''}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: key === 'date' ? { max: todayJakarta() } : { maxLength: 2000 },
+                }}
+              />
+            )
+          )}
           <TextField
             required
             label="Jadwal peninjauan upah berikutnya"

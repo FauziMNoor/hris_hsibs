@@ -233,6 +233,39 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
 
+### Migrasi 38 · Pengecualian Direktur untuk kebijakan SSU
+
+Pasang [38_ssu_director_exception.sql](38_ssu_director_exception.sql) sekali
+setelah 36. Jika versi awal 38 sudah dipasang dan halaman masih meminta
+pembaruan, jalankan ulang 38 terbaru. Migrasi ini kompatibel dengan 37 dan
+mempertahankan mandat serta keputusan yang ada. Tidak perlu mengisi UID
+atau menjalankan SQL untuk setiap aktivasi atau pencabutan.
+
+1. Pemegang `access.manage` tingkat lembaga membuka **Pengaturan Mandat** dan
+   memilih akun Direktur. Centang **Kelola Struktur & Skala Upah** (`policy.manage`)
+   dan **Pengesahan kebijakan SSU Direktur** (`policy.decide`) jika belum aktif.
+2. Centang **Pengecualian Direktur — sahkan usulan kebijakan SSU sendiri**
+   (`policy.self_approve`). Klik **Simpan perubahan**, periksa akun penerima dan
+   konfirmasi. Ketiganya dapat disimpan sekaligus. Hanya satu akun dapat
+   memegang pengecualian ini. Pengelola mandat dapat menunjuk akunnya sendiri.
+   Batasi `access.manage` pada pengelola yang dipercaya untuk kewenangan ini.
+   RPC `hris_save_ssu_director_access` memeriksa sesi, mandat pengelola, akun
+   pegawai aktif dan kedua mandat dasar. Pemberian dan pencabutan tercatat
+   dalam audit bersama identitas pengelola.
+3. Klik **Muat ulang** di **Kebijakan aktif & persetujuan**. Di **Menunggu Direktur**
+   pilih **Tinjau** pada **Usulan Anda**, periksa isinya, isi alasan, lalu pilih
+   **Sahkan usulan sendiri** dan konfirmasi. Pengajuan yang sudah menunggu dapat
+   digunakan selama bukti konsultasi, jadwal tinjauan, jabatan dan versi masih valid.
+   Keputusan langsung berlaku untuk seluruh lembaga. Riwayat menampilkan penanda
+   pengecualian. Alasan tersedia untuk pengelola dan pemutus kebijakan. Audit
+   mencatat pengaju, pemutus, waktu, alasan, dan ID mandat khusus.
+4. Untuk mencabut, hapus centang pengecualian lalu simpan. Mencabut salah satu
+   mandat dasar juga mencabut pengecualian. Keputusan terdahulu tetap tercatat.
+   Sebelum menunjuk Direktur baru, simpan pencabutan pada akun sebelumnya.
+
+Pengecualian hanya untuk mengesahkan kebijakan SSU. Pengaju tetap tidak dapat
+mengembalikan usulan sendiri. Aturan konflik kepentingan gaji individu tetap berlaku.
+
 ### Migrasi 37 · Satu input UMK
 
 Jalankan [37_ssu_parameter_minimums.sql](37_ssu_parameter_minimums.sql)
@@ -519,7 +552,7 @@ Masuk sebagai pengelola, buka **Pengaturan Mandat**. Pilih pegawai lewat
 **Pilih pegawai** (tidak seluruh pegawai ditampilkan); daftar izin pegawai
 tersebut muncul sebagai daftar centang. Pilih **Cakupan cabang**
 (`Semua cabang` atau satu cabang); izin bertanda **Semua cabang**
-(`policy.read`, `policy.manage`, `wage.decide`) selalu berlaku untuk semua
+(`policy.read`, `policy.manage`, `policy.decide`, `policy.self_approve`, `wage.decide`) selalu berlaku untuk semua
 cabang dan tidak bergantung pada pilihan cakupan. Centang beberapa izin
 sekaligus, lalu klik **Simpan perubahan**. Perubahan yang belum disimpan tetap
 ditahan saat cakupan diganti; mengganti akun meminta konfirmasi untuk

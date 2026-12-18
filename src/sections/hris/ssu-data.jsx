@@ -6,7 +6,9 @@ import {
   Stack,
   Button,
   Dialog,
+  Tooltip,
   TextField,
+  IconButton,
   Typography,
   DialogTitle,
   DialogActions,
@@ -16,6 +18,8 @@ import {
 
 import { edu, sum, areas, grade, score, states, ranges, calculate } from 'src/lib/hris/calc/ssu';
 
+import { Iconify } from 'src/components/iconify';
+
 import { Career } from './ssu-overview';
 import { RubricProposal } from './ssu-rubric';
 import { Consultation } from './ssu-governance';
@@ -23,6 +27,27 @@ import { IndividualNotice } from './ssu-documents';
 import { SalaryDialog } from './ssu-salary-dialog';
 import { SalaryHistory } from './ssu-salary-history';
 import { Row, Tag, fmt, grid, Panel, money, Select, DataTable, PersonCode } from './ssu-shared';
+
+const compactButton = { minWidth: 0, px: 0.75, py: 0.25, fontSize: 12, lineHeight: 1.6 };
+
+const rosterColumns = [
+  { label: 'Pegawai', width: '17%' },
+  { label: 'Cabang', width: '9%' },
+  { label: 'Pendidikan', width: '8%', align: 'center' },
+  { label: 'Mulai kerja', width: '9%', align: 'center' },
+  { label: 'Grade / Step', width: '8%', align: 'center' },
+  { label: 'Pokok disetujui', width: '21%' },
+  { label: 'Target kebijakan', width: '10%', align: 'right' },
+  { label: 'Status', width: '12%' },
+  { label: 'Aksi', width: '6%', align: 'center' },
+];
+
+const rosterColumnsWithoutPay = [
+  { label: 'Pegawai', width: '44%' },
+  { label: 'Cabang HIBRO', width: '24%' },
+  { label: 'Grade kebijakan', width: '20%', align: 'center' },
+  { label: 'Aksi', width: '12%', align: 'center' },
+];
 
 export function Roster({ rows, d, edit, initialFilter }) {
   const [history, setHistory] = useState(null);
@@ -115,22 +140,18 @@ export function Roster({ rows, d, edit, initialFilter }) {
       </Typography>
       <DataTable
         sticky
-        headers={
-          !d.source.canRead
-            ? ['Pegawai', 'Cabang HIBRO', 'Grade kebijakan', '']
-            : [
-                'Pegawai',
-                'Cabang',
-                'Pendidikan',
-                'Mulai kerja',
-                'Grade / Step',
-                'Pokok disetujui',
-                'Target kebijakan',
-                'Status',
-                '',
-              ]
-        }
-        alignFrom={4}
+        headers={d.source.canRead ? rosterColumns : rosterColumnsWithoutPay}
+        sx={{
+          width: '100%',
+          minWidth: d.source.canRead ? 1040 : 560,
+          tableLayout: 'fixed',
+          whiteSpace: 'normal',
+          overflowWrap: 'anywhere',
+          '& td, & th': { px: 1, verticalAlign: 'middle' },
+          '& th': { boxSizing: 'border-box' },
+          '& .MuiChip-root': { height: 'auto', minHeight: 24 },
+          '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 },
+        }}
         empty="Tidak ada pegawai yang cocok."
         rows={list.map((x) =>
           !d.source.canRead
@@ -138,7 +159,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
                 <PersonCode person={x} d={d} />,
                 x.branches.join(', '),
                 x.g == null ? 'Belum dinilai' : 'G' + (x.g + 1),
-                <Button size="small" onClick={() => edit('person', x.i)}>
+                <Button size="small" sx={compactButton} onClick={() => edit('person', x.i)}>
                   Rincian
                 </Button>,
               ]
@@ -150,27 +171,51 @@ export function Roster({ rows, d, edit, initialFilter }) {
                 [x.g == null ? '—' : 'G' + (x.g + 1), x.t == null ? '—' : 'S' + (x.t + 1)].join(
                   ' / '
                 ),
-                <Stack alignItems="flex-end">
-                  {money(x.pay)}
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  sx={{ flexWrap: 'wrap', gap: 0.75, whiteSpace: 'nowrap' }}
+                >
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 700,
+                      px: 0.75,
+                      py: 0.25,
+                      borderRadius: 0.75,
+                      bgcolor: x.pay == null ? 'warning.lighter' : 'success.lighter',
+                      color: x.pay == null ? 'warning.dark' : 'success.dark',
+                    }}
+                  >
+                    {money(x.pay)}
+                  </Typography>
                   {x.canRead && readable.length > 0 && (
-                    <Button
-                      size="small"
-                      aria-label={'Riwayat gaji ' + x.name}
-                      onClick={() => setHistory({ person: x, branches: readable })}
-                    >
-                      Riwayat gaji
-                    </Button>
+                    <Tooltip title="Riwayat gaji">
+                      <IconButton
+                        size="small"
+                        color="primary"
+                        sx={{ p: 0.25 }}
+                        aria-label={'Riwayat gaji ' + x.name}
+                        onClick={() => setHistory({ person: x, branches: readable })}
+                      >
+                        <Iconify icon="solar:clock-circle-outline" width={18} />
+                      </IconButton>
+                    </Tooltip>
                   )}
                   {x.canRead && noticeBranch(x) && (
                     <IndividualNotice
                       key={x.employeeId}
                       employee={x.employeeId}
                       branch={noticeBranch(x)}
+                      iconOnly
                     />
                   )}
                   {!!editable(x).length && (
                     <Button
                       size="small"
+                      variant={x.pay == null ? 'contained' : 'outlined'}
+                      color={x.pay == null ? 'warning' : 'primary'}
+                      sx={compactButton}
                       onClick={() => {
                         setNotice('');
                         setSalary({ ...x, salaryBranches: editable(x) });
@@ -188,7 +233,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
                     {states[x.status]}
                   </Tag>
                 ),
-                <Button size="small" onClick={() => edit('person', x.i)}>
+                <Button size="small" sx={compactButton} onClick={() => edit('person', x.i)}>
                   Rincian
                 </Button>,
               ]
@@ -398,7 +443,12 @@ export function Scenarios({
   return (
     <>
       {proposal && (
-        <Consultation scenario={proposal} submit={submitPolicy} close={() => setProposal(null)} />
+        <Consultation
+          scenario={proposal}
+          staff={d.staff}
+          submit={submitPolicy}
+          close={() => setProposal(null)}
+        />
       )}
       <Alert
         severity="info"

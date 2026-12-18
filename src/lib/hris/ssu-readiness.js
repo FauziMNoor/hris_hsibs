@@ -371,7 +371,7 @@ export function readiness(input) {
       ? controls.managers +
           ' akun policy.manage · ' +
           controls.deciders +
-          ' akun policy.decide · Wajib berbeda saat mengambil keputusan.'
+          ' akun policy.decide · Pengesahan oleh pengaju memerlukan mandat khusus Direktur.'
       : 'Memerlukan akses pengaturan mandat.'
   );
   count(

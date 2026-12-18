@@ -25,10 +25,12 @@ import {
   cellInfo,
   isChecked,
   matrixRows,
-  toggleCell,
+  toggleAccess,
   ALL_BRANCHES,
+  SELF_APPROVE,
   isInstitutional,
-  buildBulkChanges,
+  exceptionBlocker,
+  accessSaveRequest,
   groupGrantsByUser,
 } from 'src/lib/hris/staffing-access-matrix';
 
@@ -49,12 +51,14 @@ const permissions = {
   'policy.read': 'Lihat Struktur & Skala Upah (policy.read)',
   'policy.manage': 'Kelola Struktur & Skala Upah (policy.manage)',
   [policyDecide]: 'Pengesahan kebijakan SSU Direktur (policy.decide)',
+  [SELF_APPROVE]: 'Pengecualian Direktur — sahkan usulan kebijakan SSU sendiri',
   [wageDecide]: 'Penetapan gaji pokok Direktur (wage.decide)',
   [wageDraft]: 'Input dan revisi usulan gaji pokok (wage.draft)',
   [nominal]: 'Lihat nominal gaji pegawai (wage.nominal.read)',
 };
 
 function isSupported(permission, settings) {
+  if (permission === SELF_APPROVE) return settings.supportsPolicySelfApprove === true;
   if (permission === policyDecide) return settings.supportsPolicyDecide;
   if (permission === wageDecide) return settings.supportsWageDecide;
   if (permission === wageDraft) return settings.supportsWageDraft;
@@ -156,7 +160,7 @@ export default function StaffingAccessSettings() {
     setFormError('');
     setNotice('');
     setPending((current) =>
-      toggleCell(current, cellInfo({ grants: settings.grants, row, permission, scope }))
+      toggleAccess(current, cellInfo({ grants, row, permission, scope }), grants)
     );
   }
 
@@ -167,8 +171,16 @@ export default function StaffingAccessSettings() {
 
   async function saveChanges() {
     if (saving || !settings) return;
-    const changes = buildBulkChanges({ rows: allRows, grants: settings.grants, pending });
-    if (!changes.length) {
+    let request;
+    try {
+      request = accessSaveRequest({ rows: allRows, grants, pending });
+    } catch (error) {
+      setFormError(error.message);
+      return;
+    }
+    const changes = request.args.p_changes;
+    const special = request.rpc === 'hris_save_ssu_director_access';
+    if (!changes.length && !special) {
       setPending({});
       return;
     }
@@ -178,7 +190,17 @@ export default function StaffingAccessSettings() {
       (change) =>
         change.action === 'grant' && [wageDecide, policyDecide].includes(change.permission)
     );
-    if (directorAdds.length) {
+    if (special) {
+      const account = selectedRow.email || selectedRow.name;
+      const question = request.args.p_revoke_id
+        ? `Cabut pengecualian Direktur untuk ${account}?`
+        : `Izinkan ${account} mengesahkan usulan kebijakan SSU sendiri untuk seluruh lembaga? Setiap pengesahan memerlukan alasan dan tercatat dalam audit.`;
+      const other = changes.map((c) => {
+        const permission = c.permission ?? grants.find((g) => g.id === c.id)?.permission;
+        return (c.action === 'grant' ? 'Berikan ' : 'Cabut ') + permissions[permission];
+      });
+      if (!window.confirm([question, ...other].join('\n'))) return;
+    } else if (directorAdds.length) {
       const rowByUser = new Map(allRows.map((row) => [row.userId, row]));
       const accounts = directorAdds
         .map(
@@ -201,7 +223,7 @@ export default function StaffingAccessSettings() {
     setFormError('');
     setNotice('');
     try {
-      const result = await hrisRpc('hris_save_staffing_access_bulk', { p_changes: changes });
+      const result = await hrisRpc(request.rpc, request.args);
       setSettings(result);
       setPending({});
       setNotice('Mandat disimpan.');
@@ -246,6 +268,12 @@ export default function StaffingAccessSettings() {
         {settings && !settings.supportsPolicyDecide && (
           <Alert severity="info">
             Pasang migrasi 32 untuk mengatur mandat pengesahan kebijakan SSU Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPolicyDecide && !settings.supportsPolicySelfApprove && (
+          <Alert severity="info">
+            Pasang migrasi 38 versi terbaru sekali untuk mengatur pengecualian Direktur di halaman
+            ini.
           </Alert>
         )}
         {loadError && <Alert severity="error">{loadError}</Alert>}
@@ -352,7 +380,12 @@ export default function StaffingAccessSettings() {
                       const entry = pending[cell.key];
                       const checked = isChecked(cell, pending);
                       const inactive = cell.existing && !cell.active && !entry;
-                      const disabled = saving || (!cell.existing && !cell.canGrant);
+                      const special = column.value === SELF_APPROVE;
+                      const blocked =
+                        special && !checked
+                          ? exceptionBlocker({ grants, row: selectedRow, pending })
+                          : '';
+                      const disabled = saving || (!cell.existing && !cell.canGrant) || !!blocked;
                       const tooltip =
                         !cell.canGrant && !cell.existing
                           ? 'Hanya pegawai aktif dengan akun HIBRO yang dapat diberi mandat.'
@@ -376,7 +409,7 @@ export default function StaffingAccessSettings() {
                             bgcolor: entry ? 'action.selected' : undefined,
                           }}
                         >
-                          <Tooltip title={tooltip}>
+                          <Tooltip title={blocked || tooltip}>
                             <span>
                               <Checkbox
                                 checked={checked}
@@ -393,8 +426,15 @@ export default function StaffingAccessSettings() {
                           </Tooltip>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2">{column.label}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              Cakupan: {column.institutional ? allBranchesLabel : scopeLabel}
+                            <Typography
+                              variant="caption"
+                              color={blocked ? 'warning.main' : 'text.secondary'}
+                            >
+                              {special
+                                ? blocked ||
+                                  'Hanya satu akun untuk seluruh lembaga. Berlaku khusus kebijakan SSU. Pencabutan salah satu mandat dasar ikut mencabut pengecualian.'
+                                : 'Cakupan: ' +
+                                  (column.institutional ? allBranchesLabel : scopeLabel)}
                             </Typography>
                           </Box>
                         </Box>

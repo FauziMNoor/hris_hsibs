@@ -36,6 +36,26 @@ const labels = {
   submitted: 'Menunggu Direktur',
 };
 
+function canReview(data, item) {
+  return (
+    data?.canDecide === true &&
+    item?.status === 'submitted' &&
+    (item.mine === false ||
+      (item.mine === true && data.canManage === true && data.canSelfApprove === true))
+  );
+}
+
+function pendingHint(data, pending) {
+  if (!pending.length) return null;
+  if (!data.canDecide)
+    return 'Akun ini belum memiliki mandat Pengesahan kebijakan SSU Direktur (policy.decide).';
+  const own = pending.find((item) => item.mine);
+  if (!own) return 'Pilih Tinjau untuk mengesahkan atau mengembalikan usulan.';
+  if (canReview(data, own))
+    return 'Anda dapat mengesahkan usulan sendiri dengan mencatat alasan pengecualian Direktur.';
+  return 'Usulan Anda memerlukan pengesahan akun lain. Pengecualian Direktur belum aktif untuk akun ini.';
+}
+
 function Details({ item }) {
   const d = item.config.parameters;
   return (
@@ -43,7 +63,14 @@ function Details({ item }) {
       <Typography>
         Revisi {item.revision} · Tanggal acuan simulasi {d.date} · Diajukan {when(item.submitted)}
       </Typography>
-      {item.reason && <Alert severity="warning">{item.reason}</Alert>}
+      {item.selfApproved ? (
+        <Alert severity="info" sx={{ overflowWrap: 'anywhere' }}>
+          Direktur mengesahkan usulannya sendiri.{' '}
+          {item.reason && 'Alasan pengesahan — ' + item.reason}
+        </Alert>
+      ) : (
+        item.reason && <Alert severity="warning">{item.reason}</Alert>
+      )}
       <Evidence item={item} />
       <Parameters d={d} />
       <Panel title="Penilaian jabatan">
@@ -108,7 +135,8 @@ export function PolicyBoard({ onBoard }) {
   const current = items.find((x) => x.status === 'active');
   const pending = items.filter((x) => x.status === 'submitted');
   const history = items.filter((x) => x.status !== 'submitted');
-  const canDecide = data?.canDecide && selected?.status === 'submitted' && !selected.mine;
+  const canDecide = canReview(data, selected);
+  const selfApproval = canDecide && selected.mine;
   const incomplete =
     !selected?.consultation || !selected?.reviewOn || selected.reviewOn <= todayJakarta();
   function open(item) {
@@ -118,11 +146,11 @@ export function PolicyBoard({ onBoard }) {
     setMessage('');
   }
   async function decide(action) {
-    const approve = action === 'approve';
+    const approve = action !== 'return';
     if (
       !window.confirm(
         approve
-          ? 'Sahkan “' +
+          ? (selfApproval ? 'Sahkan usulan Anda sendiri “' : 'Sahkan “') +
               selected.name +
               '” mulai hari ini untuk seluruh lembaga? ' +
               (current ? 'Kebijakan “' + current.name + '” akan digantikan. ' : '') +
@@ -137,7 +165,7 @@ export function PolicyBoard({ onBoard }) {
       const result = await hrisRpc('hris_ssu_policy_action', {
         p_action: action,
         p_id: selected.id,
-        p_reason: approve ? null : reason.trim(),
+        p_reason: action === 'approve' ? null : reason.trim(),
         p_active: current?.policyId ?? null,
       });
       setData(result);
@@ -156,9 +184,7 @@ export function PolicyBoard({ onBoard }) {
   }
   function detail(item) {
     return (
-      <Button onClick={() => open(item)}>
-        {item.status === 'submitted' && data.canDecide && !item.mine ? 'Tinjau' : 'Rincian'}
-      </Button>
+      <Button onClick={() => open(item)}>{canReview(data, item) ? 'Tinjau' : 'Rincian'}</Button>
     );
   }
   return (
@@ -216,17 +242,27 @@ export function PolicyBoard({ onBoard }) {
                 </Stack>
               ) : (
                 <Alert severity="info">
-                  Belum ada kebijakan SSU yang disahkan. Ajukan model dari Skenario & data.
+                  Belum ada kebijakan SSU yang disahkan.{' '}
+                  {pending.length
+                    ? 'Lihat pengajuan di bawah.'
+                    : 'Ajukan model dari Skenario & data.'}
                 </Alert>
               )}
             </Panel>
             <Panel
               title={'Menunggu Direktur (' + pending.length + ')'}
-              subtitle="Pengajuan hanya dapat diputuskan oleh akun lain dengan mandat policy.decide."
+              subtitle={pendingHint(data, pending)}
             >
               <DataTable
                 headers={['Skenario', 'Revisi', 'Diajukan', '']}
-                rows={pending.map((x) => [x.name, x.revision, when(x.submitted), detail(x)])}
+                rows={pending.map((x) => [
+                  <Row>
+                    {x.name} {x.mine && <Tag>Usulan Anda</Tag>}
+                  </Row>,
+                  x.revision,
+                  when(x.submitted),
+                  detail(x),
+                ])}
                 empty="Tidak ada pengajuan yang menunggu."
               />
             </Panel>
@@ -238,7 +274,9 @@ export function PolicyBoard({ onBoard }) {
                   .map((x) => [
                     x.name,
                     x.version ?? '—',
-                    labels[x.status],
+                    x.selfApproved
+                      ? labels[x.status] + ' · Pengecualian Direktur'
+                      : labels[x.status],
                     when(x.decided),
                     <Box sx={{ whiteSpace: 'normal', minWidth: 120, overflowWrap: 'anywhere' }}>
                       {x.reason ?? '—'}
@@ -256,11 +294,18 @@ export function PolicyBoard({ onBoard }) {
             {selected.name} · {labels[selected.status]}
           </DialogTitle>
           <DialogContent dividers>
+            {selfApproval && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                Anda juga pengaju skenario ini. Periksa rinciannya, lalu isi alasan pengesahan di
+                bawah. HRIS mencatat pengecualian ini dalam riwayat dan audit.
+              </Alert>
+            )}
             <Details item={selected} />
             {canDecide && incomplete && (
               <Alert severity="warning">
-                Kembalikan untuk melengkapi konsultasi atau memperbarui tanggal tinjauan. Pastikan
-                migrasi 36 terpasang.
+                {selfApproval
+                  ? 'Konsultasi atau jadwal tinjauan tidak lengkap atau kedaluwarsa. Minta pemegang mandat pengesahan lain mengembalikan usulan.'
+                  : 'Kembalikan untuk melengkapi konsultasi atau memperbarui tanggal tinjauan. Pastikan migrasi 36 terpasang.'}
               </Alert>
             )}
             {canDecide && (
@@ -269,7 +314,10 @@ export function PolicyBoard({ onBoard }) {
                 fullWidth
                 multiline
                 minRows={2}
-                label="Alasan jika dikembalikan"
+                required={selfApproval}
+                label={
+                  selfApproval ? 'Alasan pengesahan usulan sendiri' : 'Alasan jika dikembalikan'
+                }
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 slotProps={{ htmlInput: { maxLength: 1000 } }}
@@ -283,20 +331,22 @@ export function PolicyBoard({ onBoard }) {
             </Button>
             {canDecide && (
               <>
-                <Button
-                  color="warning"
-                  disabled={busy || !reason.trim()}
-                  onClick={() => decide('return')}
-                >
-                  Kembalikan
-                </Button>
+                {!selfApproval && (
+                  <Button
+                    color="warning"
+                    disabled={busy || !reason.trim()}
+                    onClick={() => decide('return')}
+                  >
+                    Kembalikan
+                  </Button>
+                )}
                 <Button
                   variant="contained"
                   color="primary"
-                  disabled={busy || incomplete || !!reason.trim()}
-                  onClick={() => decide('approve')}
+                  disabled={busy || incomplete || (selfApproval ? !reason.trim() : !!reason.trim())}
+                  onClick={() => decide(selfApproval ? 'approve_self' : 'approve')}
                 >
-                  Sahkan sebagai kebijakan aktif
+                  {selfApproval ? 'Sahkan usulan sendiri' : 'Sahkan sebagai kebijakan aktif'}
                 </Button>
               </>
             )}

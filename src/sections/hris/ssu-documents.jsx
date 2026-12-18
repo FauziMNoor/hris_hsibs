@@ -1,10 +1,21 @@
 import { useState } from 'react';
 
-import { Alert, Button, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
+import {
+  Alert,
+  Button,
+  Dialog,
+  Tooltip,
+  IconButton,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+} from '@mui/material';
 
 import { hrisRpc } from 'src/lib/supabase';
 import { todayJakarta } from 'src/lib/hris/ssu-source';
 import { areas, bands, grade } from 'src/lib/hris/calc/ssu';
+
+import { Iconify } from 'src/components/iconify';
 
 import { money } from './ssu-shared';
 import { governanceError } from './ssu-governance';
@@ -142,7 +153,7 @@ export function Appendix({ item }) {
   );
 }
 
-export function IndividualNotice({ employee, branch }) {
+export function IndividualNotice({ employee, branch, iconOnly = false }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -161,9 +172,29 @@ export function IndividualNotice({ employee, branch }) {
   }
   return (
     <>
-      <Button size="small" disabled={busy} onClick={open}>
-        Surat pribadi
-      </Button>
+      {iconOnly ? (
+        <Tooltip title="Surat pribadi">
+          <IconButton
+            size="small"
+            color="primary"
+            disabled={busy}
+            onClick={open}
+            aria-label="Surat pribadi"
+            sx={{ p: 0.25 }}
+          >
+            <Iconify icon="solar:letter-outline" width={18} />
+          </IconButton>
+        </Tooltip>
+      ) : (
+        <Button
+          size="small"
+          disabled={busy}
+          onClick={open}
+          sx={{ minWidth: 0, px: 0.75, py: 0.25, fontSize: 12, lineHeight: 1.6 }}
+        >
+          Surat pribadi
+        </Button>
+      )}
       {error && (
         <Alert severity="warning" onClose={() => setError('')}>
           {error}

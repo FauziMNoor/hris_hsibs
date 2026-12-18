@@ -11,6 +11,10 @@ import {
   groupGrantsByUser,
   buildBulkChanges,
   effectiveBranchId,
+  exceptionBlocker,
+  accessSaveRequest,
+  toggleAccess,
+  SELF_APPROVE,
 } from '../../src/lib/hris/staffing-access-matrix.js';
 
 const employeeA = {
@@ -56,12 +60,37 @@ test('baris matriks menggabungkan pegawai dan akun mandat tanpa duplikasi', () =
 });
 
 test('cakupan lembaga selalu null dan izin per cabang mengikuti filter', () => {
+  assert.equal(effectiveBranchId(SELF_APPROVE, 'branch-a'), null);
   assert.equal(effectiveBranchId('policy.read', 'branch-a'), null);
   assert.equal(effectiveBranchId('policy.decide', 'branch-a'), null);
   assert.equal(effectiveBranchId('wage.decide', ALL_BRANCHES), null);
   assert.equal(effectiveBranchId('manpower.read', ALL_BRANCHES), null);
   assert.equal(effectiveBranchId('manpower.read', 'branch-a'), 'branch-a');
   assert.equal(cellKey('u', 'manpower.read', null), 'u|manpower.read|all');
+});
+
+test('pengecualian aktif setelah dua mandat lembaga dipilih dan ikut dicabut saat mandat dasar dicabut', () => {
+  const row = matrixRows([employeeA], [])[0];
+  const grants = [{ id: 'm', permission: 'policy.manage', userId: row.userId, active: true }];
+  const cell = (permission) => cellInfo({ row, grants, permission, scope: 'branch-a' });
+  let pending = {};
+  const blocker = () => exceptionBlocker({ grants, row, pending });
+  assert.match(blocker(), /Centang/);
+  pending = toggleAccess(pending, cell('policy.decide'), grants);
+  assert.equal(blocker(), '');
+  pending = toggleAccess(pending, cell(SELF_APPROVE), grants);
+  const request = () => accessSaveRequest({ rows: [row], grants, pending });
+  assert.equal(request().args.p_user_id, row.userId);
+  assert.equal(request().args.p_employee_id, employeeA.id);
+  assert.equal(request().args.p_changes[0].branchId, null);
+  pending = toggleAccess(pending, cell('policy.decide'), grants);
+  assert.deepEqual(pending, {});
+  grants.push({ id: 'd', permission: 'policy.decide', userId: row.userId, active: true });
+  grants.push({ id: 'e', permission: SELF_APPROVE, userId: row.userId, active: true });
+  pending = toggleAccess(pending, cell('policy.manage'), grants);
+  assert.equal(request().args.p_revoke_id, 'e');
+  assert.deepEqual(request().args.p_changes, [{ action: 'revoke', id: 'm' }]);
+  assert.match(exceptionBlocker({ grants, row: employeeB, pending: {} }), /sebelumnya/);
 });
 
 test('sel membaca mandat sesuai akun, izin, dan cakupan', () => {
