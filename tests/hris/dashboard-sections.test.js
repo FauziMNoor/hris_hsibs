@@ -11,8 +11,12 @@ import {
 test('Submenu upah termasuk persetujuan dapat dibuka lewat URL dan Ringkasan menjadi bawaan', () => {
   const path = paths.dashboard.wageScale;
   const links = wageSections.map(({ id }) => sectionHref(path, wageSections, id));
-  assert.equal(new Set(links).size, 12);
-  assert.ok(links.includes(path + '?tab=readiness'));
+  assert.equal(new Set(links).size, 10);
+  assert.ok(!links.includes(path + '?tab=career'));
+  assert.equal(activeSection(wageSections, '?tab=career').id, 'parameters');
+  assert.ok(!links.includes(path + '?tab=readiness'));
+  assert.equal(activeSection(wageSections, '?tab=readiness').id, 'summary');
+  assert.ok(links.includes(path + '?tab=guide'));
   assert.ok(links.includes(path + '?tab=policy'));
   assert.ok(links.includes(path + '?tab=approval'));
   assert.equal(links[0], path);
@@ -36,7 +40,10 @@ test('Sidebar mempertahankan periode manpower dan membuang filter yang tidak ter
     sectionHref(staffingMap, staffingSections, 'ringkasan', current),
     staffingMap + '?tahun=2026&bulan=12'
   );
-  assert.equal(sectionHref(wageScale, wageSections, 'career', current), wageScale + '?tab=career');
+  assert.equal(
+    sectionHref(wageScale, wageSections, 'parameters', current),
+    wageScale + '?tab=parameters'
+  );
   assert.equal(
     sectionHref(wageScale, wageSections, 'budget', {
       pathname: wageScale,

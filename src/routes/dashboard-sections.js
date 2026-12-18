@@ -2,8 +2,6 @@ import { paths } from './paths.js';
 
 export const wageSections = [
   { id: 'summary', label: 'Ringkasan' },
-  { id: 'readiness', label: 'Audit kesiapan SSU' },
-  { id: 'career', label: 'Uji 30 tahun' },
   { id: 'roster', label: 'Data pegawai', divider: true },
   { id: 'approval', label: 'Persetujuan gaji' },
   { id: 'evaluation', label: 'Evaluasi jabatan' },
@@ -24,6 +22,9 @@ export const staffingSections = [
 
 export function activeSection(sections, search) {
   const id = new URLSearchParams(search).get('tab');
+  // Tautan proyeksi lama membuka halaman tempat tombolnya sekarang berada.
+  if (sections === wageSections && id === 'career')
+    return sections.find((item) => item.id === 'parameters');
   return sections.find((item) => item.id === id) ?? sections[0];
 }
 

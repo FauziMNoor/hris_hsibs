@@ -42,7 +42,7 @@ import {
   LinkButton,
 } from './ssu-shared';
 
-function Audit({ d, go }) {
+function Audit({ d }) {
   const { pass, n } = audit30(d);
   return (
     <Box
@@ -70,11 +70,6 @@ function Audit({ d, go }) {
             %
           </Typography>
         </Box>
-        {go && (
-          <Button variant="contained" color="primary" onClick={() => go('career')}>
-            Uji 30 tahun
-          </Button>
-        )}
       </Row>
     </Box>
   );
@@ -233,7 +228,6 @@ export function Summary({ d, rows, view, go, edit, change }) {
   const balance = projected == null ? null : d.budget - projected;
   return (
     <>
-      <Audit d={d} go={go} />
       <Metrics d={d} rows={rows} />
       <Box
         sx={{

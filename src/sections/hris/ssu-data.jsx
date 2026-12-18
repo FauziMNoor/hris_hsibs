@@ -1,9 +1,22 @@
 import { useState } from 'react';
 
-import { Box, Alert, Stack, Button, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Alert,
+  Stack,
+  Button,
+  Dialog,
+  TextField,
+  Typography,
+  DialogTitle,
+  DialogActions,
+  DialogContent,
+  useMediaQuery,
+} from '@mui/material';
 
 import { edu, sum, areas, grade, score, states, ranges, calculate } from 'src/lib/hris/calc/ssu';
 
+import { Career } from './ssu-overview';
 import { RubricProposal } from './ssu-rubric';
 import { SalaryDialog } from './ssu-salary-dialog';
 import { SalaryHistory } from './ssu-salary-history';
@@ -232,7 +245,49 @@ export function Jobs({ d, rows, edit, canManage, dirty, startRubric }) {
   );
 }
 
-export function Parameters({ d, edit }) {
+function ProjectionButton({ d, edit, view, snaps, restore }) {
+  const [projectionOpen, setProjectionOpen] = useState(false);
+  const smallScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'));
+  const closeProjection = () => setProjectionOpen(false);
+  return (
+    <>
+      <Button variant="outlined" aria-haspopup="dialog" onClick={() => setProjectionOpen(true)}>
+        Uji Proyeksi 30 Tahun
+      </Button>
+      <Dialog
+        open={projectionOpen}
+        onClose={closeProjection}
+        fullWidth
+        fullScreen={smallScreen}
+        maxWidth="lg"
+        aria-labelledby="ssu-projection-title"
+      >
+        <DialogTitle id="ssu-projection-title">Uji Proyeksi 30 Tahun</DialogTitle>
+        <DialogContent dividers sx={{ bgcolor: 'background.neutral', px: { xs: 1.5, sm: 3 } }}>
+          <Stack spacing={2}>
+            <Career
+              d={d}
+              view={view}
+              snaps={snaps}
+              restore={restore}
+              edit={(type) => {
+                closeProjection();
+                edit(type);
+              }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="contained" onClick={closeProjection}>
+            Tutup
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+export function Parameters({ d, edit, view, snaps, restore }) {
   return (
     <>
       <Box sx={grid}>
@@ -252,7 +307,14 @@ export function Parameters({ d, edit }) {
             rows={areas.map((label, i) => [label, fmt(d.umk[i])])}
           />
         </Panel>
-        <Panel title="Struktur dan masa kerja">
+        <Panel
+          title="Struktur dan masa kerja"
+          action={
+            view && (
+              <ProjectionButton d={d} view={view} edit={edit} snaps={snaps} restore={restore} />
+            )
+          }
+        >
           <Stack spacing={1.5}>
             {[
               ...ranges.map(([k, label]) => [label, fmt(d[k]) + '%']),

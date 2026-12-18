@@ -116,6 +116,37 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ## 6. Status pekerjaan
 
+### SSU setelah verifikasi akhir migrasi 34–35
+
+- [x] Uji Proyeksi 30 Tahun tersedia sebagai dialog melalui **Parameter →
+      Struktur dan masa kerja**. Tombol dan hasil analisis tidak lagi tampil
+      di Ringkasan atau sidebar. Tautan lama `?tab=career` membuka Parameter.
+      Pratinjau kebijakan Direktur tetap terpisah dari simulasi.
+
+- [x] Pada pemeriksaan Supabase melalui sesi HRIS, migrasi 34 mula-mula
+      menghasilkan 2/4 kontrol lulus. RLS aktif, tetapi izin langsung pada
+      lima tabel dan izin eksekusi anonim pada tiga RPC masih terlalu luas.
+      Setelah pengguna memasang migrasi 35, hasil pemeriksaan ulang **4/4 lulus**.
+      Kontrol mencakup akses RPC, RLS dan izin tabel, trigger pencatatan
+      perubahan, serta pengaman konflik kepentingan dan periode keputusan.
+- [x] Migrasi 34 menolak pengusul atau penerima gaji yang mencoba menyetujui
+      atau mengembalikan usulan sendiri, usulan pokok ganda lintas cabang
+      yang masih menunggu keputusan, serta alasan wajib yang hanya berisi
+      spasi. Migrasi 35 memperketat izin tabel dan fungsi upah lama.
+      Pertahankan validasi server, pembatasan mandat dan riwayat keputusan.
+- [x] Uji integrasi lokal `node tests/hris/ssu-db.mjs` memeriksa pemisahan
+      skenario, kebijakan aktif dan penetapan gaji, perubahan kebijakan,
+      penolakan konflik, keutuhan riwayat dan pemulihan akses migrasi 35.
+      Uji menggunakan database sementara. Verifikasi produksi bersifat
+      baca saja dan tidak membuat keputusan gaji percobaan.
+- [x] Atas permintaan pengguna, halaman dan submenu Audit kesiapan SSU
+      sudah dihapus. Tautan lama `?tab=readiness` menampilkan Ringkasan.
+      Panduan tetap memuat metode, contoh hitung dan rujukan hukum.
+      Untuk audit teknis berikutnya gunakan RPC `hris_ssu_system_checks()`
+      dengan sesi bermandat sesuai `db/hris/README.md`. Hasil 4/4 berlaku
+      saat pemeriksaan. Kelengkapan data pegawai ditangani internal HSIBS.
+      Persetujuan kebijakan dan nominal tetap terpisah dari audit instalasi.
+
 ### Selesai
 
 - [x] Analisis dua workbook Excel (rumus, baseline, 43 pemeriksaan) + audit bukti.
@@ -407,6 +438,15 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       pilihan kandidat memakai key cabang yang sama; baris lembaga menghitung
       proyeksi usulan cabang ber-jobId sama. 106 unit test, lint, dan build
       lulus; pengujian browser/PostgREST dengan akun bermandat belum dilakukan.
+- [x] Label teks pada rail sidebar kiri (18 Des 2026): rail mini
+      (`nav-vertical.jsx`, `--layout-nav-mini-width` 76px → 96px) kini
+      menampilkan nama modul (`menu.subheader`) di bawah tiap ikon dalam
+      tombol `ButtonBase` bertumpuk (ikon 24px + teks 11px/600, lebar 80px,
+      `minHeight` 76px, boleh 2 baris); tooltip nama modul dihapus karena teks
+      sudah terlihat, `aria-label` dan `aria-current` tetap. Panel modul 260px
+      tidak berubah. Pratinjau tiruan HTML memastikan keempat label ("Dasbor",
+      "Struktur & Skala Upah", "Man Power Planning", "Pengaturan") terbaca
+      tanpa terpotong. Lint dan build lulus.
 
 ### Belum selesai
 

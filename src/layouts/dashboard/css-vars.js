@@ -8,7 +8,7 @@ export function dashboardLayoutVars(theme) {
   return {
     '--layout-transition-easing': 'cubic-bezier(0.22, 1, 0.36, 1)',
     '--layout-transition-duration': '240ms',
-    '--layout-nav-mini-width': '76px',
+    '--layout-nav-mini-width': '96px',
     '--layout-nav-vertical-width': '260px',
     '--layout-nav-horizontal-height': '64px',
     '--layout-dashboard-content-pt': theme.spacing(1),

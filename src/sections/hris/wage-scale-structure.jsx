@@ -28,16 +28,14 @@ import { useAuthContext } from 'src/auth/hooks';
 
 import { Guide } from './ssu-guide';
 import { PolicyBoard } from './ssu-policy';
-import { Readiness } from './ssu-readiness';
 import { SalaryApproval } from './ssu-approval';
 import { Row, Tag, Metrics } from './ssu-shared';
 import { WageEditor } from './wage-scale-dialogs';
-import { Career, Matrix, Budget, Summary } from './ssu-overview';
+import { Matrix, Budget, Summary } from './ssu-overview';
 import { Jobs, Roster, Scenarios, Parameters } from './ssu-data';
 
 const pages = {
   summary: Summary,
-  career: Career,
   roster: Roster,
   evaluation: Jobs,
   structure: Matrix,
@@ -54,13 +52,12 @@ export default function WageScaleStructure() {
 function DatabaseSource() {
   const [search] = useSearchParams();
   const policyOnly = search.get('tab') === 'policy';
-  const auditOnly = search.get('tab') === 'readiness';
   const reviewOnly = search.get('tab') === 'approval';
   const [source, setSource] = useState(null),
     [error, setError] = useState(''),
     [attempt, retry] = useState(0);
   useEffect(() => {
-    if (reviewOnly || policyOnly || auditOnly || source) return undefined;
+    if (reviewOnly || policyOnly || source) return undefined;
     let active = true;
     loadSsuState(hrisRpc)
       .then((data) => {
@@ -72,8 +69,7 @@ function DatabaseSource() {
     return () => {
       active = false;
     };
-  }, [attempt, reviewOnly, policyOnly, auditOnly, source]);
-  if (auditOnly && !source) return <Readiness />;
+  }, [attempt, reviewOnly, policyOnly, source]);
   if (policyOnly && !source) return <PolicyBoard />;
   if (reviewOnly && !source) return <SalaryApproval />;
   if (error)
@@ -328,7 +324,6 @@ function Simulation({ initial }) {
       notify(error.message, 'error');
     }
   }
-  if (sectionId === 'readiness') return <Readiness />;
   if (sectionId === 'policy') return <PolicyBoard onBoard={syncBoard} />;
   if (sectionId === 'approval') return <SalaryApproval onApproved={() => setRefreshNeeded(true)} />;
   if (refreshError)

@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { Box, Link, Alert, Stack, Button, Divider, Typography } from '@mui/material';
 
+import { wageSections } from 'src/routes/dashboard-sections';
+
 import { edu, areas, bands, grade, scale, score, stepIndex } from 'src/lib/hris/calc/ssu';
 
 import { Row, Tag, grid, Panel, money, Select, DataTable } from './ssu-shared';
@@ -156,49 +158,160 @@ function Walkthrough({ d }) {
   );
 }
 
+const policySteps = [
+  {
+    menu: 'parameters',
+    title: 'Isi dan simpan parameter',
+    action:
+      'Pilih Isi parameter awal. Isi tanggal acuan, plafon, acuan wilayah, jarak grade, lebar rentang, pembulatan, aturan step, pertumbuhan dan tambahan pendidikan. Cocokkan acuan dengan keputusan gubernur sesuai tahun, lokasi dan sektor. Bedakan Kabupaten dan Kota Bekasi. Isi batas grade berurutan hingga 500, faktor, bobot dan rubrik. Klik Simpan ke HRIS.',
+    check:
+      'Nomor revisi draf muncul. Untuk memperbarui draf, gunakan Edit parameter atau Atur grade sesuai bagian yang ingin diubah.',
+  },
+  {
+    menu: 'evaluation',
+    title: 'Nilai semua jabatan',
+    action:
+      'Buka Faktor & bobot. Pastikan total bobot 100% dan rubrik level 1–5 jelas. Klik Nilai pada setiap jabatan, pilih level berdasarkan tanggung jawab dalam uraian tugas, lalu simpan. Penilaian kinerja pribadi dilakukan terpisah.',
+    check:
+      'Jumlah jabatan dinilai sama dengan jumlah seluruh jabatan. Setiap baris memiliki skor dan grade. Jika bukti tugas kurang, lengkapi sebelum mengajukan.',
+  },
+  {
+    menu: 'structure',
+    title: 'Periksa rentang setiap grade',
+    action:
+      'Pilih wilayah dan pendidikan. Bandingkan minimum, titik tengah dan maksimum antar-grade. Ulangi untuk wilayah lain. Untuk melihat perjalanan gaji, gunakan Uji Proyeksi 30 Tahun di Parameter → Struktur dan masa kerja. Uji ini opsional.',
+    check:
+      'Rentang dan kenaikan sesuai rancangan. Jika perlu penyesuaian, kembali ke Parameter atau Evaluasi jabatan lalu periksa matriks lagi.',
+  },
+  {
+    menu: 'budget',
+    title: 'Tinjau kemampuan anggaran',
+    action:
+      'Bandingkan kebutuhan bulanan dan proyeksi lima tahun dengan plafon. Jika sisa negatif, tinjau besaran kenaikan atau anggaran bersama penanggung jawab.',
+    check:
+      'Catat kekurangan dan data yang belum tersedia. Tanda pisah berarti hasil belum lengkap. Plafon nol berarti simulasi tanpa batas anggaran.',
+  },
+  {
+    menu: 'scenarios',
+    title: 'Simpan dan ajukan versi pilihan',
+    action:
+      'Klik Simpan skenario. Beri nama yang membedakan periode dan revisinya. Cocokkan nama dan revisi pada baris yang akan diajukan, lalu klik Ajukan ke Direktur. Perubahan draf setelah penyimpanan perlu disimpan sebagai skenario baru.',
+    check:
+      'Usulan muncul di Menunggu Direktur pada halaman Kebijakan aktif & persetujuan. Skenario yang hanya disimpan belum berlaku.',
+  },
+  {
+    menu: 'policy',
+    title: 'Direktur mengesahkan kebijakan',
+    action:
+      'Pemegang mandat policy.decide yang berbeda dari pengaju membuka Menunggu Direktur → Tinjau. Pilih Sahkan sebagai kebijakan aktif bila sesuai. Jika perlu koreksi, pilih Kembalikan dan isi alasan. Penyusun dapat memuat skenario, memperbaikinya lalu mengulangi langkah 5.',
+    check:
+      'Di bagian Kebijakan aktif, cocokkan nama, nomor versi dan tanggal berlaku dengan keputusan Direktur.',
+  },
+];
+
+const salarySteps = [
+  {
+    menu: 'roster',
+    title: 'Ajukan nominal per pegawai',
+    action:
+      'Cek versi kebijakan di bagian atas Data pegawai. Buka Rincian untuk memeriksa wilayah acuan, jabatan, tanggal masuk dan pendidikan. Pilih Input gaji atau Edit gaji. Periksa cabang dan tanggal berlaku, lalu klik Periksa rekomendasi. Tinjau nominal dan isi alasan jika berbeda dari rekomendasi. Klik Ajukan ke Direktur.',
+    check:
+      'Tunggu konfirmasi bahwa usulan terkirim. Simpan draf hanya menyimpan pekerjaan untuk dilanjutkan nanti.',
+  },
+  {
+    menu: 'approval',
+    title: 'Direktur menetapkan gaji',
+    action:
+      'Klik Tinjau. Bandingkan pokok sebelumnya, rekomendasi, usulan, alasan dan tanggal berlaku. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Pengusul dan penerima gaji tidak dapat memutuskan usulan tersebut.',
+    check:
+      'Setelah disetujui, buka Data pegawai → Riwayat gaji. Cocokkan nominal dan periode keputusan. Pokok yang tampil hari ini mengikuti tanggal berlaku.',
+  },
+];
+
+function Workflow({ steps, start, go }) {
+  return (
+    <Stack component="ol" start={start} spacing={2} sx={{ m: 0, p: 0, listStyle: 'none' }}>
+      {steps.map(({ menu, title, action, check }, index) => (
+        <Stack
+          component="li"
+          key={menu}
+          direction="row"
+          spacing={1.5}
+          alignItems="flex-start"
+          sx={index ? { pt: 2, borderTop: 1, borderColor: 'divider' } : undefined}
+        >
+          <Box
+            aria-hidden
+            sx={{
+              flexShrink: 0,
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              display: 'grid',
+              placeItems: 'center',
+              bgcolor: 'primary.lighter',
+              color: 'primary.dark',
+              typography: 'subtitle2',
+            }}
+          >
+            {start + index}
+          </Box>
+          <Stack spacing={0.75} sx={{ minWidth: 0, flex: 1 }}>
+            <Row sx={{ justifyContent: 'space-between' }}>
+              <Typography component="h3" variant="subtitle1">
+                {title}
+              </Typography>
+              <Button variant="outlined" size="small" onClick={() => go(menu)}>
+                Buka {wageSections.find((item) => item.id === menu).label}
+              </Button>
+            </Row>
+            <Typography variant="body2">{action}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              <strong>Cek hasil · </strong>
+              {check}
+            </Typography>
+          </Stack>
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
 export function Guide({ d, go }) {
   return (
     <>
       <Panel
-        title="Dari evaluasi jabatan ke penetapan gaji"
-        subtitle="Panduan struktur dan skala upah pokok bulanan HSIBS"
+        title="Alur kerja SSU · Dari parameter sampai kebijakan aktif"
+        subtitle="Ikuti langkah 1–6 untuk menyusun atau merevisi skala. Jika versi yang diperlukan sudah aktif, langsung ke langkah 7 untuk mengajukan gaji."
       >
-        <Stack spacing={1.5}>
-          <Typography>
-            Mulai di Parameter. Cocokkan wilayah dan tahun dengan keputusan gubernur yang berlaku,
-            termasuk ketentuan sektoral bila relevan. Kabupaten dan Kota Bekasi memakai acuan
-            terpisah. Periksa satuan pembulatan, batas grade dan tarif kenaikan.
-          </Typography>
-          <Typography>
-            Lengkapi Evaluasi jabatan. Periksa Matriks upah, Uji 30 tahun dan Anggaran. Simpan
-            alternatif di Skenario & data lalu ajukan pilihan kepada Direktur. Jika dikembalikan,
-            perbaiki dan simpan skenario baru.
-          </Typography>
-          <Typography>
-            Persetujuan kebijakan mengaktifkan dasar perhitungan. Ajukan nominal terpisah dari Data
-            pegawai. Pemegang mandat keputusan yang bukan pengusul atau penerima gaji meninjau
-            usulan di Persetujuan gaji. Jika kebijakan berubah, periksa kembali rekomendasi. Revisi
-            memiliki tanggal berlaku dan riwayat sendiri.
-          </Typography>
-          <Row>
-            {[
-              ['parameters', 'Parameter'],
-              ['evaluation', 'Evaluasi jabatan'],
-              ['structure', 'Matriks upah'],
-              ['policy', 'Kebijakan aktif & persetujuan'],
-            ].map(([id, label]) => (
-              <Button key={id} variant="outlined" size="small" onClick={() => go(id)}>
-                {label}
-              </Button>
-            ))}
-          </Row>
+        <Stack spacing={2.5}>
           <Alert severity="info">
-            Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan
-            internal. Simulasi tidak menetapkan gaji atau menjalankan payroll. Honor per jam
-            pelajaran, paruh waktu dan tugas tambahan perlu diperiksa terpisah.
+            Penyusun memerlukan mandat policy.manage untuk menyimpan dan mengajukan skenario. Jika
+            hanya tersedia Terapkan sementara, perubahan berlaku lokal. Hubungi pengelola mandat
+            untuk akses simpan.
           </Alert>
+          <Workflow steps={policySteps} start={1} go={go} />
+          <Box sx={{ p: 2, bgcolor: 'background.neutral', borderRadius: 1.5 }}>
+            <Typography variant="subtitle1">Kapan skala siap digunakan?</Typography>
+            <Typography variant="body2">
+              Setelah versi yang dipilih tampil sebagai Kebijakan aktif dan tanggal berlakunya
+              tercapai, HRIS dapat menggunakannya untuk menghitung rekomendasi. Pengesahan skala
+              tidak otomatis mengubah gaji pegawai.
+            </Typography>
+          </Box>
         </Stack>
       </Panel>
+      <Panel
+        title="Lanjutan · Penetapan gaji pokok per pegawai"
+        subtitle="Kedua pihak memerlukan akses nominal sesuai cabang. Pengusul memerlukan wage.draft dan pemutus memerlukan wage.decide."
+      >
+        <Workflow steps={salarySteps} start={7} go={go} />
+      </Panel>
+      <Alert severity="info">
+        Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan internal.
+        HRIS tidak menjalankan payroll. Honor per jam pelajaran, paruh waktu dan tugas tambahan
+        perlu diperiksa terpisah.
+      </Alert>
       <Panel title="Cara menghitung dan membaca hasil">
         <Stack spacing={2} divider={<Divider />}>
           {methods.map(([title, formula, detail], i) => (

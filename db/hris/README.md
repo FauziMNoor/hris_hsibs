@@ -233,11 +233,12 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
 
-### Audit kesiapan SSU
+### Verifikasi teknis SSU
 
-Buka **Struktur & Skala Upah → Audit kesiapan SSU**. Tab awal **Kesiapan sistem**
-memeriksa izin fungsi SSU, RLS dan akses tabel, trigger audit serta pengaman
-keputusan melalui `hris_ssu_system_checks()`. Hasil hanya berupa status teknis.
+Halaman audit sudah dihapus. Dari sesi HRIS terverifikasi dengan mandat yang
+sesuai, panggil `hrisRpc('hris_ssu_system_checks')` untuk memeriksa izin fungsi
+SSU, RLS dan akses tabel, trigger audit serta pengaman keputusan.
+Pastikan `api`, `rls`, `audit` dan `guard` semuanya bernilai `true`.
 Pemeriksaan ini tidak membaca daftar pegawai, tidak menjalankan transaksi uji
 dan tidak bergantung pada kelengkapan data internal.
 
@@ -253,21 +254,11 @@ Jika pemeriksaan izin fungsi dan tabel gagal meski RLS sudah aktif, cek
 hak akses langsung dari migrasi lama. [35_ssu_access.sql](35_ssu_access.sql)
 memulihkan pembatasan akses SSU dari migrasi 06 dan 08 setelah migrasi 34.
 Skrip mencabut hak langsung pada tujuh tabel HRIS dan membatasi eksekusi
-fungsi upah lama. Mandat pengguna tetap sama. Setelah pemasangan, klik
-**Periksa ulang** dan pastikan keempat kontrol lulus. Hasil ini menguji
-konfigurasi instalasi, tanpa membuat usulan atau keputusan gaji.
+fungsi upah lama. Mandat pengguna tetap sama. Setelah pemasangan, ulangi
+pemeriksaan keempat kontrol.
 
-Tab **Data internal** membaca kondisi
-tersimpan pada tanggal WIB saat dibuka atau saat **Periksa ulang** ditekan.
-Pilih kartu status untuk menyaring pemeriksaan dan buka **Rincian** untuk
-menemukan jabatan atau pegawai yang perlu ditinjau. Hasil tidak mengubah
-master, skenario, mandat, kebijakan atau nominal.
-
-Migrasi 34 membaca data dalam satu snapshot. Migrasi 33 bersifat opsional untuk audit. Tanpa fungsi
-34, aplikasi hanya memakai RPC lama jika PostgREST mengembalikan PGRST202.
-Penolakan akses tidak memicu jalur alternatif. Dalam mode terbatas, jumlah
-pegawai tanpa cabang, duplikasi lembaga dan ketidakcocokan cabang gaji
-tidak dapat disimpulkan dari daftar pegawai yang terlihat.
+Untuk pemeriksaan data internal secara terpisah, RPC `hris_ssu_readiness()`
+membaca satu snapshot sesuai mandat. Halaman SSU tidak lagi memanggilnya.
 
 - Mandat master atau upah diperlukan untuk melihat daftar sesuai cakupan.
   Pemeriksaan pegawai tanpa cabang memerlukan mandat lembaga yang membuka

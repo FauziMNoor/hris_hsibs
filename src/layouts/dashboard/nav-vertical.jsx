@@ -153,32 +153,43 @@ export function NavVertical({ menus, panel, location, select, onClose, mobile = 
           <Box sx={{ height: 76, display: 'grid', placeItems: 'center' }}>
             <Logo href={paths.dashboard.root} onClick={onClose} />
           </Box>
-          <Divider sx={{ width: 36, mb: 1.5 }} />
+          <Divider sx={{ width: 40, mb: 1.5 }} />
           {menus.map((menu) => (
-            <Tooltip
+            <ButtonBase
               key={menu.path}
-              title={menu.subheader}
-              placement="right"
-              arrow
-              disableInteractive
+              aria-label={menu.subheader}
+              data-focus-id={menu.path}
+              aria-current={location.pathname === menu.path ? 'location' : undefined}
+              onClick={() => swap(menu.path)}
+              sx={[
+                itemStyle,
+                {
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: 0.5,
+                  width: 80,
+                  minHeight: 76,
+                  px: 0.5,
+                  py: 0.75,
+                  ...(menu.path === paths.dashboard.staffingAccess && { mt: 'auto' }),
+                },
+              ]}
             >
-              <IconButton
-                aria-label={menu.subheader}
-                data-focus-id={menu.path}
-                aria-current={location.pathname === menu.path ? 'location' : undefined}
-                onClick={() => swap(menu.path)}
-                sx={[
-                  itemStyle,
-                  {
-                    width: 48,
-                    height: 48,
-                    ...(menu.path === paths.dashboard.staffingAccess && { mt: 'auto' }),
-                  },
-                ]}
+              <Box sx={{ display: 'grid', placeItems: 'center', height: 24 }}>{menu.icon}</Box>
+              <Typography
+                component="span"
+                sx={{
+                  fontSize: 11,
+                  lineHeight: 1.25,
+                  fontWeight: 600,
+                  textAlign: 'center',
+                  maxWidth: 1,
+                  overflowWrap: 'anywhere',
+                }}
               >
-                {menu.icon}
-              </IconButton>
-            </Tooltip>
+                {menu.subheader}
+              </Typography>
+            </ButtonBase>
           ))}
         </Box>
       ) : (
