@@ -251,7 +251,7 @@ const salarySteps = [
     menu: 'approval',
     title: 'Direktur menetapkan gaji',
     action:
-      'Klik Tinjau. Periksa pokok, tunjangan tetap, bukti, minimum resmi dan tanggal berlaku. HRIS menolak jumlah di bawah minimum atau porsi pokok di bawah 75%. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Pengusul dan penerima gaji tidak dapat memutuskan usulan tersebut.',
+      'Klik Tinjau. Periksa pokok, tunjangan tetap, bukti, minimum resmi dan tanggal berlaku. HRIS menolak jumlah di bawah minimum atau porsi pokok di bawah 75%. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Direktur dengan mandat pengecualian dapat menyetujui usulannya sendiri dengan alasan yang diaudit. Jika Direktur juga penerima gaji, aktifkan Persetujuan gaji pokok pribadi Direktur di Pengaturan Mandat. Gaji pribadi yang diajukan orang lain tetap memerlukan pemegang mandat lain.',
     check:
       'Setelah disetujui, buka Data pegawai → Riwayat gaji. Cocokkan nominal dan periode keputusan. Pokok yang tampil hari ini mengikuti tanggal berlaku.',
   },

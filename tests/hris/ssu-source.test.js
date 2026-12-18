@@ -63,6 +63,17 @@ test('Master lintas cabang tidak menduplikasi orang, gaji atau menentukan Bekasi
   assert.ok(projections(d).every((r) => r[1] === null && r[2] === null && r[3] === null));
   assert.ok(compare30(d).every((r) => r.initial === null && r.final === null));
 });
+test('SSU membedakan tunjangan tetap Rp0 yang disahkan dari nominal kosong', () => {
+  const data = sample();
+  const fixed = { ...data.decisions[0], component: 'fixed_allowance', official_salary: null };
+  data.decisions.push(fixed);
+  const result = () => calculate(fromWorkspace(data, date))[0].fixed;
+  assert.equal(result(), null);
+  fixed.official_salary = 0;
+  assert.equal(result(), 0);
+  fixed.official_salary = '200000.00';
+  assert.equal(result(), 200000);
+});
 test('Form gaji hanya untuk dua mandat pada cabang penugasan yang sama', () => {
   const data = sample();
   data.employees.push({ ...data.employees[0], branch_id: 'B' });

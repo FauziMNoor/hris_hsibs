@@ -37,6 +37,17 @@ export function SalaryApproval({ onApproved }) {
   const [reason, setReason] = useState('');
   const [issue, setIssue] = useState('');
   const [saving, setSaving] = useState(false);
+  const personalApproval =
+    selected?.recipientConflict === true &&
+    selected?.ownProposal === true &&
+    selected?.decisionConflict === true &&
+    !!selected?.personalGrantId;
+  const ownApproval =
+    personalApproval ||
+    (selected?.ownProposal === true &&
+      selected?.canApproveOwn === true &&
+      selected?.recipientConflict === false &&
+      selected?.decisionConflict === true);
 
   useEffect(() => {
     let active = true;
@@ -72,7 +83,23 @@ export function SalaryApproval({ onApproved }) {
     setNotice('');
   }
   async function decide() {
-    if (saving || selected?.decisionConflict !== false) return;
+    if (saving || !selected || (selected.decisionConflict !== false && !ownApproval)) return;
+    if (
+      ownApproval &&
+      (returning || !reason.trim() || selected.policyStale || !selected.components)
+    )
+      return;
+    if (
+      ownApproval &&
+      !window.confirm(
+        (personalApproval ? 'Tetapkan gaji pokok pribadi Anda, ' : 'Setujui usulan Anda untuk ') +
+          selected.employee +
+          ' sebesar ' +
+          money(selected.amount) +
+          ' per bulan? Alasan dan identitas Anda akan dicatat.'
+      )
+    )
+      return;
     if (returning && !reason.trim()) {
       setIssue('Isi alasan agar pengusul dapat memperbaiki usulan.');
       return;
@@ -81,10 +108,17 @@ export function SalaryApproval({ onApproved }) {
     setIssue('');
     try {
       const id = await hrisRpc(
-        returning ? 'hris_reject_wage_decision' : 'hris_approve_wage_decision',
+        personalApproval
+          ? 'hris_ssu_approve_personal_salary'
+          : ownApproval
+            ? 'hris_ssu_approve_own_salary'
+            : returning
+              ? 'hris_reject_wage_decision'
+              : 'hris_approve_wage_decision',
         {
           p_decision_id: selected.id,
-          ...(returning ? { p_reason: reason.trim() } : {}),
+          ...(personalApproval ? { p_grant_id: selected.personalGrantId } : {}),
+          ...(returning || ownApproval ? { p_reason: reason.trim() } : {}),
         }
       );
       if (id !== selected.id) throw new Error('Keputusan belum terkonfirmasi. Muat ulang daftar.');
@@ -206,7 +240,7 @@ export function SalaryApproval({ onApproved }) {
                 money(x.recommended),
                 money(x.amount),
                 <Button variant="outlined" size="small" onClick={() => open(x)}>
-                  Tinjau
+                  {x.ownProposal ? 'Tinjau usulan Anda' : 'Tinjau'}
                 </Button>,
               ])}
             />
@@ -251,6 +285,11 @@ export function SalaryApproval({ onApproved }) {
                     ).toFixed(2)}
                     %
                   </Typography>
+                  {selected.components.items?.map((line) => (
+                    <Typography variant="body2" key={line.code}>
+                      {line.name} · {money(line.amount)}
+                    </Typography>
+                  ))}
                   Dasar verifikasi · {selected.components.basis}
                 </Alert>
               ) : (
@@ -259,11 +298,43 @@ export function SalaryApproval({ onApproved }) {
                   36.
                 </Alert>
               )}
-              {selected.decisionConflict !== false && (
+              {ownApproval && !selected.policyStale && selected.components && (
+                <>
+                  <Alert severity={personalApproval ? 'warning' : 'info'}>
+                    {personalApproval
+                      ? 'Anda mengajukan dan menerima gaji ini. Identitas, mandat, dan alasan persetujuan Anda akan dicatat dalam audit.'
+                      : 'Pengecualian Direktur · Anda mengajukan gaji pegawai ini. Alasan persetujuan dicatat dalam audit.'}
+                  </Alert>
+                  <TextField
+                    required
+                    multiline
+                    minRows={2}
+                    label="Alasan persetujuan usulan sendiri"
+                    value={reason}
+                    disabled={saving}
+                    slotProps={{ htmlInput: { maxLength: 1000 } }}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      setIssue('');
+                    }}
+                  />
+                </>
+              )}
+              {selected.decisionConflict !== false && !ownApproval && (
                 <Alert severity="warning">
-                  {selected.decisionConflict
-                    ? 'Usulan harus diputuskan oleh pemegang mandat lain. Pengusul dan penerima gaji tidak dapat memutuskan usulan ini.'
-                    : 'Konflik kepentingan belum dapat diperiksa. Pastikan migrasi 34 terpasang lalu muat ulang daftar.'}
+                  {selected.recipientConflict
+                    ? selected.ownProposal
+                      ? selected.personalGrantId === undefined
+                        ? 'Anda adalah penerima gaji. Pasang migrasi 49 untuk mengatur mandat gaji pokok pribadi Direktur.'
+                        : 'Anda adalah penerima gaji. Periksa Persetujuan gaji pokok pribadi Direktur di Pengaturan Mandat, mandat gaji cabang, dan tautan akun pegawai aktif.'
+                      : 'Anda adalah penerima gaji. Usulan ini harus diputuskan oleh pemegang mandat lain.'
+                    : selected.ownProposal
+                      ? 'Untuk menyetujui usulan Anda, periksa Pengecualian Direktur dan mandat gaji cabang di Pengaturan Mandat.'
+                      : selected.decisionConflict && selected.canApproveOwn == null
+                        ? 'Untuk memeriksa pengecualian Direktur, pasang migrasi 45 lalu muat ulang daftar.'
+                        : selected.decisionConflict
+                          ? 'Usulan harus diputuskan oleh pemegang mandat lain. Pengusul dan penerima gaji tidak dapat memutuskan usulan ini.'
+                          : 'Konflik kepentingan belum dapat diperiksa. Pastikan migrasi 34 terpasang lalu muat ulang daftar.'}
                 </Alert>
               )}
               {selected.previous != null && Number(selected.amount) < Number(selected.previous) && (
@@ -274,8 +345,10 @@ export function SalaryApproval({ onApproved }) {
               )}
               {selected.policyStale && (
                 <Alert severity="warning">
-                  Acuan usulan sudah tidak berlaku. Kembalikan agar pengusul menghitung ulang dengan
-                  kebijakan aktif.
+                  Acuan usulan sudah tidak berlaku.{' '}
+                  {selected.ownProposal
+                    ? 'Minta pemegang mandat lain mengembalikan usulan untuk dihitung ulang.'
+                    : 'Kembalikan agar pengusul menghitung ulang dengan kebijakan aktif.'}
                 </Alert>
               )}
               {returning ? (
@@ -294,7 +367,8 @@ export function SalaryApproval({ onApproved }) {
                   slotProps={{ htmlInput: { maxLength: 1000 } }}
                 />
               ) : (
-                !selected.policyStale && (
+                !selected.policyStale &&
+                (ownApproval || selected.decisionConflict === false) && (
                   <Alert severity="warning">
                     Persetujuan menetapkan gaji pokok resmi pada tanggal tersebut. Koreksi
                     berikutnya memerlukan revisi baru.
@@ -308,27 +382,35 @@ export function SalaryApproval({ onApproved }) {
             <Button disabled={saving} onClick={() => select(null)}>
               Tutup
             </Button>
-            <Button
-              disabled={saving || selected.decisionConflict !== false}
-              color={returning ? 'inherit' : 'warning'}
-              onClick={() => {
-                setReturning(!returning);
-                setIssue('');
-              }}
-            >
-              {returning ? 'Kembali' : 'Kembalikan'}
-            </Button>
+            {!ownApproval && (
+              <Button
+                disabled={saving || selected.decisionConflict !== false}
+                color={returning ? 'inherit' : 'warning'}
+                onClick={() => {
+                  setReturning(!returning);
+                  setIssue('');
+                }}
+              >
+                {returning ? 'Kembali' : 'Kembalikan'}
+              </Button>
+            )}
             <Button
               loading={saving}
               disabled={
-                selected.decisionConflict !== false ||
+                (ownApproval ? !reason.trim() : selected.decisionConflict !== false) ||
                 (!returning && (!!selected.policyStale || !selected.components))
               }
               variant="contained"
               color={returning ? 'warning' : 'primary'}
               onClick={decide}
             >
-              {returning ? 'Kirim alasan' : 'Setujui dan tetapkan'}
+              {returning
+                ? 'Kirim alasan'
+                : personalApproval
+                  ? 'Setujui gaji pribadi'
+                  : ownApproval
+                    ? 'Setujui usulan sendiri'
+                    : 'Setujui dan tetapkan'}
             </Button>
           </DialogActions>
         </Dialog>

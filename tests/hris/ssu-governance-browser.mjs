@@ -20,6 +20,7 @@ import StaffingAccessSettings from './src/sections/hris/staffing-access-settings
 import {WageEditor} from './src/sections/hris/wage-scale-dialogs.jsx';
 import {simulationParameters} from './tests/hris/ssu-fixture.js';
 import {SalaryDialog} from './src/sections/hris/ssu-salary-dialog.jsx';
+import {SalaryApproval} from './src/sections/hris/ssu-approval.jsx';
 const root=createRoot(document.getElementById('root'));
 const theme=createTheme();
 const mount=x=>flushSync(()=>root.render(<ThemeProvider theme={theme}>{x}</ThemeProvider>));
@@ -126,6 +127,52 @@ async function run(){
  window.settings={...window.settings,grants:window.settings.grants.slice(0,2)};
  click('Simpan perubahan');await wait();
  check(window.savedAccess.p_revoke_id==='policy.self_approve'&&!exception.checked,'Cabut pengecualian');
+ window.settings={...window.settings,supportsPersonalSalary:true,supportsWageDecide:true,
+   grants:['policy.manage','policy.decide','policy.self_approve','wage.decide'].map(grant)};
+ mount(<StaffingAccessSettings key="49"/>);await wait();click('Atur');await wait();
+ box('Persetujuan gaji pokok pribadi Direktur').click();await wait();click('Simpan perubahan');await wait();
+ check(window.personalAccess?.p_user_id==='account'&&window.personalAccess.p_changes.length===0,'Mandat pribadi');
+ window.settings={...window.settings,supportsPersonalPayroll:true};
+ mount(<StaffingAccessSettings key="50"/>);await wait();click('Atur');await wait();
+ for(const label of ['tunjangan tetap pribadi','tunjangan tidak tetap pribadi','honorarium pribadi']){
+   box(label).click();await wait();
+ }
+ click('Simpan perubahan');await wait();
+ check(window.payrollAccess?.p_personal.length===3&&window.payrollAccess.p_changes.length===0,'Simpan tiga mandat pribadi');
+ check(!box('lembur pribadi')&&!box('THR Keagamaan pribadi'),'Instalasi 50');
+ window.settings={...window.settings,supportsPersonalOvertimeThr:true};
+ mount(<StaffingAccessSettings key="51"/>);await wait();click('Atur');await wait();
+ box('lembur pribadi').click();await wait();box('THR Keagamaan pribadi').click();await wait();
+ click('Simpan perubahan');await wait();
+ check(window.payrollAccess.p_personal.map(x=>x.permission).sort().join(',')==='wage.personal_overtime,wage.personal_thr','Dua mandat lembur dan THR');
+ check(!box('Insentif & Bonus pribadi'),'Instalasi 51');
+ window.settings={...window.settings,supportsPersonalBonus:true};
+ mount(<StaffingAccessSettings key="52"/>);await wait();click('Atur');await wait();
+ box('Insentif & Bonus pribadi').click();await wait();click('Simpan perubahan');await wait();
+ check(window.payrollAccess.p_personal.length===1&&window.payrollAccess.p_personal[0].permission==='wage.personal_bonus','Mandat insentif dan bonus');
+ const proposal={id:'pay',employee:'Uji',job:'Guru',branch:'Pusat',branchId:'B',grade:'G1',effective:'2027-01-01',
+   amount:4000000,recommended:4000000,components:{minimum:3000000,fixed:0},policyStale:false,
+   ownProposal:true,decisionConflict:true,recipientConflict:false,canApproveOwn:true};
+ window.pendingSalary=proposal;
+ mount(<SalaryApproval/>);await wait();click('Tinjau usulan Anda');await wait();
+ const ownButton=[...document.querySelectorAll('button')].find(b=>b.textContent==='Setujui usulan sendiri');
+ check(ownButton?.disabled&&!has('Kembalikan'),'Alasan persetujuan gaji wajib');
+ type(document.querySelector('textarea[required]'),'Dasar Direktur');await wait();
+ window.confirm=()=>false;ownButton.click();await wait();
+ check(!window.ownSalary,'Batal menetapkan gaji');
+ window.confirm=()=>true;ownButton.click();await wait();
+ check(window.ownSalary?.p_decision_id==='pay'&&window.ownSalary.p_reason==='Dasar Direktur','Penetapan khusus');
+ window.pendingSalary={...proposal,recipientConflict:true,canApproveOwn:false};
+ mount(<SalaryApproval key="recipient"/>);await wait();click('Tinjau usulan Anda');await wait();
+ check(has('Anda adalah penerima gaji')&&!has('Setujui usulan sendiri'),'Gaji pribadi ditolak');
+ window.pendingSalary={...window.pendingSalary,personalGrantId:'personal'};
+ mount(<SalaryApproval key="personal"/>);await wait();click('Tinjau usulan Anda');await wait();
+ const personalButton=[...document.querySelectorAll('button')].find(b=>b.textContent==='Setujui gaji pribadi');
+ check(personalButton?.disabled&&!has('Kembalikan'),'Alasan pribadi wajib');
+ type(document.querySelector('textarea[required]'),'SK pribadi');await wait();
+ window.confirm=msg=>msg.includes('gaji pokok pribadi');
+ personalButton.click();await wait();
+ check(window.personalSalary?.p_grant_id==='personal'&&window.personalSalary.p_reason==='SK pribadi','Persetujuan pribadi');
  return 'PASS';
 }
 run().then(x=>document.title=x).catch(err=>document.title='FAIL '+err.message);
@@ -136,6 +183,11 @@ api.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:`export const Iconify=(
 export const LoadingScreen=()=>null;
 export const DashboardContent=({children})=>children;
 export async function hrisRpc(name,p){
+ if(name==='hris_ssu_review_queue')return {branches:[{id:'B',name:'Pusat'}],proposals:window.pendingSalary?[window.pendingSalary]:[]};
+ if(name==='hris_ssu_approve_own_salary'){window.ownSalary=p;window.pendingSalary=null;return p.p_decision_id;}
+ if(name==='hris_save_personal_payroll_access'){window.payrollAccess=p;return window.settings}
+ if(name==='hris_save_personal_salary_access'){window.personalAccess=p;return window.settings}
+ if(name==='hris_ssu_approve_personal_salary'){window.personalSalary=p;window.pendingSalary=null;return p.p_decision_id;}
  if(name==='hris_staffing_access_settings')return window.settings;
  if(name==='hris_staffing_access_employees')return [{id:'emp',userId:'account',name:'Uji',email:'uji@example.invalid'}];
  if(name==='hris_save_ssu_director_access'){window.savedAccess=p;return window.settings}
@@ -146,13 +198,14 @@ export async function hrisRpc(name,p){
  }
  if(name==='hris_ssu_notice')return {employee:'Penerima Uji',grade:'G1',job:'Staf',minimum:100,midpoint:120,maximum:140};
  if(name==='hris_ssu_minimums_for_year')return [{region:'Kab. Purworejo',revision:1,amount:2700000,source:'SK lama'}];
+ if(name==='hris_ssu_salary_form')throw new Error('RPC 40 belum tersedia',{cause:{code:'PGRST202'}});
  if(name==='hris_ssu_salary_checked')return p.p_action==='load'?{history:[],revision:0}:{recommended:100,grade:'G1',components:{region:'Wilayah',minimum:100,year:2026}};
  throw Error(name);
 }`}));
 }}]});
 const page=join(dir,'test.html');
 writeFileSync(page,'<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><title>Waiting</title><div id="root"></div><script src="./test.js"></script>');
-const r=spawnSync(browser,['--headless','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile'),'--virtual-time-budget=25000','--dump-dom',pathToFileURL(page).href],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8000000});
+const r=spawnSync(browser,['--headless','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile'),'--virtual-time-budget=40000','--dump-dom',pathToFileURL(page).href],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8000000});
 if(r.error)throw r.error;
 const result=r.stdout.match(/<title>(.*?)<\/title>/)?.[1];
 assert.equal(result,'PASS',result||r.stderr.slice(-400));

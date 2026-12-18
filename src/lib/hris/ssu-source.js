@@ -72,7 +72,14 @@ export function fromWorkspace(data, date) {
     const person = people.get(decision.pegawai_id);
     if (!person?.branches.get(decision.cabang_id)?.can_read) continue;
     const amount = Number(decision.official_salary);
-    if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (
+      decision.official_salary == null ||
+      decision.official_salary === '' ||
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      (amount === 0 && decision.component !== 'fixed_allowance')
+    )
+      continue;
     person.decisions.push({
       component: decision.component ?? 'base_salary',
       amount,

@@ -6,11 +6,37 @@
  */
 
 export const ALL_BRANCHES = 'all';
+export const PERSONAL_OVERTIME_THR = ['wage.personal_overtime', 'wage.personal_thr'];
+export const PERSONAL_PAYROLL = [
+  ...PERSONAL_OVERTIME_THR,
+  'wage.personal_fixed',
+  'wage.personal_variable',
+  'wage.personal_honor',
+  'wage.personal_bonus',
+  'wage.personal_adjustment',
+  'wage.personal_health',
+  'wage.personal_employment',
+  'wage.personal_tax_profile',
+  'wage.personal_pph21',
+  'wage.personal_deduction',
+  'wage.personal_refund',
+  'wage.personal_benefit',
+  'wage.personal_period',
+  'wage.personal_thp',
+];
+export const PERSONAL_SALARY = 'wage.personal_approve';
 export const SELF_APPROVE = 'policy.self_approve';
 const policyRequirements = ['policy.manage', 'policy.decide'];
 
 export function isInstitutional(permission) {
-  return ['wage.decide', 'policy.read', ...policyRequirements, SELF_APPROVE].includes(permission);
+  return [
+    'wage.decide',
+    'policy.read',
+    ...policyRequirements,
+    SELF_APPROVE,
+    PERSONAL_SALARY,
+    ...PERSONAL_PAYROLL,
+  ].includes(permission);
 }
 
 export function effectiveBranchId(permission, scope) {
@@ -122,11 +148,34 @@ export function exceptionBlocker({ grants, row, pending }) {
     : 'Centang Kelola Struktur & Skala Upah dan Pengesahan kebijakan SSU Direktur terlebih dahulu.';
 }
 
+export function personalSalaryBlocker({ grants, row, pending }) {
+  const blocked = exceptionBlocker({ grants, row, pending });
+  if (blocked) return blocked;
+  const ready = [SELF_APPROVE, 'wage.decide'].every((permission) => {
+    const cell = cellInfo({ grants, row, permission });
+    return isChecked(cell, pending) && (!cell.existing || cell.active);
+  });
+  return ready ? '' : 'Centang Pengecualian Direktur dan penetapan gaji terlebih dahulu.';
+}
+
 export function toggleAccess(pending, cell, grants) {
-  const next = toggleCell(pending, cell);
+  let next = toggleCell(pending, cell);
   if (policyRequirements.includes(cell.permission) && !isChecked(cell, next)) {
     const special = cellInfo({ grants, row: { userId: cell.userId }, permission: SELF_APPROVE });
-    if (isChecked(special, next)) return toggleCell(next, special);
+    if (isChecked(special, next)) next = toggleCell(next, special);
+  }
+  if (
+    [...policyRequirements, SELF_APPROVE, 'wage.decide'].includes(cell.permission) &&
+    !isChecked(cell, next)
+  ) {
+    for (const permission of [PERSONAL_SALARY, ...PERSONAL_PAYROLL]) {
+      const personal = cellInfo({
+        grants,
+        row: { userId: cell.userId },
+        permission,
+      });
+      if (isChecked(personal, next)) next = toggleCell(next, personal);
+    }
   }
   return next;
 }
@@ -175,6 +224,67 @@ export function buildBulkChanges({ rows, grants, pending }) {
 }
 
 export function accessSaveRequest({ rows, grants, pending }) {
+  const entries = Object.values(pending);
+  const payroll = entries.find((entry) => PERSONAL_PAYROLL.includes(entry.permission));
+  if (payroll) {
+    const row = rows.find((r) => r.userId === payroll.userId);
+    const rest = { ...pending };
+    const changes = [];
+    for (const [key, entry] of Object.entries(pending)) {
+      if (!row || entry.userId !== row.userId) throw new Error('Periksa kembali akun terpilih.');
+      if (![PERSONAL_SALARY, ...PERSONAL_PAYROLL].includes(entry.permission)) continue;
+      const existing = findGrant(grants, row.userId, entry.permission, null);
+      if (entry.checked ? !row.employeeId || existing : !existing)
+        throw new Error('Data akun atau mandat sudah berubah. Muat ulang Pengaturan Mandat.');
+      changes.push({
+        action: entry.checked ? 'grant' : 'revoke',
+        permission: entry.permission,
+        id: existing?.id,
+      });
+      delete rest[key];
+    }
+    const { rpc, args } = directorAccessRequest({ rows, grants, pending: rest });
+    return {
+      rpc: 'hris_save_personal_payroll_access',
+      args: {
+        p_user_id: row.userId,
+        p_employee_id: row.employeeId ?? null,
+        p_personal: changes,
+        p_add_director: rpc === 'hris_save_ssu_director_access' && !args.p_revoke_id,
+        p_director_revoke_id: args.p_revoke_id ?? null,
+        p_changes: args.p_changes,
+      },
+    };
+  }
+  const personal = Object.values(pending).find((entry) => entry.permission === PERSONAL_SALARY);
+  if (personal) {
+    const row = rows.find((r) => r.userId === personal.userId);
+    const existing = findGrant(grants, personal.userId, PERSONAL_SALARY, null);
+    if (
+      !row ||
+      (personal.checked ? !row.employeeId || existing : !existing) ||
+      Object.values(pending).some((entry) => entry.userId !== personal.userId)
+    )
+      throw new Error('Data akun atau mandat sudah berubah. Muat ulang Pengaturan Mandat.');
+    const rest = { ...pending };
+    delete rest[cellKey(row.userId, PERSONAL_SALARY, null)];
+    const { rpc, args } = directorAccessRequest({ rows, grants, pending: rest });
+    return {
+      rpc: 'hris_save_personal_salary_access',
+      args: {
+        p_user_id: row.userId,
+        p_employee_id: row.employeeId ?? null,
+        p_revoke_id: existing?.id ?? null,
+        p_add_director: rpc === 'hris_save_ssu_director_access' && !args.p_revoke_id,
+        p_director_revoke_id: args.p_revoke_id ?? null,
+        p_changes: args.p_changes,
+      },
+    };
+  }
+  return directorAccessRequest({ rows, grants, pending });
+}
+
+function directorAccessRequest({ rows, grants, pending }) {
   const special = Object.values(pending).find((entry) => entry.permission === SELF_APPROVE);
   const changes = buildBulkChanges({ rows, grants, pending });
   if (!special) return { rpc: 'hris_save_staffing_access_bulk', args: { p_changes: changes } };

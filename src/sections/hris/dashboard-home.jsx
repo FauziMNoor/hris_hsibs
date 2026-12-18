@@ -25,6 +25,116 @@ const modules = [
     href: paths.dashboard.wageScale,
     button: 'Buka Struktur & Skala Upah',
   },
+  {
+    title: 'Master Komponen Payroll',
+    description: 'Atur jenis penghasilan, potongan dan biaya lembaga beserta cara hitungnya.',
+    href: paths.dashboard.payrollComponents,
+    button: 'Buka master komponen',
+  },
+  {
+    title: 'Tunjangan Tetap',
+    description:
+      'Susun rincian tunjangan bulanan per pegawai dan tinjau keputusan Direktur berdasarkan tanggal berlaku.',
+    href: paths.dashboard.fixedAllowances,
+    button: 'Buka tunjangan tetap',
+  },
+  {
+    title: 'Tunjangan Tidak Tetap',
+    description:
+      'Hitung tunjangan per bulan dari kuantitas dan tarif, lalu bandingkan dengan bulan sebelumnya.',
+    href: paths.dashboard.variableAllowances,
+    button: 'Buka tunjangan tidak tetap',
+  },
+  {
+    title: 'Honorarium & Penghasilan Tambahan',
+    description:
+      'Susun honor mengajar, menguji, membimbing dan mendampingi kegiatan berdasarkan bukti penugasan.',
+    href: paths.dashboard.honoraria,
+    button: 'Buka honorarium',
+  },
+  {
+    title: 'Lembur',
+    description:
+      'Rencanakan jam lembur per tanggal dan periksa dasar upah, pengali dan total bulanan.',
+    href: paths.dashboard.overtime,
+    button: 'Buka lembur',
+  },
+  {
+    title: 'THR Keagamaan',
+    description: 'Periksa masa kerja, hitung THR dan susun jadwal pembayaran sebelum hari raya.',
+    href: paths.dashboard.thr,
+    button: 'Buka THR',
+  },
+  {
+    title: 'Insentif & Bonus',
+    description: 'Periksa kriteria penerima, bukti capaian dan dasar nominal untuk setiap program.',
+    href: paths.dashboard.bonuses,
+    button: 'Buka insentif dan bonus',
+  },
+  {
+    title: 'Prorata, Rapel & Koreksi',
+    description:
+      'Hitung selisih penghasilan dari keputusan bulan asal dan tinjau dampaknya pada bulan rencana.',
+    href: paths.dashboard.adjustments,
+    button: 'Buka penyesuaian',
+  },
+  {
+    title: 'BPJS Kesehatan',
+    description: 'Periksa dasar JKN, batas upah, potongan pegawai dan iuran lembaga.',
+    href: paths.dashboard.bpjsHealth,
+    button: 'Buka BPJS Kesehatan',
+  },
+  {
+    title: 'BPJS Ketenagakerjaan',
+    description: 'Tinjau kepesertaan, kelas risiko JKK, plafon JP dan iuran tiap program.',
+    href: paths.dashboard.bpjsEmployment,
+    button: 'Buka BPJS Ketenagakerjaan',
+  },
+  {
+    title: 'Profil Pajak',
+    description: 'Tetapkan PTKP, periode dan metode tunjangan pajak pegawai tetap per tahun.',
+    href: paths.dashboard.taxProfile,
+    button: 'Buka profil pajak',
+  },
+  {
+    title: 'PPh 21',
+    description: 'Hitung rencana potongan, tunjangan pajak dan rekonsiliasi masa terakhir.',
+    href: paths.dashboard.pph21,
+    button: 'Buka PPh 21',
+  },
+  {
+    title: 'Potongan Lain',
+    description:
+      'Kelola kasbon, angsuran, koperasi dan titipan sukarela. Tinjau saldo, batas potongan dan kuasa pegawai.',
+    href: paths.dashboard.deductions,
+    button: 'Buka potongan lain',
+  },
+  {
+    title: 'Penggantian Biaya Dinas',
+    description: 'Periksa bukti pengeluaran, panjar dan penggantian biaya di luar THP.',
+    href: paths.dashboard.refunds,
+    button: 'Buka penggantian biaya',
+  },
+  {
+    title: 'Fasilitas & Manfaat Nonkas',
+    description: 'Tinjau manfaat pegawai, alokasi biaya bersama dan bagian kena pajak di luar THP.',
+    href: paths.dashboard.benefits,
+    button: 'Buka fasilitas nonkas',
+  },
+  {
+    title: 'Periode Rencana Payroll',
+    description:
+      'Atur jadwal cabang dan periksa kelengkapan keputusan setiap pegawai sebelum proyeksi THP.',
+    href: paths.dashboard.payrollPeriods,
+    button: 'Periksa periode',
+  },
+  {
+    title: 'Proyeksi Take Home Pay',
+    description:
+      'Periksa pendapatan bruto, potongan, pengembalian pajak dan perubahan THP setiap pegawai.',
+    href: paths.dashboard.thp,
+    button: 'Buka proyeksi THP',
+  },
 ];
 
 export default function DashboardHome() {

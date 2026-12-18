@@ -15,6 +15,8 @@ import {
   accessSaveRequest,
   toggleAccess,
   SELF_APPROVE,
+  PERSONAL_SALARY,
+  personalSalaryBlocker,
 } from '../../src/lib/hris/staffing-access-matrix.js';
 
 const employeeA = {
@@ -25,6 +27,42 @@ const employeeA = {
   branchId: 'branch-a',
 };
 const employeeB = { id: 'emp-b', userId: 'user-b', name: 'Budi', email: 'budi@x', branchId: null };
+
+test('mandat gaji pribadi mengikuti pencabutan pengecualian Direktur', () => {
+  const row = { userId: 'u', employeeId: 'e' };
+  const grants = [
+    'policy.manage',
+    'policy.decide',
+    'wage.decide',
+    SELF_APPROVE,
+    PERSONAL_SALARY,
+  ].map((permission) => ({
+    id: permission,
+    permission,
+    userId: 'u',
+    branchId: null,
+    active: true,
+  }));
+  assert.equal(personalSalaryBlocker({ row, grants, pending: {} }), '');
+  const pending = toggleAccess({}, cellInfo({ row, grants, permission: SELF_APPROVE }), grants);
+  assert.ok(personalSalaryBlocker({ row, grants, pending }));
+  const request = accessSaveRequest({ rows: [row], grants, pending });
+  assert.equal(request.rpc, 'hris_save_personal_salary_access');
+  assert.equal(request.args.p_revoke_id, PERSONAL_SALARY);
+  assert.equal(request.args.p_director_revoke_id, SELF_APPROVE);
+  assert.deepEqual(request.args.p_changes, []);
+});
+
+test('mandat penyesuaian pribadi terpisah per akun dan memakai scope lembaga', () => {
+  const row = matrixRows([employeeA], [])[0];
+  const permission = 'wage.personal_adjustment';
+  const cell = cellInfo({ row, grants: [], permission, scope: 'branch-a' });
+  assert.equal(cell.branchId, null);
+  const pending = toggleAccess({}, cell, []);
+  const request = accessSaveRequest({ rows: [row], grants: [], pending });
+  assert.equal(request.rpc, 'hris_save_personal_payroll_access');
+  assert.deepEqual(request.args.p_personal, [{ action: 'grant', permission, id: undefined }]);
+});
 
 test('daftar mandat dikelompokkan satu baris per akun', () => {
   const groups = groupGrantsByUser([

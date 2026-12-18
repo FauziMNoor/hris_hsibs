@@ -28,10 +28,14 @@ import {
   toggleAccess,
   ALL_BRANCHES,
   SELF_APPROVE,
+  PERSONAL_SALARY,
   isInstitutional,
+  PERSONAL_PAYROLL,
   exceptionBlocker,
   accessSaveRequest,
   groupGrantsByUser,
+  PERSONAL_OVERTIME_THR,
+  personalSalaryBlocker,
 } from 'src/lib/hris/staffing-access-matrix';
 
 import { Iconify } from 'src/components/iconify';
@@ -48,16 +52,53 @@ const permissions = {
   'manpower.manage': 'Susun rencana',
   'manpower.review': 'Tinjau usulan',
   'manpower.approve': 'Setujui usulan',
-  'policy.read': 'Lihat Struktur & Skala Upah (policy.read)',
-  'policy.manage': 'Kelola Struktur & Skala Upah (policy.manage)',
+  'policy.read': 'Lihat Struktur & Skala Upah dan Master Komponen Payroll (policy.read)',
+  'policy.manage': 'Kelola Struktur & Skala Upah dan Master Komponen Payroll (policy.manage)',
   [policyDecide]: 'Pengesahan kebijakan SSU Direktur (policy.decide)',
-  [SELF_APPROVE]: 'Pengecualian Direktur — sahkan usulan kebijakan SSU sendiri',
-  [wageDecide]: 'Penetapan gaji pokok Direktur (wage.decide)',
-  [wageDraft]: 'Input dan revisi usulan gaji pokok (wage.draft)',
-  [nominal]: 'Lihat nominal gaji pegawai (wage.nominal.read)',
+  'wage.personal_fixed': 'Persetujuan tunjangan tetap pribadi Direktur',
+  'wage.personal_variable': 'Persetujuan tunjangan tidak tetap pribadi Direktur',
+  'wage.personal_honor': 'Persetujuan honorarium pribadi Direktur',
+  'wage.personal_overtime': 'Persetujuan lembur pribadi Direktur',
+  'wage.personal_thr': 'Persetujuan THR Keagamaan pribadi Direktur',
+  'wage.personal_bonus': 'Persetujuan Insentif & Bonus pribadi Direktur',
+  'wage.personal_adjustment': 'Persetujuan Prorata, Rapel & Koreksi pribadi Direktur',
+  'wage.personal_health': 'Persetujuan BPJS Kesehatan pribadi Direktur',
+  'wage.personal_employment': 'Persetujuan BPJS Ketenagakerjaan pribadi Direktur',
+  'wage.personal_tax_profile': 'Persetujuan Profil Pajak pribadi Direktur',
+  'wage.personal_pph21': 'Persetujuan PPh 21 pribadi Direktur',
+  'wage.personal_deduction': 'Persetujuan Potongan Lain pribadi Direktur',
+  'wage.personal_refund': 'Persetujuan Penggantian Biaya Dinas pribadi Direktur',
+  'wage.personal_benefit': 'Persetujuan Fasilitas & Manfaat Nonkas pribadi Direktur',
+  'wage.personal_period': 'Persetujuan Periode Rencana Payroll pribadi Direktur',
+  'wage.personal_thp': 'Persetujuan Proyeksi THP pribadi Direktur',
+  [PERSONAL_SALARY]: 'Persetujuan gaji pokok pribadi Direktur',
+  [SELF_APPROVE]:
+    'Pengecualian Direktur — sahkan usulan sendiri untuk kebijakan SSU, gaji pokok, tunjangan, honorarium, lembur, THR, insentif, bonus, penyesuaian, BPJS, profil pajak dan PPh 21 pegawai lain',
+  [wageDecide]:
+    'Penetapan gaji pokok, tunjangan, honorarium, lembur, THR, insentif, bonus, penyesuaian, BPJS, profil pajak dan PPh 21 oleh Direktur (wage.decide)',
+  [wageDraft]:
+    'Input dan revisi usulan gaji pokok, tunjangan, honorarium, lembur, THR, insentif, bonus, penyesuaian, BPJS, profil pajak dan PPh 21 (wage.draft)',
+  [nominal]:
+    'Lihat nominal gaji, tunjangan, honorarium, lembur, THR, insentif, bonus, penyesuaian, BPJS, profil pajak dan PPh 21 pegawai (wage.nominal.read)',
 };
 
 function isSupported(permission, settings) {
+  if (permission === 'wage.personal_deduction') return settings.supportsPersonalDeduction === true;
+  if (permission === 'wage.personal_refund') return settings.supportsPersonalRefund === true;
+  if (permission === 'wage.personal_benefit') return settings.supportsPersonalBenefit === true;
+  if (permission === 'wage.personal_period') return settings.supportsPersonalPeriod === true;
+  if (permission === 'wage.personal_thp') return settings.supportsPersonalThp === true;
+  if (['wage.personal_tax_profile', 'wage.personal_pph21'].includes(permission))
+    return settings.supportsPersonalTax === true;
+  if (['wage.personal_health', 'wage.personal_employment'].includes(permission))
+    return settings.supportsPersonalBpjs === true;
+  if (permission === 'wage.personal_adjustment')
+    return settings.supportsPersonalAdjustment === true;
+  if (permission === 'wage.personal_bonus') return settings.supportsPersonalBonus === true;
+  if (PERSONAL_OVERTIME_THR.includes(permission))
+    return settings.supportsPersonalOvertimeThr === true;
+  if (PERSONAL_PAYROLL.includes(permission)) return settings.supportsPersonalPayroll === true;
+  if (permission === PERSONAL_SALARY) return settings.supportsPersonalSalary === true;
   if (permission === SELF_APPROVE) return settings.supportsPolicySelfApprove === true;
   if (permission === policyDecide) return settings.supportsPolicyDecide;
   if (permission === wageDecide) return settings.supportsWageDecide;
@@ -179,7 +220,9 @@ export default function StaffingAccessSettings() {
       return;
     }
     const changes = request.args.p_changes;
-    const special = request.rpc === 'hris_save_ssu_director_access';
+    const personal = request.rpc === 'hris_save_personal_salary_access';
+    const payroll = request.rpc === 'hris_save_personal_payroll_access';
+    const special = payroll || personal || request.rpc === 'hris_save_ssu_director_access';
     if (!changes.length && !special) {
       setPending({});
       return;
@@ -192,13 +235,21 @@ export default function StaffingAccessSettings() {
     );
     if (special) {
       const account = selectedRow.email || selectedRow.name;
-      const question = request.args.p_revoke_id
-        ? `Cabut pengecualian Direktur untuk ${account}?`
-        : `Izinkan ${account} mengesahkan usulan kebijakan SSU sendiri untuk seluruh lembaga? Setiap pengesahan memerlukan alasan dan tercatat dalam audit.`;
-      const other = changes.map((c) => {
+      const question = payroll
+        ? `Simpan perubahan mandat penghasilan pribadi untuk ${account}? Akun ini dapat menetapkan penghasilan pribadi yang diajukan sendiri sesuai mandat aktif. Alasan wajib dan persetujuan tercatat dalam audit.`
+        : personal
+          ? request.args.p_revoke_id
+            ? `Cabut mandat persetujuan gaji pokok pribadi Direktur untuk ${account}?`
+            : `Izinkan ${account} menetapkan gaji pokok pribadi yang diajukan sendiri? Alasan wajib dan setiap persetujuan dicatat dalam audit.`
+          : request.args.p_revoke_id
+            ? `Cabut pengecualian Direktur untuk ${account}?`
+            : `Izinkan ${account} mengesahkan usulan kebijakan SSU sendiri serta usulan gaji pokok, tunjangan, honorarium, lembur, THR, insentif, bonus, penyesuaian, BPJS, profil pajak dan PPh 21 pegawai lain sesuai mandat gaji? Setiap pengesahan memerlukan alasan dan tercatat dalam audit.`;
+      const other = [...changes, ...(request.args.p_personal ?? [])].map((c) => {
         const permission = c.permission ?? grants.find((g) => g.id === c.id)?.permission;
         return (c.action === 'grant' ? 'Berikan ' : 'Cabut ') + permissions[permission];
       });
+      if (request.args.p_add_director) other.push('Berikan ' + permissions[SELF_APPROVE]);
+      if (request.args.p_director_revoke_id) other.push('Cabut ' + permissions[SELF_APPROVE]);
       if (!window.confirm([question, ...other].join('\n'))) return;
     } else if (directorAdds.length) {
       const rowByUser = new Map(allRows.map((row) => [row.userId, row]));
@@ -250,6 +301,24 @@ export default function StaffingAccessSettings() {
             Pasang migrasi 25 untuk mengelola mandat Struktur & Skala Upah.
           </Alert>
         )}
+        {settings?.supportsPersonalPeriod && !settings.supportsPersonalThp && (
+          <Alert severity="info">Pasang migrasi 60 untuk persetujuan pribadi Proyeksi THP.</Alert>
+        )}
+        {settings?.supportsPersonalBenefit && !settings.supportsPersonalPeriod && (
+          <Alert severity="info">
+            Pasang migrasi 59 untuk persetujuan pribadi Periode Rencana Payroll.
+          </Alert>
+        )}
+        {settings?.supportsPersonalRefund && !settings.supportsPersonalBenefit && (
+          <Alert severity="info">
+            Pasang migrasi 58 untuk mengatur persetujuan pribadi Fasilitas &amp; Manfaat Nonkas.
+          </Alert>
+        )}
+        {settings?.supportsPersonalDeduction && !settings.supportsPersonalRefund && (
+          <Alert severity="info">
+            Pasang migrasi 57 untuk mengatur persetujuan Penggantian Biaya Dinas pribadi Direktur.
+          </Alert>
+        )}
         {settings && !settings.supportsNominal && (
           <Alert severity="info">
             Pasang migrasi 26 setelah migrasi 25 untuk mengelola akses nominal gaji.
@@ -268,6 +337,48 @@ export default function StaffingAccessSettings() {
         {settings && !settings.supportsPolicyDecide && (
           <Alert severity="info">
             Pasang migrasi 32 untuk mengatur mandat pengesahan kebijakan SSU Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalTax && !settings.supportsPersonalDeduction && (
+          <Alert severity="info">
+            Pasang migrasi 56 untuk mengatur persetujuan Potongan Lain pribadi Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalBpjs && !settings.supportsPersonalTax && (
+          <Alert severity="info">
+            Pasang migrasi 55 untuk persetujuan pribadi Profil Pajak dan PPh 21.
+          </Alert>
+        )}
+        {settings?.supportsPersonalAdjustment && !settings.supportsPersonalBpjs && (
+          <Alert severity="info">
+            Pasang migrasi 54 untuk mengatur dua mandat persetujuan BPJS pribadi Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalBonus && !settings.supportsPersonalAdjustment && (
+          <Alert severity="info">
+            Pasang migrasi 53 untuk mengatur persetujuan prorata, rapel dan koreksi pribadi
+            Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalOvertimeThr && !settings.supportsPersonalBonus && (
+          <Alert severity="info">
+            Pastikan migrasi 48 sudah terpasang, lalu pasang migrasi 52 untuk mengatur persetujuan
+            insentif dan bonus pribadi Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalPayroll && !settings.supportsPersonalOvertimeThr && (
+          <Alert severity="info">
+            Pasang migrasi 51 untuk mengatur persetujuan lembur dan THR pribadi Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPersonalSalary && !settings.supportsPersonalPayroll && (
+          <Alert severity="info">
+            Pasang migrasi 50 untuk mengatur persetujuan tunjangan dan honorarium pribadi Direktur.
+          </Alert>
+        )}
+        {settings?.supportsPolicySelfApprove && !settings.supportsPersonalSalary && (
+          <Alert severity="info">
+            Pasang migrasi 49 untuk mengatur persetujuan gaji pokok pribadi Direktur.
           </Alert>
         )}
         {settings?.supportsPolicyDecide && !settings.supportsPolicySelfApprove && (
@@ -380,11 +491,15 @@ export default function StaffingAccessSettings() {
                       const entry = pending[cell.key];
                       const checked = isChecked(cell, pending);
                       const inactive = cell.existing && !cell.active && !entry;
+                      const personal =
+                        column.value === PERSONAL_SALARY || PERSONAL_PAYROLL.includes(column.value);
                       const special = column.value === SELF_APPROVE;
                       const blocked =
-                        special && !checked
-                          ? exceptionBlocker({ grants, row: selectedRow, pending })
-                          : '';
+                        personal && !checked
+                          ? personalSalaryBlocker({ grants, row: selectedRow, pending })
+                          : special && !checked
+                            ? exceptionBlocker({ grants, row: selectedRow, pending })
+                            : '';
                       const disabled = saving || (!cell.existing && !cell.canGrant) || !!blocked;
                       const tooltip =
                         !cell.canGrant && !cell.existing
@@ -430,11 +545,14 @@ export default function StaffingAccessSettings() {
                               variant="caption"
                               color={blocked ? 'warning.main' : 'text.secondary'}
                             >
-                              {special
+                              {personal
                                 ? blocked ||
-                                  'Hanya satu akun untuk seluruh lembaga. Berlaku khusus kebijakan SSU. Pencabutan salah satu mandat dasar ikut mencabut pengecualian.'
-                                : 'Cakupan: ' +
-                                  (column.institutional ? allBranchesLabel : scopeLabel)}
+                                  'Hanya untuk komponen ini jika diajukan dan diterima sendiri. Perlu mandat baca nominal dan usulan di cabang terkait. Alasan wajib dicatat dalam audit.'
+                                : special
+                                  ? blocked ||
+                                    'Satu akun untuk seluruh lembaga. Gaji pokok memerlukan migrasi 45, tunjangan dan honorarium migrasi 46, lembur dan THR migrasi 47, insentif dan bonus migrasi 48, prorata, rapel dan koreksi migrasi 53, BPJS migrasi 54, pajak migrasi 55, potongan lain migrasi 56, penggantian biaya migrasi 57, fasilitas nonkas migrasi 58, periode payroll migrasi 59 dan proyeksi THP migrasi 60. Mandat baca nominal, usulan dan penetapan gaji tetap wajib.'
+                                  : 'Cakupan: ' +
+                                    (column.institutional ? allBranchesLabel : scopeLabel)}
                             </Typography>
                           </Box>
                         </Box>

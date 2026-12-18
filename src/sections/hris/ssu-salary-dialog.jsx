@@ -13,8 +13,11 @@ import {
   DialogActions,
 } from '@mui/material';
 
+import { paths } from 'src/routes/paths';
+
 import { hrisRpc } from 'src/lib/supabase';
 import { validDate } from 'src/lib/hris/calc/ssu';
+import { allowanceAt } from 'src/lib/hris/fixed-allowances';
 
 import { money } from './ssu-shared';
 
@@ -32,8 +35,8 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
   const [amount, setAmount] = useState('');
   const [effective, setEffective] = useState(date);
   const [reason, setReason] = useState('');
-  const [fixed, setFixed] = useState('');
-  const [basis, setBasis] = useState('');
+  const [manualFixed, setFixed] = useState('');
+  const [manualBasis, setBasis] = useState('');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -43,11 +46,13 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
   useEffect(() => {
     if (!branch) return undefined;
     let active = true;
-    hrisRpc('hris_ssu_salary_checked', {
-      p_pegawai_id: employee,
-      p_cabang_id: branch,
-      p_action: 'load',
-    })
+    const args = { p_pegawai_id: employee, p_cabang_id: branch };
+    hrisRpc('hris_ssu_salary_form', args)
+      .catch((err) => {
+        // Pertahankan alur 36 hanya bila RPC 40 memang belum tersedia.
+        if (err.cause?.code !== 'PGRST202') throw err;
+        return hrisRpc('hris_ssu_salary_checked', { ...args, p_action: 'load' });
+      })
       .then((result) => {
         if (!active) return;
         const entry = result.pending ?? result.draft;
@@ -84,6 +89,10 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
     setError('');
   }
   const current = data?.history.find((x) => x.from <= effective && (!x.to || x.to >= effective));
+  const approved = allowanceAt(data?.allowances, effective);
+  const registered = data?.pending ? null : approved;
+  const fixed = registered ? String(registered.total) : manualFixed;
+  const basis = registered?.basis ?? manualBasis;
   const value = Number(amount.replace(',', '.'));
   const valid = /^\d{1,12}([.,]\d{1,2})?$/.test(amount) && value > 0;
   const differs = preview && value !== Number(preview.recommended);
@@ -139,6 +148,11 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
         p_expected: action === 'submit' ? preview.recommended : null,
       });
       if (action === 'preview') {
+        if (data.allowances && (result.components.allowanceId ?? null) !== (approved?.id ?? null)) {
+          throw new Error(
+            'Penetapan tunjangan berubah. Buka kembali formulir untuk melihat rincian terbaru.'
+          );
+        }
         setPreview(result);
         if (result.components.registered != null) setFixed(String(result.components.registered));
         if (!amount) setAmount(String(result.recommended));
@@ -213,25 +227,69 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
                 helperText={valid ? money(value) : 'Ketik angka tanpa pemisah ribuan.'}
                 onChange={(e) => update(setAmount, e.target.value)}
               />
-              <TextField
-                label="Tunjangan tetap per bulan (Rp)"
-                value={fixed}
-                disabled={busy || !!data.pending || controls?.registered != null}
-                onChange={(e) => update(setFixed, e.target.value)}
-                helperText={
-                  controls?.registered != null
-                    ? 'Mengikuti penetapan HRIS.'
-                    : 'Isi 0 jika dipastikan tidak ada. Jangan sertakan tunjangan tidak tetap.'
-                }
-              />
-              <TextField
-                label="Dasar verifikasi tunjangan tetap"
-                value={basis}
-                disabled={busy || !!data.pending}
-                slotProps={{ htmlInput: { maxLength: 500 } }}
-                helperText="Cantumkan rujukan dokumen. Nilai ini untuk verifikasi, bukan penetapan tunjangan."
-                onChange={(e) => update(setBasis, e.target.value)}
-              />
+              {registered ? (
+                <Alert severity="success" sx={{ wordBreak: 'break-word' }}>
+                  <Typography variant="subtitle2">
+                    Tunjangan tetap disetujui · {money(registered.total)} per bulan
+                  </Typography>
+                  {registered.items?.map((line) => (
+                    <Typography variant="body2" key={line.code}>
+                      {line.name} · {money(line.amount)}
+                    </Typography>
+                  ))}
+                  {registered.total === 0 && (
+                    <Typography variant="body2">Tanpa tunjangan tetap</Typography>
+                  )}
+                  Berlaku sejak {registered.from} · {registered.basis}
+                </Alert>
+              ) : (
+                <>
+                  {!data.pending && data.allowances && (
+                    <Alert severity="info">
+                      Belum ada penetapan tunjangan pada tanggal ini. Isian manual hanya untuk
+                      verifikasi gaji pokok.
+                    </Alert>
+                  )}
+                  {data.pending &&
+                    approved &&
+                    (Number(fixed) !== approved.total || basis !== approved.basis) && (
+                      <Alert severity="warning">
+                        Penetapan tunjangan berbeda dari usulan terkunci. Periksa kembali sebelum
+                        persetujuan.
+                      </Alert>
+                    )}
+                  <TextField
+                    label="Tunjangan tetap per bulan (Rp)"
+                    value={fixed}
+                    disabled={busy || !!data.pending || controls?.registered != null}
+                    onChange={(e) => update(setFixed, e.target.value)}
+                    helperText={
+                      controls?.registered != null
+                        ? 'Mengikuti penetapan HRIS.'
+                        : 'Isi 0 jika dipastikan tidak ada. Jangan sertakan tunjangan tidak tetap.'
+                    }
+                  />
+                  <TextField
+                    label="Dasar verifikasi tunjangan tetap"
+                    value={basis}
+                    disabled={busy || !!data.pending}
+                    slotProps={{ htmlInput: { maxLength: 500 } }}
+                    helperText="Cantumkan rujukan dokumen. Nilai ini untuk verifikasi, bukan penetapan tunjangan."
+                    onChange={(e) => update(setBasis, e.target.value)}
+                  />
+                </>
+              )}
+              {data.allowances && !data.pending && (
+                <Button
+                  component="a"
+                  href={paths.dashboard.fixedAllowances}
+                  target="_blank"
+                  rel="noreferrer"
+                  sx={{ alignSelf: 'flex-start' }}
+                >
+                  Buka Tunjangan Tetap
+                </Button>
+              )}
               {controls && (
                 <Alert severity={issue ? 'warning' : 'info'}>
                   {controls.region} · Minimum {controls.year} {money(controls.minimum)} ·{' '}

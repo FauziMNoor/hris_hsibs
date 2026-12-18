@@ -2,6 +2,22 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { testPayrollComponents } from './payroll-components-db.mjs';
+import { testFixedAllowances } from './fixed-allowances-db.mjs';
+import { testVariableAllowances } from './variable-allowances-db.mjs';
+import { testHonoraria } from './honoraria-db.mjs';
+import { testOvertime } from './overtime-db.mjs';
+import { testThr } from './thr-db.mjs';
+import { testPayrollException } from './payroll-exception-db.mjs';
+import { testBonuses } from './bonuses-db.mjs';
+import { testAdjustments } from './adjustments-db.mjs';
+import { testBpjs } from './bpjs-db.mjs';
+import { testTax } from './tax-db.mjs';
+import { testThp } from './thp-db.mjs';
+import { testPeriods } from './periods-db.mjs';
+import { testBenefits } from './benefits-db.mjs';
+import { testRefunds } from './refunds-db.mjs';
+import { testDeductions } from './deductions-db.mjs';
 import { simulationParameters } from './ssu-fixture.js';
 import { applyBackup } from '../../src/lib/hris/ssu-source.js';
 import { serializeSsu, hydrateSsu, saveSsu } from '../../src/lib/hris/ssu-persistence.js';
@@ -1204,6 +1220,144 @@ set role authenticated;`);
   assert.equal(ordinary38.find((x) => x.id === req38.id).selfApproved, true);
   assert.equal(Number((await history(job, job))[0].official_salary), 4000000);
   console.log('SSU 24–38 + UMK, draf atomik dan pengecualian Direktur OK');
+  await testPayrollComponents(db, actor, manager);
+  await testFixedAllowances(db, actor, job, admin, reader, manager);
+  await testVariableAllowances(db, actor, job, admin, reader, manager);
+  await testHonoraria(db, actor, job, admin, reader, manager);
+  const migration45 = readFileSync('db/hris/45_ssu_salary_exception.sql', 'utf8');
+  await db.exec('reset role');
+  await db.exec(migration45);
+  await db.exec(migration45);
+  await db.exec('set role authenticated');
+  await actor(reader);
+  const pending45 = (await queue()).proposals[0];
+  const own45 = (id, why = 'Alasan Direktur') =>
+    call36('hris_ssu_approve_own_salary($1,$2)', [id, why]);
+  await assert.rejects(() => own45(pending45.id), { code: '42501' });
+  await call36("hris_reject_wage_decision($1,'Perbarui komponen')", [pending45.id]);
+  await actor(admin);
+  const rev45 = (await call36('hris_ssu_salary_form($1,$1)', [job])).revision;
+  const quote45 = await call36("hris_ssu_salary_checked($1,$1,'preview',$2,current_date+17)", [
+    job,
+    rev45,
+  ]);
+  await call36(
+    "hris_ssu_salary_checked($1,$1,'submit',$2,current_date+17,4000000,'Uji',$3,0,'SK Uji',$4)",
+    [job, rev45, quote45.recommended, quote45.components.floorId]
+  );
+  await db.exec(`reset role;
+    insert into hris.hris_access_grants(user_id,permission) values
+      ('${admin}','wage.decide'),('${admin}','policy.manage'),('${admin}','policy.decide') on conflict do nothing;
+    set role authenticated`);
+  const ownRequest = async () => (await queue()).proposals[0];
+  const proposal45 = await ownRequest();
+  assert.equal(proposal45.ownProposal, true);
+  assert.equal(proposal45.canApproveOwn, false);
+  await assert.rejects(() => own45(proposal45.id), { code: '42501' });
+  await db.exec(`reset role;
+    insert into hris.hris_access_grants(user_id,permission) values ('${admin}','policy.self_approve');
+    set role authenticated`);
+  assert.equal((await ownRequest()).canApproveOwn, true);
+  await assert.rejects(() => own45(proposal45.id, '   '), /alasan/);
+  await assert.rejects(() => call36('hris_approve_wage_decision($1)', [proposal45.id]), {
+    code: '42501',
+  });
+  await db.exec(
+    `begin;reset role;update public.kepegawaian set user_id='${admin}' where id='${job}';set role authenticated`
+  );
+  assert.equal((await ownRequest()).canApproveOwn, false);
+  await assert.rejects(() => own45(proposal45.id), { code: '42501' });
+  await db.exec('rollback');
+  const migration49 = readFileSync('db/hris/49_ssu_personal_salary.sql', 'utf8');
+  await db.exec('reset role');
+  await db.exec(migration49);
+  await db.exec(migration49);
+  await db.exec(`set role authenticated;begin;reset role;
+    insert into auth.users values ('${admin}','admin@example.invalid');
+    update public.users_hibro set id='${admin}' where kepegawaian_id='${job}';
+    update public.kepegawaian set user_id='${admin}' where id='${job}';set role authenticated`);
+  const change49 = (id = null) =>
+    call36("hris_save_personal_salary_access($1,$2,$3,false,null,'[]')", [admin, job, id]);
+  const approve49 = (id, reason = 'Dasar penetapan pribadi') =>
+    call36('hris_ssu_approve_personal_salary($1,$2,$3)', [proposal45.id, reason, id]);
+  const deny49 = async (fn, error = { code: '42501' }) => {
+    await db.exec('savepoint denied');
+    await assert.rejects(fn, error);
+    await db.exec('rollback to denied');
+  };
+  assert.equal((await ownRequest()).personalGrantId, null);
+  await deny49(() => approve49(job));
+  await actor(reader);
+  await deny49(() => change49());
+  await actor(admin);
+  const settings49 = await change49();
+  const grant49 = settings49.grants.find((g) => g.permission === 'wage.personal_approve').id;
+  assert.equal((await ownRequest()).personalGrantId, grant49);
+  assert.equal((await ownRequest()).canApproveOwn, false);
+  await deny49(() => own45(proposal45.id));
+  await deny49(() => call36('hris_approve_wage_decision($1)', [proposal45.id]));
+  await deny49(() => approve49(grant49, '  '), /alasan/);
+  await db.exec(`savepoint mapping;reset role;
+    update public.users_hibro set is_active=false where id='${admin}';set role authenticated`);
+  await deny49(() => approve49(grant49));
+  await db.exec('rollback to mapping');
+  await db.exec(`savepoint revoke;reset role;update hris.hris_access_grants set revoked_at=now()
+    where user_id='${admin}' and permission='wage.decide';set role authenticated`);
+  assert.ok(
+    !(await call36('hris_staffing_access_settings()')).grants.some((g) => g.id === grant49)
+  );
+  await db.exec('rollback to revoke');
+  await change49(grant49);
+  await deny49(() => approve49(grant49));
+  await change49();
+  await deny49(() => approve49(grant49));
+  const active49 = (await ownRequest()).personalGrantId;
+  assert.equal(await approve49(active49), proposal45.id);
+  await db.exec('reset role');
+  const audit49 = (
+    await db.query(
+      "select after_data from hris.hris_audit_events where object_table='hris_ssu_salary_exceptions' and object_id=$1",
+      [proposal45.id]
+    )
+  ).rows[0].after_data;
+  assert.equal(audit49.personal, true);
+  assert.equal(audit49.grant_id, active49);
+  assert.equal(audit49.actor_id, admin);
+  assert.equal(audit49.reason, 'Dasar penetapan pribadi');
+  await db.exec('rollback');
+  console.log('SSU 49 · mandat gaji pribadi, pencabutan dan audit OK');
+  assert.equal(await own45(proposal45.id), proposal45.id);
+  await db.exec('reset role');
+  const audit45 = await db.query(
+    "select after_data from hris.hris_audit_events where object_table='hris_ssu_salary_exceptions' and object_id=$1",
+    [proposal45.id]
+  );
+  assert.equal(audit45.rows[0].after_data.reason, 'Alasan Direktur');
+  console.log('SSU 45 · persetujuan Direktur, konflik penerima dan audit OK');
+  await testPayrollException(db, actor, job, admin, reader);
+  await db.exec('reset role');
+  for (const name of [
+    '43_overtime',
+    '44_thr',
+    '47_overtime_thr_director_exception',
+    '51_personal_overtime_thr',
+  ]) {
+    const sql = readFileSync('db/hris/' + name + '.sql', 'utf8');
+    await db.exec(sql);
+    await db.exec(sql);
+  }
+  await testOvertime(db, actor, job, admin, reader, manager);
+  await testThr(db, actor, job, admin, reader, manager);
+  console.log('Payroll 47 + 51 · pengecualian Direktur dan mandat pribadi lembur dan THR OK');
+  await testBonuses(db, actor, job, admin, reader, manager);
+  await testAdjustments(db, actor, job, admin, reader, manager);
+  await testBpjs(db, actor, job, admin, reader, manager);
+  await testTax(db, actor, job, admin, reader, manager);
+  await testDeductions(db, actor, job, admin, reader, manager);
+  await testRefunds(db, actor, job, admin, reader, manager);
+  await testBenefits(db, actor, job, admin, reader, manager);
+  await testPeriods(db, actor, job, admin, reader, manager);
+  await testThp(db, actor, job, admin, reader, manager);
 } catch (error) {
   console.error(
     error.message,

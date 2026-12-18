@@ -3,7 +3,9 @@
 Migrasi bertahap untuk schema `hris` di proyek Supabase HIBRO (keputusan D1, D2).
 Semua tabel, view, fungsi, index, constraint, dan tipe berawalan `hris_`.
 
-**Status: draf skema, belum diterapkan di Supabase.** ID HIBRO disimpan sebagai
+**Status pemasangan** mengikuti laporan pengguna di [AGENTS.md](../../AGENTS.md).
+Pengguna sudah memasang 59. Migrasi 60 diuji lokal dan belum diterapkan oleh agen di Supabase.
+ID HIBRO disimpan sebagai
 referensi tanpa foreign key lintas skema agar migrasi tidak memasang trigger
 pada tabel HIBRO. RPC nantinya memvalidasi master saat input dibuat; ID dan
 snapshot tetap tersimpan saat master HIBRO berubah.
@@ -233,6 +235,992 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
 
+### Migrasi 60 · Mesin perhitungan dan proyeksi Take Home Pay
+
+Jalankan [60_thp_projections.sql](60_thp_projections.sql) setelah 59.
+Migrasi dapat diulang. Jangan ulangi 49–59 setelah 60 karena daftar
+mandat lama tidak mencakup persetujuan THP pribadi.
+
+1. Di **Periode Rencana Payroll** selesaikan pemeriksaan dan persetujuan
+   15 kelompok untuk pegawai terkait. Buka **Payroll → Proyeksi Take Home
+   Pay** dan pilih bulan. Cabang, cakupan nominal, pegawai aktif HIBRO
+   dan aturan satu pegawai per bulan mengikuti 59. Periksa juga perubahan
+   hak tengah bulan serta keputusan prorata dari modul 53.
+2. Jika validasi belum disetujui, sedang direvisi atau sumber berubah,
+   gunakan **Lihat kendala**. Jika ada jadwal, tampilkan subtotal sumber
+   pendapatan yang diketahui sebelum tunjangan pajak, koreksi dan
+   potongan. Proyeksi yang belum lengkap tidak diberi nilai THP nol.
+   Nihil eksplisit dibedakan dari tidak berlaku di rincian sumber.
+3. Periksa perhitungan `thp-v1` dari keputusan yang masih berlaku.
+   - Bruto tunai = pokok + tunjangan tetap pada tanggal acuan 59 +
+     tunjangan tidak tetap + honorarium + lembur + THR bulan rencana
+     bayar + insentif dan bonus + tunjangan pajak + selisih bersih dari
+     modul 53. Nilai target prorata atau rapel tidak ditambahkan ulang.
+   - Potongan = BPJS Kesehatan dan Ketenagakerjaan bagian pegawai +
+     PPh 21 positif + potongan lain. THP = bruto tunai − potongan +
+     pengembalian PPh 21. PPh negatif dari modul pajak diasumsikan
+     dikembalikan pada bulan proyeksi tersebut. TU memeriksa waktu
+     pengembaliannya sesuai [PMK 168/2023](https://pajak.go.id/id/peraturan/wj1rkowdL2-168-tahun-2023).
+   - Biaya BPJS lembaga, nilai manfaat dan biaya nonkas ditampilkan
+     terpisah. Nilai manfaat kena pajak sudah diproses melalui 58 dan
+     55. Reimbursement cabang penggajian menambah dana termasuk
+     penggantian biaya saja. Tinjau penggantian cabang lain di modul 57.
+4. Perbandingan memakai THP bulan sebelumnya yang telah disetujui,
+   masih sesuai sumber dan berada di cabang sama. Tanpa pembanding,
+   selisih ditampilkan sebagai tanda pisah. Subtotal proyeksi mengikuti
+   filter dan hanya menjumlahkan hasil lengkap nonnegatif. Subtotal
+   disetujui memakai keputusan aktif yang belum usang.
+5. Pilih **Buat usulan**, konfirmasi, hitung ulang di server dan catat
+   dasar pemeriksaan. THP negatif hanya dapat disimpan sebagai draf.
+   Koreksi nominal dilakukan di modul sumber, disusul validasi ulang 59
+   dan usulan koreksi THP dengan alasan. RPC memeriksa sumber lagi saat
+   menyimpan, mengajukan dan memutuskan. Riwayat lama tetap tersimpan.
+6. Mandat baca nominal, draf cabang dan keputusan Direktur mengikuti 59.
+   Untuk pengusul yang juga menerima sendiri, centang **Persetujuan
+   Proyeksi THP pribadi Direktur** (`wage.personal_thp`) bagi akun
+   Direktur aktif yang memiliki seluruh mandat prasyarat seperti 59.
+   Pilih Menunggu Direktur → Tinjau usulan Anda → Setujui THP pribadi.
+   Alasan, mandat dan identitas pemutus diaudit. Hak ini tidak memberi
+   izin menyetujui komponen atau validasi periode secara otomatis.
+
+Persetujuan berlaku per pegawai dan bulan. Penguncian akhir periode,
+pencetakan slip aktual dan transfer tidak dijalankan oleh migrasi ini.
+
+### Migrasi 59 · Periode Rencana Payroll & Validasi Kelengkapan
+
+Jalankan [59_payroll_periods.sql](59_payroll_periods.sql) setelah 58.
+Skrip dapat diulang. Jangan ulangi 49–58 sesudahnya karena daftar
+mandat lama tidak mencakup validasi periode.
+
+1. Buka **Payroll → Periode Rencana Payroll** dan pilih bulan. Dengan
+   mandat baca nominal dan draf cabang, atur batas penerimaan data,
+   tanggal rencana bayar dan dasar jadwal. Asumsi operasional saat ini
+   satu pembayaran per cabang per bulan, kedua tanggal dalam bulan itu.
+   Batas data menjadi acuan pemeriksaan TU. Modul sumber tetap dapat
+   diperbarui. Revisi jadwal membutuhkan alasan dan membuat pemeriksaan
+   sebelumnya perlu ditinjau ulang.
+2. Pegawai aktif yang terhubung ke cabang HIBRO muncul sekali per bulan.
+   Prioritasnya cabang validasi berjalan, cabang gaji pokok disetujui,
+   lalu penempatan utama. Jika masih seri digunakan urutan ID cabang.
+   Pemilihan terjadi sebelum filter mandat. Nominal cabang lain tidak
+   dikirim. Rekonsiliasi sumber lintas cabang terlebih dahulu. Klaim
+   penggantian biaya hanya ditinjau di cabang yang ditampilkan. TU
+   memeriksa klaim lain di cabang penanggung masing-masing.
+3. Klik angka kelengkapan untuk melihat rincian. **Periksa** membuka
+   formulir. Tautan komponen membuka modul sumber, pilih periode terkait
+   di sana. Ada 15 kelompok pemeriksaan.
+   - Gaji pokok dan tunjangan tetap pada tanggal acuan PPh 21, atau
+     tanggal rencana bayar selama PPh 21 belum tersedia. Nilai nol
+     tunjangan tetap tetap membutuhkan keputusan. Jika terjadi perubahan
+     tengah bulan, TU memeriksa rincian sumber dan kebutuhan prorata.
+   - Tunjangan tidak tetap, honorarium, lembur, THR menurut bulan
+     rencana bayar, insentif dan bonus, serta prorata, rapel dan koreksi.
+   - BPJS Kesehatan dan Ketenagakerjaan terpisah untuk porsi pegawai dan
+     lembaga. Keduanya perlu keputusan termasuk untuk ketidakikutsertaan.
+   - Profil pajak tahun berjalan dan PPh 21 bulan tersebut termasuk
+     tunjangan pajak. Berlaku untuk cakupan pegawai modul 55. PTKP
+     tahunan tidak dihitung sebagai penghasilan.
+   - Potongan lain, penggantian biaya dinas dan manfaat nonkas. Bila ada
+     saldo lanjutan, keputusan potongan wajib. Penggantian biaya dan
+     manfaat nonkas disajikan terpisah dari THP.
+4. Untuk komponen tambahan yang belum memiliki keputusan, pilih Nihil
+   atau Tidak berlaku secara eksplisit sesuai bukti. Keputusan wajib,
+   konflik cabang, sumber usang dan pekerjaan terbuka tidak bisa dilewati
+   melalui pernyataan ini. TU memeriksa transaksi rangkap lintas jenis,
+   kelayakan, bukti, dan perubahan setelah batas data. Simpan draf jika
+   belum lengkap. Konfirmasi, validasi, catat dasar usulan dan ajukan.
+5. Direktur memeriksa per pegawai di **Menunggu Direktur**. Pengecualian
+   Direktur berlaku untuk usulan sendiri bagi pegawai lain. Untuk diri
+   sendiri centang **Persetujuan Periode Rencana Payroll pribadi Direktur**
+   (`wage.personal_period`) di Pengaturan Mandat pada akun HIBRO aktif.
+   Wajib mandat kelola dan penetapan kebijakan, Pengecualian Direktur,
+   penetapan gaji, baca nominal dan draf cabang. Pilih Tinjau usulan Anda
+   → Setujui validasi pribadi, isi alasan dan konfirmasi. Keputusan dan
+   alasan diaudit. Hak ini tidak memberikan izin menyetujui komponen sumber.
+6. Perubahan sumber atau jadwal mengharuskan validasi ulang. Pengusul
+   dapat menarik usulan yang masih menunggu dengan alasan. Setelah
+   disetujui gunakan Koreksi untuk membuat versi baru. Persetujuan hanya
+   menyimpan hasil pemeriksaan, jadwal, ID sumber dan nominal relevan.
+   Nilai `total` di `hris_period_plans` adalah jumlah kelompok lengkap,
+   bukan uang. Untuk proyeksi berikutnya periksa lagi keputusan aktif,
+   cakupan, status usang dan pekerjaan terbuka. Penguncian akhir,
+   penghitungan THP dan pembayaran belum dijalankan oleh modul ini.
+
+### Migrasi 58 · Fasilitas & Manfaat Nonkas
+
+Jalankan [58_non_cash_benefits.sql](58_non_cash_benefits.sql) setelah
+57. Skrip dapat diulang. Jangan ulangi 49–57 setelah 58 karena daftar
+mandat lama belum mencakup manfaat nonkas dan 55 akan menimpa integrasi pajak.
+
+1. Simpan master **Fasilitas nonkas** dengan frekuensi Bulanan atau Sekali
+   bayar dan metode Nominal, Per hari, Per kegiatan atau Aturan khusus.
+   Prakisi makan, mes, kendaraan, komunikasi dan pendidikan anak tidak
+   menetapkan hak atau tarif. Pilih aturan rangkap serta perlakuan pajak.
+   Server memeriksa versi terakhir yang berlaku di bulan manfaat dan
+   tanggal mulai. Rangkap satu kode hanya tersedia jika diizinkan master.
+2. Di Payroll → Fasilitas & Manfaat Nonkas pilih bulan dan cabang penggajian.
+   Satu paket per pegawai dan bulan lintas cabang. Catat tanggal, uraian,
+   bukti hak dan penilaian. Untuk periode panjang, buat rincian tiap bulan.
+   Nominal yang dimasukkan sudah untuk periode pemanfaatan pada bulan itu.
+   Tidak ada prorata otomatis atau pembacaan absensi. Dokumen asli tetap di TU.
+3. Untuk natura, isi biaya lembaga dan nilai barang secara terpisah. Untuk
+   kenikmatan individual gunakan biaya periode tersebut. Gunakan ID pemberian
+   unik per bulan. Untuk fasilitas bersama gunakan satu ID bersama dengan
+   kode, biaya total, satuan dan total pemakaian yang konsisten. Alokasi =
+   biaya total × pemakaian pegawai / total pemakaian. Pemakaian dalam
+   satuan bulat. Hasil dibulatkan ke bawah per pegawai. TU mencocokkan
+   sisa pembulatan dan memastikan semua penerima sudah masuk. Server
+   memeriksa batas total pada usulan dan keputusan aktif, termasuk cabang
+   lain. Draf belum memesan porsi. Bila dasar bersama berubah, selesaikan
+   usulan terkait dan koreksi alokasi lama sebelum mengganti dasar.
+4. TU memverifikasi nilai, waktu pengenaan, pengecualian dan batas kumulatif
+   sesuai bukti serta aturan yang berlaku. Lihat [PMK 66 Tahun 2023 terutama
+   Pasal 22–23](https://jdih.kemenkeu.go.id/api/download/dce5daf1-d4e5-4bd1-bc4e-2c086ae33c04/2023pmkeuangan066.pdf).
+   Wajib isi bagian kena pajak dan dasarnya. Master Ya memerlukan bagian
+   positif, Tidak atau Tidak relevan memerlukan nol, Perlu ditinjau
+   mengikuti nilai yang diverifikasi TU. Tidak ada penentuan pengecualian
+   otomatis. Hanya bagian kena pajak dari keputusan aktif masuk bruto
+   PPh 21 bulan tersebut. Nilai manfaat tidak menambah kas. Setelah
+   perubahan, periksa ulang keputusan pajak dan rekonsiliasi masa terakhir.
+5. Hitung, periksa, isi dasar usulan dan ajukan. Mandat cabang, keputusan
+   Direktur dan pengecualian pengusul mengikuti 57. Di Pengaturan Mandat
+   centang **Persetujuan Fasilitas & Manfaat Nonkas pribadi Direktur**
+   (`wage.personal_benefit`) untuk akun aktif Direktur yang juga mengajukan
+   dan menerima. Tetap wajib mandat kelola dan penetapan kebijakan,
+   Pengecualian Direktur, penetapan gaji, baca nominal dan draf cabang.
+   Di Menunggu Direktur pilih Tinjau usulan Anda → Setujui manfaat pribadi,
+   isi alasan dan konfirmasi. Mandat dan alasan diaudit.
+6. Rekap manfaat hanya memuat keputusan berlaku yang sumbernya masih sesuai.
+   Total pada daftar pegawai adalah alokasi biaya lembaga. Koreksi mengganti
+   satu paket dengan alasan dan riwayat. Gunakan nihil eksplisit jika tidak
+   ada manfaat. Modul tidak membayarkan uang atau menjalankan payroll.
+
+### Migrasi 57 · Penggantian Biaya Dinas (Reimbursement)
+
+Jalankan [57_reimbursements.sql](57_reimbursements.sql) setelah 56.
+Migrasi dapat diulang. Jangan ulangi 49–56 setelah 57 karena daftar
+mandat lama belum mencakup penggantian biaya.
+
+1. Simpan definisi **Penggantian biaya** di Master Komponen Payroll.
+   Contoh prakisi meliputi `DINAS_TRANSPORT`, `DINAS_INAP` dan
+   `DINAS_OPERASIONAL`. Gunakan Sekali bayar atau Bulanan dan metode
+   Nominal, Per kegiatan atau Aturan khusus. TU menentukan nilai yang
+   diakui sesuai bukti, kelayakan dan ketentuan HSIBS. Tidak ada plafon
+   atau tarif bawaan. Server memilih revisi terakhir yang berlaku pada
+   bulan rencana dan memeriksa tanggal bukti terhadap tanggal berlakunya.
+2. Buka Payroll → Penggantian Biaya Dinas. Pilih bulan rencana, cabang
+   penanggung biaya dan pegawai aktif. Satu paket per pegawai, cabang
+   dan bulan. Masukkan satu baris per bukti. Gunakan nomor register
+   HSIBS yang unik di seluruh cabang dan pegawai. Huruf kecil dan besar
+   disamakan dan spasi diabaikan. Nomor terkunci saat diusulkan dan
+   selama keputusan masih berlaku. Draf belum memesan nomor bukti.
+   Catat rujukan penugasan, penyedia dan keperluan. Dokumen asli
+   disimpan di luar HRIS. TU memeriksa keaslian serta klaim lain yang
+   memakai nomor berbeda atau sudah dibayar langsung oleh lembaga.
+3. Isi nilai bukti, biaya diakui dan panjar yang dialokasikan ke bukti
+   tersebut dalam rupiah. Isi 0 bila tanpa panjar. Wajib catat alasan
+   bila biaya yang diakui lebih kecil serta rujukan bila ada panjar.
+   Alokasikan panjar bersama sekali saja sesuai rincian. TU mencocokkan
+   total alokasi dengan buku panjar secara manual. Penggantian per bukti
+   sebesar biaya diakui dikurangi panjar, minimum nol. Sisa panjar
+   ditindaklanjuti terpisah tanpa dipotong dari gaji atau klaim lain.
+4. Hitung, periksa hasil dan isi dasar usulan. Simpan draf atau ajukan.
+   Mandat nominal, draf cabang, keputusan Direktur dan pengecualian
+   pengusul mengikuti modul sebelumnya. Untuk Direktur yang mengajukan
+   penggantian bagi dirinya, aktifkan **Persetujuan Penggantian Biaya
+   Dinas pribadi Direktur** (`wage.personal_refund`) di Pengaturan Mandat.
+   Syaratnya akun HIBRO pegawai aktif, mandat kelola dan penetapan kebijakan,
+   Pengecualian Direktur, penetapan gaji serta akses nominal dan draf
+   cabang. Di Menunggu Direktur pilih Tinjau usulan Anda, Setujui
+   penggantian pribadi, isi alasan dan konfirmasi. Keputusan diaudit.
+5. **Rekap bukti** hanya menghitung keputusan aktif dengan sumber yang
+   masih sesuai. Koreksi mengganti satu paket dengan alasan dan riwayat.
+   Pertahankan bukti yang masih berlaku atau konfirmasi nihil untuk
+   membatalkan seluruh rencana melalui koreksi yang disetujui.
+
+Hasil berupa rencana di luar THP. TU meninjau perlakuan pajak secara
+terpisah. Modul ini tidak mengubah PPh 21, mengeksekusi transfer,
+memotong gaji atau membukukan pelunasan panjar.
+
+### Migrasi 56 · Potongan Lain
+
+Jalankan [56_deductions.sql](56_deductions.sql) setelah 55. Skrip dapat
+diulang. Jangan ulangi 49–55 karena daftar mandat lama lebih sempit.
+
+1. Di Master Komponen Payroll, simpan definisi kategori **Potongan lain**
+   dengan metode nominal atau aturan. Pilih bulanan untuk kewajiban berulang.
+   Contoh `KASBON` untuk utang ke HSIBS, `ANGSURAN` untuk cicilan internal,
+   `KOPERASI` untuk iuran atau pinjaman pihak ketiga, `TITIPAN` untuk
+   titipan sukarela, `UANG_MUKA` dan `LEBIH_BAYAR` untuk pemulihan sekali.
+   Gunakan kode tersendiri untuk sewa, denda dan ganti rugi.
+2. Di Payroll → Potongan Lain, gabungkan kewajiban pegawai di satu cabang
+   untuk satu pembayaran upah per bulan. TU mengisi upah sesuai bukti dan
+   dana tersedia setelah kewajiban lain termasuk BPJS dan PPh. Server
+   membatasi upah dengan pokok dan tunjangan tetap disetujui pada tanggal
+   tersebut ditambah tunjangan tidak tetap yang sudah disetujui bulan itu.
+   Verifikasi manual diperlukan untuk prorata, kelengkapan dan dana bersih.
+3. Periksa [PP 36/2021 Pasal 63–65](https://jdih.kemnaker.go.id/peraturan/baca_digital/1724)
+   beserta [perubahannya](https://jdih.kemnaker.go.id/peraturan/detail/2802).
+   Denda, ganti rugi dan uang muka mengikuti PK, PP atau PKB. Sewa dan
+   utang memerlukan kesepakatan tertulis. Dokumentasikan rekonsiliasi
+   lebih bayar. Batas 50% berlaku gabungan kelompok Pasal 63. Pihak ketiga
+   dipisahkan dan memerlukan kuasa tertulis yang dapat dicabut. Periksa
+   keabsahan setiap dokumen di luar HRIS dan catat referensinya.
+4. Hitung, periksa, lalu ajukan. Mandat nominal dan draf cabang serta
+   penetapan Direktur mengikuti modul sebelumnya. Pastikan mandat kelola
+   dan penetapan kebijakan, Pengecualian Direktur serta penetapan gaji
+   aktif sebelum memberikan mandat pribadi. Untuk usulan Direktur
+   bagi dirinya, aktifkan **Persetujuan Potongan Lain pribadi Direktur**
+   (`wage.personal_deduction`) di Pengaturan Mandat pada akun HIBRO
+   yang terhubung ke pegawai aktif. Di Menunggu Direktur pilih Tinjau
+   usulan Anda, Setujui potongan pribadi, isi alasan dan konfirmasi.
+   Persetujuan untuk pegawai lain oleh pengusul memakai pengecualian 38.
+5. Periksa **Saldo dan jadwal**. Gunakan referensi unik per kewajiban.
+   Saldo keputusan berlaku diteruskan ke bulan berikutnya di cabang sama.
+   Angsuran terakhir dibatasi sisa saldo. Tunda atau hentikan dengan bukti,
+   termasuk bila kuasa dicabut. Penghentian tidak menghapus utang. Bila
+   syarat berubah, hentikan perjanjian lama dan catat penggantinya dengan
+   referensi baru. Koreksi dari bulan paling awal dan tinjau ulang bulan
+   terdampak secara berurutan. Periksa kewajiban berjalan sebelum mengarsipkan
+   master karena perubahan retroaktif dapat membuat keputusan lama usang.
+
+Saldo adalah proyeksi. Modul tidak mencairkan kasbon, memindahkan dana,
+mencatat pelunasan aktual atau menjalankan payroll.
+
+### Migrasi 55 · Profil Pajak dan PPh 21
+
+Jalankan [55_tax_pph21.sql](55_tax_pph21.sql) setelah 54. Migrasi dapat
+diulang. Jangan ulangi 49–54 setelah 55 karena daftar mandat lama tidak
+mencakup kedua mandat pajak.
+
+#### Persiapan dan alur TU
+
+1. Di **Master Komponen Payroll → Tambah komponen**, simpan contoh
+   `PPH21` dengan kategori Pajak. Untuk metode tunjangan, simpan juga
+   `T_PAJAK` dengan kategori Tunjangan tidak tetap dan **Objek PPh 21 → Ya**.
+   Gunakan frekuensi Bulanan dan metode Aturan khusus untuk keduanya.
+   Jangan ajukan T_PAJAK lagi di Tunjangan Tidak Tetap. Modul pajak
+   menghitungnya langsung. Prakisi contoh tidak otomatis menetapkan aturan.
+2. Di **Payroll → Profil Pajak**, pilih tahun, cabang dan pegawai aktif.
+   Periksa status PTKP beserta dokumen. Hindari NIK atau NPWP di catatan.
+   Pilih pemotongan dari pegawai, tunjangan nominal per bulan atau gross-up.
+   Tetapkan bulan awal bekerja pada tahun tersebut, bulan pertama rencana
+   HRIS dan masa terakhir (Desember atau bulan berhenti). Tanggal 1 Januari
+   merupakan kunci penyimpanan profil tahunan.
+3. Jika HRIS dimulai setelah bulan awal kerja, catat akumulasi HSIBS hingga
+   akhir bulan sebelumnya. Masukkan bruto kena pajak termasuk tunjangan,
+   pengurang yang memenuhi syarat di luar biaya jabatan, serta pajak
+   sebelumnya. Ketiganya wajib diisi, termasuk nol eksplisit. Cantumkan
+   rujukan rekap. Jangan memasukkan penghasilan dari pemberi kerja lain.
+4. Periksa dan ajukan profil untuk keputusan Direktur. Di **Payroll → PPh 21**
+   pilih bulan dan tanggal acuan keputusan. Gaji pokok, paket tetap termasuk
+   nihil, serta kedua keputusan BPJS harus tersedia. Periksa seluruh
+   penghasilan tambahan, THR, bonus dan penyesuaian. Konfirmasi hanya jika
+   komponen tambahan tanpa keputusan memang nihil. Periksa objek pajak
+   pada versi master yang terikat ke keputusan asal. Status belum ditinjau
+   atau tidak relevan perlu diselesaikan untuk penghasilan terkait.
+5. Isi zakat wajib yang memenuhi syarat melalui HSIBS atau nol eksplisit.
+   Nilai ini hanya untuk pengurang pajak. Catat bukti dan tunjangan nominal
+   bila berlaku. Pilih **Hitung PPh 21**. Periksa sumber dan hasil sebelum
+   menyimpan atau mengajukan. Server menghitung ulang setiap keputusan.
+   Revisi profil mengharuskan pemeriksaan ulang seluruh bulan terkait.
+   Perubahan sumber atau keputusan bulan terdahulu menandai hasil terkait
+   dan mengeluarkannya dari rekap sampai direvisi.
+6. Di **Pengaturan Mandat → Atur**, centang **Persetujuan Profil Pajak
+   pribadi Direktur** (`wage.personal_tax_profile`) dan **Persetujuan PPh 21
+   pribadi Direktur** (`wage.personal_pph21`) sesuai kebutuhan. Mandat
+   dasar sama dengan migrasi 53. Buka **Menunggu Direktur → Tinjau usulan
+   Anda → Setujui pajak pribadi**. Direktur harus menjadi pengusul sekaligus
+   wajib pajak pada akun pegawai aktif. Konfirmasi dan alasan wajib diaudit.
+
+#### Cara perhitungan dan batas penggunaan
+
+Perencanaan sejak 2024 untuk pegawai tetap dalam negeri dengan kewajiban
+subjektif sepanjang tahun, satu pemberi kerja dan satu cabang pajak.
+Skema khusus, fasilitas pajak, pegawai nonaktif, pindah pemberi kerja
+dan penghasilan lintas cabang memerlukan pemeriksaan terpisah. Sistem
+tidak menerbitkan bukti potong atau melaporkan, membayar maupun
+mengembalikan pajak aktual.
+
+- Bruto meliputi pokok, komponen berstatus objek pajak, selisih terkait
+  dan bagian lembaga JKN, JKK serta JKM. JHT dan JP pegawai menjadi
+  pengurang saat rekonsiliasi. Lihat [panduan A1 DJP](https://pajak.go.id/sites/default/files/2025-12/Pembuatan%20Bukti%20Pemotongan%20PPh%20Pasal%2021-Tahunan%20A1%20%20%281%29.pdf).
+- Masa biasa memakai kategori TER A, B atau C berdasarkan PTKP serta
+  lapisan bruto [PP 58/2023](https://www.jdih.kemenkeu.go.id/dok/pp-58-tahun-2023).
+  Proyeksi membuang pecahan rupiah pada potongan bulanan. Tunjangan
+  masuk bruto. Gross-up dihitung berulang mulai dari nol hingga tunjangan
+  sama dengan potongan positif. Pengembalian tidak menghasilkan tunjangan negatif.
+- Masa terakhir memerlukan keputusan mutakhir semua bulan sebelumnya
+  sejak bulan pertama HRIS. Biaya jabatan 5% dari bruto, maksimal Rp500.000
+  per bulan kerja. Kurangi iuran, zakat yang memenuhi syarat dan PTKP.
+  Bulatkan PKP ke bawah ke ribuan rupiah, hitung pajak progresif Pasal 17,
+  lalu kurangi pajak sebelumnya. Lihat [PMK 168/2023](https://jdih.kemenkeu.go.id/dok/pmk-168-tahun-2023/view).
+- Untuk proyeksi THP, gunakan `items.allowance` sekali sebagai tambahan
+  dan kurangi `total` keputusan `pph21` sekali. Total negatif berarti
+  rencana pengembalian. Total profil tahunan adalah PTKP dan tidak
+  memengaruhi THP secara langsung.
+
+Uji integrasi di `tests/hris/tax-db.mjs` dijalankan melalui
+`node tests/hris/ssu-db.mjs`. Uji antarmuka memakai RPC tiruan di
+`tests/hris/payroll-components-browser.mjs`.
+
+### Migrasi 54 · BPJS Kesehatan dan BPJS Ketenagakerjaan
+
+Jalankan [54_bpjs.sql](54_bpjs.sql) setelah 53. Migrasi bisa diulang sebelum 55.
+Jangan jalankan ulang 49–53 setelah memasang 54 karena batasan lama
+tidak mengenal dua mandat pribadi BPJS.
+
+#### Menyiapkan Master Komponen Payroll
+
+Di **Tambah komponen**, pilih contoh yang diperlukan dan simpan setiap
+kode dengan kategori sesuai kolom, frekuensi **Bulanan** dan metode
+**Aturan khusus**. Kode dipakai untuk menghubungkan program ke penanggung.
+Nama tampilan dapat disesuaikan. SQL tidak memasukkan contoh secara otomatis.
+
+| Program | Iuran pegawai | Iuran lembaga |
+|---|---|---|
+| JKN | `JKN_PEG` 1% | `JKN_HSIBS` 4% |
+| JHT | `JHT_PEG` 2% | `JHT_HSIBS` 3,7% |
+| JP | `JP_PEG` 1% | `JP_HSIBS` 2% |
+| JKK | — | `JKK_HSIBS` sesuai kelas risiko |
+| JKM | — | `JKM_HSIBS` 0,3% |
+
+Rujukan tarif umum PPU swasta untuk formula `bpjs-ppu-v1` meliputi
+[Perpres 64/2020](https://peraturan.bpk.go.id/Details/136650/perpres-no-64-tahun-2020),
+[penjelasan batas upah JKN dari Kementerian Keuangan](https://anggaran.kemenkeu.go.id/in/post/perpres-64-2020-upaya-pemerintah-perbaiki-sistem-jaminan-kesehatan-nasional)
+dan [iuran penerima upah BPJS Ketenagakerjaan](https://www.bpjsketenagakerjaan.go.id/penerima-upah.html).
+JKP dicatat sebagai status. Tidak ada tambahan tagihan pada kedua porsi
+karena sumber pendanaannya mencakup pemerintah dan rekomposisi JKK
+sesuai [PP 6/2025](https://www.bpjsketenagakerjaan.go.id/assets/uploads/peraturan/PP_Nomor_6_Tahun_2025.pdf).
+
+#### Alur TU dan Direktur
+
+1. Pilih **Payroll → BPJS Kesehatan** atau **BPJS Ketenagakerjaan**.
+   Satu rencana per skema, pegawai dan bulan, termasuk lintas cabang.
+   Pilih cabang keputusan gaji dan tanggal acuan dalam bulan iuran.
+2. Tentukan status tiap program secara eksplisit. Masukkan rujukan
+   kepesertaan, edaran, alasan pengecualian dan hasil verifikasi TU.
+   Hindari NIK dan nomor kartu. Tidak ikut seluruh program menghasilkan
+   keputusan nihil yang tetap memerlukan bukti dan persetujuan.
+3. Untuk peserta aktif, server mengambil pokok dan tunjangan tetap
+   disetujui pada tanggal acuan. Jika tidak ada tunjangan, tetapkan
+   paket Rp0. Versi master tiap tunjangan tetap harus berstatus **Ya**
+   untuk dasar BPJS terkait. Jika ada ketidaksesuaian, periksa kebijakan
+   dan keputusan asal. Mengubah master saja tidak mengubah keputusan lama.
+4. JKN memakai minimum wilayah SSU tahun iuran dan plafon Rp12 juta.
+   Pastikan wilayah dan nilai minimum cocok dengan dasar JKN pekerja.
+   Untuk JP, isi plafon upah sesuai edaran bulan tersebut. Untuk JKK,
+   pilih kelas terdaftar dari sangat rendah hingga sangat tinggi
+   (0,24%, 0,54%, 0,89%, 1,27% atau 1,74%). Tidak ada pilihan risiko
+   atau plafon JP bawaan. TU memeriksa kesesuaian antarskema dan
+   persyaratan kepesertaan tiap program, termasuk JKP.
+5. Klik **Hitung iuran**. Periksa dasar, tarif, revisi komponen dan
+   kedua porsi. Pembulatan per baris hingga dua desimal untuk proyeksi.
+   Simpan draf atau ajukan. Saat persetujuan, server menghitung ulang.
+   Sumber berubah memerlukan pemeriksaan ulang. Keputusan yang sudah
+   disetujui dengan sumber berubah ditandai dan dikeluarkan dari subtotal.
+   Revisi memerlukan alasan dan menggantikan seluruh versi pada bulan itu.
+6. Di **Pengaturan Mandat → Atur**, aktifkan secara terpisah
+   **Persetujuan BPJS Kesehatan pribadi Direktur** (`wage.personal_health`)
+   dan **Persetujuan BPJS Ketenagakerjaan pribadi Direktur**
+   (`wage.personal_employment`). Prasyarat sama dengan 53. Direktur
+   harus menjadi pengusul dan peserta dengan akun aktif. Pilih
+   **Menunggu Direktur → Tinjau usulan Anda → Setujui iuran pribadi**,
+   tulis alasan lalu konfirmasi. Mandat, waktu, alasan dan akun diaudit.
+
+Untuk proyeksi THP gunakan hanya `items.employee` sebagai potongan.
+Tambahkan hanya `items.employer` ke biaya lembaga. Kolom `total` adalah
+jumlah keduanya. Periksa tarif untuk periode terkait sebelum digunakan.
+Modul mencakup rencana bulanan standar tanpa tambahan keluarga JKN,
+keringanan khusus, perubahan otomatis di tengah bulan, pelaporan,
+pendaftaran maupun pembayaran. Uji integrasi di `tests/hris/bpjs-db.mjs`
+dijalankan melalui `node tests/hris/ssu-db.mjs`.
+
+### Migrasi 53 · Prorata, Rapel & Koreksi
+
+Jalankan [53_payroll_adjustments.sql](53_payroll_adjustments.sql) setelah 52.
+Migrasi 53 bisa diulang sebelum memasang 54. Sesudah 53 jangan ulangi migrasi 49–52 karena
+daftar mandat lama tidak mencakup `wage.personal_adjustment`.
+
+1. Buka **Payroll → Prorata, Rapel & Koreksi**. Pilih bulan rencana,
+   cabang dan pegawai aktif. Klik **Buat usulan**. Untuk setiap baris,
+   tentukan jenis, bulan asal dan komponen. Bulan asal tidak boleh
+   melampaui bulan rencana. Beberapa bulan rapel dapat diajukan sekaligus.
+2. Sumber hanya keputusan HRIS yang disetujui di cabang pegawai tersebut.
+   Gaji pokok memakai SSU (`@SSU`). Tunjangan tetap memakai rincian
+   keputusan yang berlaku. Deklarasi SSU atau total lama tanpa rincian
+   tidak cukup. Tunjangan tidak tetap, honorarium, lembur dan insentif
+   atau bonus memakai keputusan bulan hak. THR memakai bulan rencana
+   bayar. Kegiatan dengan kode yang sama dijumlahkan per keputusan.
+   Versi Master Komponen Payroll mengikuti keputusan asal, termasuk
+   versi historis yang kemudian diarsipkan.
+3. **Prorata** tersedia untuk pokok dengan dasar kebijakan terdokumentasi,
+   serta tunjangan, honor dan bonus bulanan jika semua versi terkait
+   memiliki **Dihitung prorata → Ya**. Periksa agar hak berbasis volume
+   belum dikurangi menurut hari. THR dan lembur dihitung di modul asal.
+   Pilih hari kalender (pembagi aktual bulan asal) atau hari kerja
+   (pembagi diisi TU). Masukkan hari hak tiap masa berlaku, termasuk
+   nol bila sudah dipastikan. Untuk pergantian tugas, pilih nominal
+   pembanding yang sudah diperhitungkan. Jumlahkan nominal bulanan
+   dikali hari hak tiap bagian, bagi dengan pembagi, lalu bulatkan
+   sekali hingga dua desimal. TU memeriksa jumlah hari dan dokumen.
+   HRIS tidak menarik jadwal atau absensi HIBRO.
+4. **Rapel** menambah kekurangan bulan terdahulu. **Koreksi** dapat
+   menambah atau mengurangi hak. Masukkan hak akhir sesuai dokumen,
+   minimal nol. Semua jenis memakai selisih hak akhir dikurangi
+   pembanding. Isi alasan serta rujukan bukti tiap baris dan dasar
+   usulan. TU perlu memeriksa dasar pengurangan, aturan rangkap dan
+   penyesuaian yang mungkin sudah diperhitungkan di modul lain.
+5. Simpan draf atau ajukan. Revisi mengganti seluruh keputusan bulan
+   rencana setelah disetujui dan memerlukan alasan tersendiri. Satu kode
+   dan bulan asal hanya boleh masuk sekali per pegawai lintas cabang
+   dan bulan rencana. Jika perlu membatalkan semua baris, ajukan revisi
+   dengan konfirmasi tanpa penyesuaian. Total bersih nol juga dapat
+   berasal dari beberapa baris yang saling menutup.
+6. Untuk persetujuan pribadi, di **Pengaturan Mandat → Atur**, centang
+   **Persetujuan Prorata, Rapel & Koreksi pribadi Direktur** untuk akun
+   Direktur dan simpan. Mandat baru tidak diberikan otomatis. Diperlukan
+   `policy.manage`, `policy.decide`, `policy.self_approve` dan `wage.decide`
+   di lembaga serta `wage.nominal.read` dan `wage.draft` untuk cabang.
+   Buka **Menunggu Direktur → Tinjau usulan Anda → Setujui penghasilan pribadi**.
+   Isi alasan lalu pilih **Konfirmasi persetujuan pribadi**. Server
+   memeriksa akun pegawai aktif, pengusul sekaligus penerima, ID mandat,
+   revisi dan keputusan asal. Audit mencatat pelaku, waktu, mandat dan
+   alasan. Untuk pegawai lain berlaku pengecualian Direktur dari 46.
+   Pengusul tidak dapat mengembalikan usulannya sendiri.
+
+Rekap berisi selisih keputusan aktif per bulan rencana. Jika sumber berubah
+sebelum persetujuan, pemutus lain harus mengembalikan usulan untuk diperiksa.
+Jika berubah setelah persetujuan, keputusan ditandai dan dikeluarkan dari
+subtotal sampai direvisi. Riwayat menyimpan bukti asal. Saat membuat proyeksi
+THP kelak, gunakan selisih sekali saja dan petakan ke komponen asal.
+Perubahan permanen mengikuti modul asal. Penguncian periode, perhitungan
+pajak, iuran, validasi gabungan potongan dan pembayaran belum termasuk.
+
+Uji lokal menggunakan `npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs` dengan data tiruan.
+
+### Migrasi 52 · Persetujuan insentif dan bonus pribadi Direktur
+
+Jalankan [52_personal_bonus.sql](52_personal_bonus.sql) setelah 48 dan 51.
+Jika 51 sudah terpasang dan 48 belum, pasang 48 lalu 52. Migrasi 52 dapat
+diulang. Jangan ulangi 49–51 sesudahnya karena batasan lama tidak mengenal
+mandat ini. Jika sudah memasang 53, jangan ulangi 48 atau 52.
+
+1. Di **Pengaturan Mandat → Atur**, pengelola memilih akun Direktur,
+   mencentang **Persetujuan Insentif & Bonus pribadi Direktur**, menyimpan
+   dan mengonfirmasi. Mandat `wage.personal_bonus` awalnya nonaktif.
+   Mandat dasar Direktur dan izin gaji cabang tetap diperlukan.
+2. Buka **Insentif & Bonus → Menunggu Direktur → Tinjau usulan Anda**.
+   Periksa seluruh rincian insentif dan bonus untuk pegawai, cabang dan
+   bulan tersebut. Keputusan berlaku untuk seluruh usulan. Pilih
+   **Setujui penghasilan pribadi**, isi alasan, lalu pilih
+   **Konfirmasi persetujuan pribadi**.
+3. Tindakan `approve_personal` mengirim ID mandat melalui `p_items`
+   berbentuk `{"grantId":"<uuid>"}`. Server memeriksa tautan pegawai
+   aktif, pengusul sekaligus penerima, izin, revisi dan rincian tersimpan.
+   Audit mencatat akun, waktu, mandat dan alasan persetujuan. Alasan
+   koreksi tersimpan terpisah.
+
+### Migrasi 51 · Persetujuan lembur dan THR pribadi Direktur
+
+Jalankan [51_personal_overtime_thr.sql](51_personal_overtime_thr.sql)
+sesudah 47 dan 50. Migrasi ini bisa diulang dan tidak bergantung pada 48.
+Jangan ulangi 49 atau 50 setelah 51 karena cakupan mandat sudah bertambah.
+Jika 47 dijalankan ulang, ulangi 51 terakhir.
+
+1. Di **Pengaturan Mandat → Atur**, pilih akun Direktur. Centang
+   **Persetujuan lembur pribadi Direktur** atau **Persetujuan THR Keagamaan
+   pribadi Direktur** sesuai kebutuhan. Simpan dan konfirmasi. Masing-masing
+   nonaktif secara bawaan. Mandat dasar dari 47 tetap diperlukan.
+2. Muat ulang periode terkait. Pilih **Menunggu Direktur → Tinjau usulan Anda
+   → Setujui penghasilan pribadi**. Periksa nominal dan bukti, isi alasan
+   lalu pilih **Konfirmasi persetujuan pribadi**.
+3. Server memeriksa bahwa akun aktif adalah pengusul sekaligus penerima.
+   Untuk tindakan `approve_personal`, ID mandat dikirim sebagai
+   `{"grantId":"<uuid>"}` pada `p_items` untuk lembur atau `p_input`
+   untuk THR. Server menghitung ulang dari rincian usulan terkunci.
+   Audit menyimpan ID mandat, alasan persetujuan, akun dan waktu keputusan.
+   Alasan koreksi tetap terpisah.
+
+### Migrasi 50 · Persetujuan tunjangan dan honorarium pribadi Direktur
+
+Jalankan [50_personal_payroll.sql](50_personal_payroll.sql) setelah 46 dan
+49. Migrasi ini bisa diulang dan tidak bergantung pada 48. Setelah memasang
+50, jangan jalankan ulang 49 karena batasan lama hanya mengenal gaji pokok.
+
+1. Di **Pengaturan Mandat → Atur**, pengelola dengan `access.manage` memilih
+   akun Direktur dan mencentang komponen pribadi sesuai kebutuhan.
+   Tunjangan tetap memakai `wage.personal_fixed`, tunjangan tidak tetap
+   `wage.personal_variable`, dan honorarium `wage.personal_honor`.
+   Semuanya nonaktif secara bawaan. Mandat dasar migrasi 46 tetap diperlukan.
+   Mandat pribadi gaji pokok terpisah. Simpan perubahan dan konfirmasi.
+2. Muat ulang modul terkait. Di **Menunggu Direktur**, pilih **Tinjau usulan
+   Anda → Setujui penghasilan pribadi**. Periksa nominal dan bukti, masukkan
+   alasan lalu pilih **Konfirmasi persetujuan pribadi**. Pengusul harus
+   sekaligus menjadi penerima dengan tautan HIBRO aktif.
+3. Tindakan `approve_personal` hanya menerima ID mandat melalui
+   `p_items` berbentuk `{"grantId":"<uuid>"}`. Rincian nominal diambil dari
+   usulan yang dikunci. Audit menyimpan ID mandat, alasan, akun dan waktu
+   keputusan. Pencabutan `policy.self_approve` atau `wage.decide` juga
+   mencabut mandat pribadi. Lembur, THR, insentif dan bonus tetap terpisah.
+
+### Migrasi 49 · Persetujuan gaji pokok pribadi Direktur
+
+Jalankan [49_ssu_personal_salary.sql](49_ssu_personal_salary.sql) sesudah
+45. Migrasi tidak bergantung pada 48. Hanya ulangi sebelum memasang 50.
+
+1. Pengelola dengan `access.manage` membuka **Pengaturan Mandat → Atur**.
+   Pada akun Direktur dengan mandat migrasi 45, centang **Persetujuan gaji
+   pokok pribadi Direktur**, simpan dan konfirmasi. Mandat ini nonaktif
+   secara bawaan. Pengelola yang juga Direktur bisa memilih akunnya sendiri.
+2. Buka **Persetujuan Gaji Pokok → Tinjau usulan Anda**. Hanya usulan
+   Direktur untuk gaji pokoknya sendiri yang memenuhi syarat. Periksa nominal,
+   isi alasan persetujuan terpisah dari alasan selisih, lalu pilih
+   **Setujui gaji pribadi** dan konfirmasi. Validasi penetapan tetap berlaku.
+3. RPC `hris_ssu_approve_personal_salary` memeriksa ID mandat aktif, akun
+   HIBRO dan pegawai aktif, pengusul, penerima dan izin cabang. Audit
+   `hris_ssu_salary_exceptions` menyimpan `personal=true`, keputusan, aktor,
+   mandat, waktu dan alasan. Mencabut `wage.decide` atau `policy.self_approve`
+   ikut mencabut `wage.personal_approve`. Komponen payroll lain tetap terpisah.
+
+### Migrasi 48 · Insentif & Bonus
+
+Jalankan [48_incentives_bonuses.sql](48_incentives_bonuses.sql) sesudah
+47. Migrasi dapat diulang. Tidak ada penambahan mandat, tarif atau hak
+pegawai secara otomatis.
+
+1. Di **Master Komponen Payroll**, pilih kategori **Insentif dan bonus**
+   (`bonus`). Gunakan kode terpisah untuk tiap program. Contoh pembinaan
+   santri, mutu layanan dan bonus tahunan hanya mengisi sebagian formulir.
+   Tetapkan frekuensi, metode, syarat penerima, sumber dan izin rangkap
+   sesuai kebijakan HSIBS.
+2. Buka **Payroll → Insentif & Bonus**, pilih bulan hak dan cabang, cari
+   pegawai lalu pilih **Buat usulan**. Gunakan tanggal acuan dalam bulan
+   hak setelah periode penilaian selesai atau tepat pada hari terakhirnya.
+   Periode penilaian boleh melintasi bulan dan tahun. Gunakan komponen
+   aktif yang berlaku pada tanggal acuan.
+3. Pilih jenis penghasilan per baris. Untuk **Insentif**, catat rujukan
+   kebijakan, jabatan atau pekerjaan, kriteria, hasil dan bukti capaian.
+   Untuk **Bonus** atas keuntungan, periksa dahulu kesesuaian bagi lembaga
+   dan penerima. Pilih perjanjian kerja, peraturan perusahaan atau
+   perjanjian kerja bersama. Cantumkan nomor dokumen, kriteria dan
+   rujukan bukti keuangan. Penentuan jenis dilakukan oleh TU karena
+   master menggabungkan keduanya. Jangan sertakan data pribadi santri.
+   TU memeriksa substansi bukti serta potensi pembayaran ganda melalui
+   tunjangan, honorarium, lembur atau THR. Tidak ada penarikan OKR,
+   absensi, jadwal atau upah berjalan HIBRO.
+4. Nominal dan aturan khusus memakai hasil sesuai dokumen. Metode satuan
+   memakai kuantitas × tarif. Persentase memakai pokok yang sudah
+   disetujui pada tanggal acuan di cabang itu. Perhitungan dibulatkan ke
+   dua desimal per baris dan diulang di server. Konfirmasi tanpa insentif
+   dan bonus hanya untuk Rp0 yang sudah diperiksa.
+5. Kontrol aplikasi berlaku per pegawai lintas cabang. Satu kode bulanan
+   hanya sekali per bulan hak, tahunan sekali per tahun kalender hak,
+   sekali bayar per referensi unik. Untuk kode berulang, rentang penilaian
+   yang sama persis tidak dapat dipakai kembali di bulan lain. Gunakan
+   referensi konsisten. Pada bulan hak atau periode penilaian yang sama,
+   referensi sama memerlukan kode dan kriteria berbeda serta izin rangkap
+   **Ya** pada kedua komponen. Untuk sekali bayar, pemeriksaan referensi
+   berlaku lintas waktu. Pemeriksaan mencakup usulan menunggu keputusan
+   dan keputusan aktif. Periode yang hanya beririsan perlu diperiksa TU.
+6. Simpan draf atau ajukan. Di **Menunggu Direktur**, pemutus dapat
+   menyetujui atau mengembalikan dengan alasan. Direktur yang mengajukan
+   untuk pegawai lain memakai **Tinjau usulan Anda → Setujui usulan
+   sendiri**, isi alasan lalu konfirmasi. Mandat dan pengaman mengikuti
+   migrasi 45–46. Untuk penghasilan pribadi Direktur lihat migrasi 52.
+   Alasan persetujuan dan koreksi dicatat terpisah dalam audit. Koreksi
+   mengganti paket pegawai per cabang dan bulan setelah disetujui.
+   **Rekap disetujui** menampilkan rincian serta subtotal per jenis sesuai
+   filter. Modul tidak menghitung pajak, THP atau menjalankan transfer.
+
+RPC `hris_bonus_workspace` dan `hris_bonus_action` mengakses
+`hris_bonus_plans` dengan pemeriksaan sesi, mandat dan cabang. RLS aktif.
+Klien tidak memiliki akses langsung ke tabel, view dan fungsi hitung.
+Uji lokal melalui `npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs`.
+
+Dasar pembedaan jenis mengacu pada [PP 36/2021 Pasal 8, 10 dan 11](https://jdih.kemnaker.go.id/peraturan/baca_digital/1724)
+beserta perubahannya. Aturan frekuensi dan pemeriksaan duplikasi di atas
+adalah kontrol aplikasi. Tidak ada asumsi bahwa HSIBS memiliki keuntungan
+atau program bonus yang sudah disahkan.
+
+### Migrasi 47 · Pengecualian Direktur untuk Lembur dan THR Keagamaan
+
+Jalankan [47_overtime_thr_director_exception.sql](47_overtime_thr_director_exception.sql)
+setelah 43–46 tersedia. Jika sudah menjalankan 45 dan 46 langsung setelah
+42, pasang [43_overtime.sql](43_overtime.sql) dan [44_thr.sql](44_thr.sql)
+terlebih dahulu jika belum ada. Tidak perlu mengulang 45 dan 46. Migrasi
+47 dapat diulang. Jika menjalankan ulang 43 atau 44, ulangi 47 setelahnya
+karena definisi RPC lama akan menggantikan perubahan di 47.
+
+1. Di **Lembur** atau **THR Keagamaan**, pilih periode dan muat ulang.
+   Buka **Menunggu Direktur → Tinjau usulan Anda → Setujui usulan sendiri**.
+   Periksa rincian, isi alasan dan pilih **Konfirmasi persetujuan sendiri**.
+   Usulan yang masih menunggu tetap bisa ditinjau.
+2. Mandat sama seperti migrasi 45–46. Tindakan `approve_self` memeriksa
+   pengusul, penerima, mandat aktif dan revisi. Pengusul tidak boleh
+   mengembalikan usulannya. Untuk penghasilan pribadi Direktur gunakan
+   mandat khusus migrasi 51. Jalur biasa tetap digunakan untuk usulan orang lain.
+3. Server menghitung ulang dari rincian tersimpan. Pemeriksaan batas jam
+   lintas periode, dasar upah, H-7, masa kerja dan kelayakan THR tetap
+   berlaku. Alasan persetujuan, identitas Direktur dan ID mandat ikut
+   tercatat dalam audit tanpa menimpa alasan koreksi.
+
+Uji lokal dengan `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs`.
+
+### Migrasi 46 · Pengecualian Direktur untuk tunjangan dan honorarium
+
+Jalankan [46_payroll_director_exception.sql](46_payroll_director_exception.sql)
+setelah 40–42 dan 45. Tidak memerlukan 43–44. Migrasi dapat diulang dan
+tidak memberikan mandat baru. Kombinasi mandat Direktur yang sudah aktif
+pada migrasi 45 kini juga berlaku di **Tunjangan Tetap**, **Tunjangan Tidak
+Tetap** dan **Honorarium & Penghasilan Tambahan**.
+
+1. Di modul terkait, muat ulang dan buka **Menunggu Direktur**. Pilih
+   **Tinjau usulan Anda**, periksa rincian, klik **Setujui usulan sendiri**,
+   isi alasan, lalu pilih **Konfirmasi persetujuan sendiri**. Usulan lama
+   yang masih menunggu dapat diproses jika data acuannya masih valid.
+2. Tindakan `approve_self` pada RPC masing-masing mengunci usulan dan
+   mandat, memeriksa pengusul, identitas penerima, cakupan cabang, revisi
+   dan perhitungan. Mandat yang dibutuhkan sama seperti migrasi 45.
+   Pengusul tidak dapat mengembalikan usulan sendiri. Untuk penghasilan
+   pribadi Direktur gunakan jalur terpisah di migrasi 50.
+3. Alasan khusus dan ID mandat disimpan pada keputusan dan ikut dalam
+   audit. Riwayat menandai persetujuan oleh pengusul. Alasan terlihat
+   bagi pemegang mandat keputusan atau akun yang menyetujui selama
+   memiliki akses nominal cabang. Alasan koreksi tetap disimpan terpisah.
+   Lihat migrasi 47 untuk Lembur dan THR Keagamaan.
+
+Uji lokal melalui `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs`.
+
+### Migrasi 45 · Persetujuan gaji pokok yang diajukan Direktur
+
+Jalankan [45_ssu_salary_exception.sql](45_ssu_salary_exception.sql)
+langsung setelah 42 atau sesudah 43–44. Migrasi dapat diulang dan tidak
+memberikan mandat baru. Migrasi 43 dan 44 tetap dapat dipasang belakangan.
+
+1. Periksa **Pengaturan Mandat → Pengecualian Direktur** dari migrasi 38.
+   Satu akun dengan `policy.manage`, `policy.decide` dan `policy.self_approve`
+   juga perlu `wage.decide`, `wage.nominal.read` dan `wage.draft` untuk
+   cabang usulan. Setelah migrasi 45, kombinasi mandat yang sudah aktif
+   tersebut juga berlaku bagi persetujuan khusus ini.
+2. Buka **Struktur & Skala Upah → Persetujuan Gaji Pokok**, muat ulang,
+   pilih **Tinjau usulan Anda**. Periksa nominal dan dasar upah, isi alasan,
+   pilih **Setujui usulan sendiri** dan konfirmasi. Usulan yang sudah
+   menunggu dapat dipakai selama acuannya masih sah.
+3. RPC `hris_ssu_approve_own_salary` mencatat alasan, aktor, waktu dan ID
+   mandat di `hris_ssu_salary_exceptions` dan audit. RPC penetapan lama
+   memeriksa kembali kebijakan, minimum, tunjangan dan histori. Kegagalan
+   membatalkan transaksi. Pengusul tetap tidak bisa mengembalikan usulan
+   sendiri. Untuk gaji pribadi Direktur lihat mandat terpisah di migrasi 49.
+   Lihat migrasi 46 untuk pengecualian pada tunjangan dan honorarium.
+
+### Migrasi 44 · THR Keagamaan
+
+Jalankan [44_thr.sql](44_thr.sql) setelah 43. Migrasi dapat diulang.
+Tidak ada tarif, kalender, agama, penerima atau keputusan bawaan.
+
+1. Gunakan komponen tahunan kategori `thr` di **Master Komponen Payroll**.
+   Prakisi **THR keagamaan** memakai metode aturan khusus. Semua komponen
+   kategori ini memakai perhitungan THR di server. Pilih versi aktif yang
+   berlaku pada hari raya.
+2. Buka **Payroll → THR Keagamaan**. Tahun mengikuti tanggal hari raya.
+   Pilih cabang dan pegawai. Pastikan hari raya yang sesuai atau kesepakatan
+   tertulis, tanggal resmi, dasar usulan dan rencana bayar penuh paling
+   lambat H-7 kalender. Jadwal setelah H-7 hanya dapat disimpan sebagai
+   draf untuk ditindaklanjuti. H-7 yang sudah lewat ditandai, tanpa
+   menyimpulkan apakah pegawai sudah dibayar. Rekap keputusan mengikuti
+   bulan rencana bayar, termasuk lintas tahun, untuk kejadian yang dipilih.
+3. Tanggal awal dari `kepegawaian.tanggal_awal_masuk` HIBRO harus
+   dikonfirmasi sebagai awal kerja berkelanjutan. Jika berbeda atau
+   kosong, cantumkan bukti. Periksa mutasi, masa kerja yang berlanjut
+   dan apakah THR sudah diterima dari pemberi kerja sebelumnya.
+   HRIS memblokir usulan ganda lintas kode dan cabang. Pilih kejadian
+   **Kedua** hanya jika hari raya yang sama jatuh dua kali pada tahun itu,
+   sesudah keputusan pertama dan dengan rujukan resmi. Pengelola perlu
+   mandat baca nominal di cabang keputusan pertama. Hari kedua dalam
+   satu perayaan tidak termasuk. TU dan Direktur memverifikasi kalender.
+4. PKWTT yang mengalami PHK oleh pemberi kerja sejak H-30 dalam tahun
+   yang sama memerlukan tanggal dan bukti PHK. PKWT berakhir sebelum
+   hari raya, kasus PHK lainnya dan masa kerja di bawah sebulan perlu
+   ditinjau terpisah. Tidak dibuat penetapan nol otomatis. Pegawai
+   nonaktif hanya muncul jika masih memiliki relasi cabang HIBRO dan
+   riwayat keputusan pokok HRIS yang beririsan dengan periode pemeriksaan.
+   Periksa terpisah pegawai yang tidak terjangkau daftar ini.
+5. Tanggal acuan untuk masa kerja dan keputusan upah bulanan adalah
+   hari raya atau tanggal PHK yang lebih awal. HRIS memakai pokok dan
+   tunjangan tetap disetujui di cabang itu, termasuk penetapan eksplisit
+   Rp0 bila tanpa tunjangan. Untuk harian lepas, masukkan rata-rata upah
+   12 bulan terakhir sebelum hari raya atau selama masa kerja bila lebih
+   singkat. Untuk satuan hasil gunakan rata-rata 12 bulan terakhir.
+   Riwayat satuan hasil kurang dari 12 bulan memerlukan tinjauan tersendiri.
+   TU memeriksa rekap, memasukkan rata-rata dan menyebutkan dokumen sumber.
+   Tidak ada pembacaan upah berjalan atau absensi HIBRO.
+6. **Hitung THR** memanggil server. Hak dasar untuk 12 bulan atau lebih
+   adalah satu bulan upah. Mulai satu bulan sampai sebelum 12 bulan,
+   HRIS menghitung masa kerja dalam bulan ÷ 12 × upah sebulan. Sebagai
+   asumsi perencanaan, hitung bulan kalender dari tanggal awal, gunakan
+   hari terakhir bila tanggal tersebut tidak ada, lalu tambahkan sisa
+   hari dibagi jarak hari menuju ulang bulan berikutnya. Pembulatan dua
+   desimal dilakukan di akhir. Metode pecahan bulan dan tanggal acuan
+   perlu dicocokkan dengan kebijakan HSIBS. Masukkan selisih positif
+   beserta dasar tertulis bila perjanjian, peraturan atau kebiasaan
+   lembaga lebih menguntungkan.
+7. Simpan draf atau ajukan. Direktur dapat mengembalikan dengan alasan
+   atau menetapkan. Koreksi memerlukan alasan dan menjaga riwayat.
+   Perubahan sumber setelah persetujuan memerlukan koreksi manual.
+   Nominal merupakan THR bruto. Penetapan tidak memproses pajak,
+   transfer, konfirmasi pembayaran atau THP.
+
+RPC `hris_thr_workspace` dan `hris_thr_action` memeriksa sesi dan mandat
+`wage.nominal.read` sesuai cabang, `wage.draft` untuk pengelola dan
+`wage.decide` untuk Direktur tanpa konflik kepentingan. Perhitungan
+diulang saat menyimpan, mengajukan dan menyetujui. Tabel, view dan
+fungsi internal ditutup dari akses langsung klien. Uji dengan `npm test`,
+`node tests/hris/ssu-db.mjs` dan `node tests/hris/payroll-components-browser.mjs`.
+
+Rujukan [UU 27/2026 Pasal 134 dan 310](https://jdih.kemnaker.go.id/peraturan/detail/3126),
+[PP 36/2021 Pasal 8–9](https://jdih.kemnaker.go.id/peraturan/baca_digital/1724)
+beserta perubahannya dan [Permenaker 6/2016 Pasal 2–8](https://jdih.kemnaker.go.id/peraturan/detail/1207/peraturan-menteri-ketenagakerjaan-nomor-6-tahun-2016).
+[SE THR 2026](https://jdih.kemnaker.go.id/asset/data_puu/2026senaker003.pdf)
+adalah panduan pelaksanaan tahun 2026. Periksa edaran tahun terkait,
+terutama sebelum memakai dasar rata-rata satuan hasil di tahun lain.
+
+### Migrasi 43 · Lembur
+
+Jalankan [43_overtime.sql](43_overtime.sql) setelah 42. Migrasi dapat diulang.
+Tidak ada tarif, mandat, penetapan atau contoh yang langsung diaktifkan.
+
+1. Di **Master Komponen Payroll**, gunakan contoh **Upah lembur** atau
+   komponen aktif kategori `overtime` per jam atau aturan khusus, bulanan
+   atau sekali bayar. Keduanya memakai rumus di bawah. Periksa tanggal
+   berlaku, syarat penerima dan ketentuan rangkap pada master.
+2. Buka **Payroll → Lembur**, pilih bulan hak dan cabang, lalu **Buat usulan**.
+   Gunakan untuk pegawai bulanan dengan pola umum 40 jam per minggu, mulai
+   28 Oktober 2026. Periksa jadwal, kelayakan dan bukti secara manual.
+   Tambahan JP, piket, jaga malam asrama atau kegiatan santri bisa termasuk
+   tugas rutin atau honor. TU perlu memeriksa hak dan mencegah pencatatan
+   ganda dengan komponen lain. Tidak ada penarikan jadwal atau absensi HIBRO.
+3. Pilih pola 5 atau 6 hari dan jenis hari berdasarkan jadwal pegawai.
+   Periksa kalender dan dasar kerja hari libur resmi sesuai Pasal 125.
+   Catat semua rentang lembur bersih berurutan dalam satu tanggal. Pisahkan
+   waktu istirahat dan pecah tugas lintas tanggal pada 24:00 / 00:00.
+   Isi tugas, rujukan perintah tertulis/digital dan bukti persetujuan
+   pegawai. HRIS menyimpan referensi, tanpa menerbitkan atau menandatangani
+   surat. Verifikasi jeda 30 menit setelah 4 jam kerja terus-menerus termasuk
+   jam normal. Periksa perlindungan kerja malam dan konsumsi minimal
+   1.400 kkal saat lembur mencapai 4 jam, tanpa penggantian uang.
+4. Upah satu jam memakai (pokok + tunjangan tetap) ÷ 173 dari keputusan
+   HRIS di cabang pada tanggal tugas. Tunjangan tetap Rp0 juga harus
+   disetujui. Tarif dihitung per menit dengan pembulatan ke dua desimal
+   sekali per tanggal. Pratinjau juga menampilkan tarif sejam yang dibulatkan.
+
+   | Jenis hari | Pengali |
+   | --- | --- |
+   | Kerja biasa | Jam pertama ×1,5 lalu ×2 |
+   | Istirahat atau libur, 5 hari | Jam 1–8 ×2, jam 9 ×3, jam 10–12 ×4 |
+   | Istirahat atau libur, 6 hari | Jam 1–7 ×2, jam 8 ×3, jam 9–11 ×4 |
+   | Libur resmi pada hari terpendek, 6 hari | Jam 1–5 ×2, jam 6 ×3, jam 7–9 ×4 |
+
+5. Pengajuan dan persetujuan memakai batas umum 4 jam per hari dan
+   18 jam per minggu. Senin–Minggu adalah pengelompokan teknis. Penjelasan
+   Pasal 116 ayat (1) huruf c mencakup hari istirahat dan libur, sedangkan
+   PP 35/2021 Pasal 26 ayat (2) mengecualikannya. Sebagai kontrol konservatif
+   atas rencana, HRIS memasukkan semua hari dalam batas umum. Simpan draf
+   untuk meninjau durasi berlebih tanpa memangkas estimasi. Jam di luar
+   jenjang tarif libur dan pekerjaan dengan aturan khusus memerlukan
+   penanganan tersendiri. Jangan gunakan batas ini untuk mengurangi hak
+   pembayaran atas kerja aktual.
+6. Server memeriksa tanggal ganda dan total minggu pegawai lintas cabang
+   dan bulan, termasuk usulan menunggu Direktur. Koreksi yang masih menunggu
+   dan keputusan lama dihitung dengan mengambil durasi mingguan terbesar
+   dari keduanya. Koreksi mengganti seluruh bulan di cabang itu setelah
+   disetujui. Pilih Rp0 secara eksplisit jika dipastikan tanpa lembur.
+   Riwayat menyimpan rincian dan versi rumus `uu27-2026-v1`. Perubahan
+   retroaktif dasar upah setelah persetujuan memerlukan koreksi manual.
+   Modul ini tidak menjalankan pembayaran atau menghitung THP.
+
+RPC `hris_overtime_workspace` dan `hris_overtime_action` memerlukan sesi
+terverifikasi dan `wage.nominal.read`. Pengelola perlu `wage.draft` sesuai
+cabang, Direktur perlu `wage.decide` dan bebas konflik. RLS aktif dan
+akses langsung klien ke tabel, view dan fungsi hitung ditutup. Jalankan
+`npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs` untuk uji lokal.
+
+Rujukan [UU 27/2026](https://jdih.kemnaker.go.id/peraturan/detail/3126)
+Pasal 114–118, 125, 310 dan 313 berikut penjelasan Pasal 116, serta
+[PP 35/2021](https://jdih.kemnaker.go.id/asset/data_puu/PP352021.pdf)
+Pasal 26, 28 dan 29 sepanjang masih sesuai.
+
+### Migrasi 42 · Honorarium & Penghasilan Tambahan
+
+Jalankan [42_honoraria.sql](42_honoraria.sql) setelah 41. Migrasi dapat
+diulang dan tidak menambahkan tarif, mandat atau penetapan contoh. Halaman
+**Payroll → Honorarium & Penghasilan Tambahan** menggunakan kategori master
+`honor`. Kode lama untuk honorarium tetap dapat digunakan. Lembur, bonus,
+THR dan tunjangan memiliki kategori terpisah.
+
+1. Pengelola memilih atau membuat komponen di Master Komponen Payroll.
+   Contoh prakisi meliputi kelebihan JP, guru pengganti, pembimbing dan
+   penguji tahfidz, kepanitiaan serta pendamping kegiatan santri. Periksa
+   metode, frekuensi, syarat dan izin rangkap sesuai kebijakan HSIBS.
+2. Pilih bulan hak dan cabang, cari pegawai lalu klik **Buat usulan**.
+   Setiap baris memerlukan komponen yang berlaku pada tanggal penugasan,
+   referensi kegiatan dan uraian tugas. Gunakan referensi konsisten di
+   semua cabang. Masukkan dasar penugasan dan tarif untuk paket bulan ini.
+   TU memeriksa bukti, syarat penerima, bagian tugas yang sudah dibayar
+   melalui komponen lain dan jumlah JP di luar beban reguler. HRIS tidak
+   menarik absensi atau jadwal HIBRO.
+3. Gunakan kuantitas × tarif untuk JP, jam, kegiatan, hari atau shift.
+   Persentase mengacu pada gaji pokok disetujui pada tanggal penugasan di
+   cabang tersebut. Nominal dan aturan khusus memakai hasil akhir dari
+   dokumen. Tiap baris dibulatkan ke dua desimal. Tidak ada penyalinan
+   otomatis ke bulan berikutnya. Konfirmasi Rp0 hanya jika tidak ada honor.
+4. Dalam satu bulan, satu pegawai tidak bisa memperoleh kode atau tugas
+   yang sama dua kali untuk referensi yang sama, termasuk lintas cabang.
+   Dua peran pada referensi yang sama memerlukan kode dan uraian tugas
+   berbeda dengan izin rangkap **Ya** pada kedua versi master. Untuk
+   kegiatan sekali bayar, pemeriksaan referensi juga mencakup bulan lain.
+   Kode tahunan hanya dapat disetujui sekali per pegawai per tahun kalender.
+5. Mandat `wage.nominal.read` diperlukan di cabang terkait. Pengusul juga
+   memerlukan `wage.draft`, pemutus memerlukan `wage.decide` tingkat lembaga.
+   **Menunggu Direktur** menampilkan paket usulan. Pengusul dan penerima
+   tidak dapat memutuskan melalui alur biasa. Lihat pengecualian pengusul
+   pada migrasi 46. Pengembalian dan koreksi memerlukan alasan.
+   Koreksi memuat seluruh rincian pengganti untuk pegawai, cabang dan bulan
+   tersebut. Keputusan sebelumnya berlaku sampai koreksi disetujui.
+6. **Penugasan disetujui** memuat rincian, subtotal dan pencarian kegiatan.
+   Klik nominal untuk membuka bukti dan versi komponen. **Riwayat** memuat
+   keputusan lama termasuk yang digantikan. Belum ada transfer, perhitungan
+   pajak, atau THP. Honor tidak mengubah pemeriksaan minimum SSU.
+
+RPC `hris_honor_workspace` dan `hris_honor_action` mengakses
+`hris_honoraria` sesuai mandat. Akses langsung klien ke tabel, view dan
+fungsi hitung internal ditutup. Uji lokal dengan `npm test`,
+`node tests/hris/ssu-db.mjs` dan `node tests/hris/payroll-components-browser.mjs`.
+Lihat [riset alur payroll](../../docs/RISET-PAYROLL-INDONESIA.md).
+
+### Migrasi 41 · Tunjangan Tidak Tetap
+
+Jalankan [41_variable_allowances.sql](41_variable_allowances.sql) setelah
+40. Skrip dapat diulang, tidak memberi mandat atau menambah tarif. Buka
+**Payroll → Tunjangan Tidak Tetap**. Modul ini memakai [riset payroll
+Indonesia](../../docs/RISET-PAYROLL-INDONESIA.md) untuk memisahkan data
+per bulan, komponen sekali bayar dan koreksi.
+
+1. Di Master Komponen Payroll, simpan komponen kategori **Tunjangan tidak
+   tetap**. Contoh prakisi tersedia untuk uang makan harian dan piket asrama.
+   Gunakan metode, syarat, frekuensi dan rujukan HSIBS yang sesuai.
+2. Pilih bulan hak dan cabang, cari pegawai lalu klik **Buat usulan**.
+   Isikan semua komponen untuk pegawai dan cabang itu pada bulan tersebut.
+   Tanggal acuan setiap baris harus di bulan hak dan memenuhi tanggal
+   berlaku versi master. Isikan rujukan untuk memeriksa kelayakan dan tarif.
+   Jumlah hari, jam, JP, shift atau kegiatan diisi di HRIS sebagai rencana.
+   Tidak ada penarikan data absensi atau jadwal dari HIBRO.
+3. Metode per unit memakai kuantitas × tarif. Persentase memakai pokok
+   yang sudah disetujui di cabang tersebut pada tanggal acuan. Perubahan
+   keputusan pokok sebelum persetujuan memerlukan pemeriksaan ulang.
+   Metode nominal dan aturan khusus memakai nominal akhir dari dokumen.
+   Setiap hasil dibulatkan ke dua desimal sebelum penjumlahan.
+4. Satu kode bulanan direkap sekali per pegawai lintas cabang dalam bulan
+   hak. Kode tahunan berlaku sekali per tahun kalender. Untuk sekali bayar,
+   bedakan kegiatan dengan referensi unik per pegawai dan kode, termasuk
+   lintas bulan. Server memeriksa usulan menunggu dan keputusan berlaku.
+   Angka belum diisi tidak dianggap nol. Konfirmasi Rp0 secara eksplisit
+   bila seluruh tunjangan tidak tetap bulan tersebut nihil.
+5. Gunakan **Simpan draf** atau **Ajukan ke Direktur**. Mandat
+   `wage.nominal.read` diperlukan pada cabang terkait, ditambah `wage.draft`
+   untuk pengusul atau `wage.decide` lembaga untuk pemutus. Pemutus membuka
+   **Menunggu Direktur**, memeriksa rincian lalu menyetujui atau mengembalikan
+   dengan alasan. Pengusul dan penerima tidak dapat memutuskan melalui
+   alur biasa. Lihat pengecualian pengusul pada migrasi 46.
+6. Subtotal hanya memakai keputusan yang disetujui sesuai filter. Bulan lalu
+   menjadi pembanding tanpa menyalin kuantitas dan tarif. **Koreksi** harus
+   memuat alasan dan seluruh rincian pengganti. Keputusan lama tetap berlaku
+   sampai koreksi disetujui, lalu ditandai **Digantikan** dalam riwayat.
+
+RPC `hris_variable_workspace` dan `hris_variable_action` membaca dan menyimpan
+data bulanan. Tabel `hris_variable_allowances` dan view internal tertutup dari
+akses langsung browser. Uji lokal dengan `node tests/hris/ssu-db.mjs`,
+`node tests/hris/payroll-components-browser.mjs` dan `npm test`. Penetapan
+tidak memengaruhi pemeriksaan minimum atau porsi pokok SSU, tidak menghitung
+THP dan tidak melakukan pembayaran.
+
+### Migrasi 40 · Tunjangan Tetap
+
+Jalankan [40_fixed_allowances.sql](40_fixed_allowances.sql) setelah 39
+dan rangkaian SSU sampai 38. Skrip dapat diulang. Migrasi mengganti fungsi
+pemeriksaan komponen dari 36 dan pembacaan data SSU dari 30. Bila kedua
+migrasi lama tersebut dijalankan ulang, terapkan kembali 40 di akhir.
+Tidak ada perubahan master atau pemberian mandat otomatis.
+
+1. Di **Payroll → Master Komponen Payroll**, pengelola menyiapkan komponen
+   kategori Tunjangan tetap. Versi terakhir harus tersedia, belum diarsipkan
+   dan sudah berlaku pada tanggal usulan. Perubahan master tidak mengubah
+   rincian pada penetapan yang telah disahkan.
+2. Di **Payroll → Tunjangan Tetap**, pilih cabang dan tanggal acuan, cari
+   pegawai, lalu **Buat usulan**. Satu usulan memuat seluruh komponen tetap
+   bulanan pegawai. Periksa syarat penerima dan rujukan dari master.
+   Masukkan nominal akhir setiap komponen, termasuk bila metode master
+   persentase atau aturan khusus. Kelayakan dan rumus khusus belum dihitung
+   otomatis. Cantumkan dasar penetapan. Untuk Rp0, centang konfirmasi
+   tanpa tunjangan. Simpan draf atau ajukan kepada Direktur.
+3. Mandat `wage.nominal.read` wajib di cabang terkait. Penyusunan juga
+   membutuhkan `wage.draft` pada cabang tersebut. Direktur dengan
+   `wage.decide` tingkat lembaga dan akses nominal cabang meninjau di
+   **Menunggu Direktur**. Pengusul dan penerima tidak dapat memutuskan
+   melalui alur biasa. Lihat pengecualian pengusul pada migrasi 46.
+   Pengembalian memerlukan alasan.
+4. Setiap revisi berlaku setelah awal penetapan terakhir dan mengakhiri
+   keputusan sebelumnya sehari sebelum tanggal baru. Persetujuan mencatat
+   total per pegawai hanya sekali. Jika pokok sudah disetujui, pengajuan
+   dan persetujuan memeriksa minimum dan porsi pokok pada setiap awal
+   periode yang beririsan. Jika belum ada pokok, pemeriksaan dilakukan
+   ketika pokok diajukan dan disetujui. Pengesahan tetap terpisah.
+5. Buka **Struktur & Skala Upah → Data pegawai → Gaji pokok**. Form
+   memuat keputusan cabang itu sesuai tanggal mulai berlaku. Total,
+   rincian dan rujukan bersifat hanya baca. Tanpa keputusan yang berlaku,
+   deklarasi manual tetap tersedia sebagai bukti verifikasi saja.
+   Buka kembali form setelah menyetujui tunjangan dari tab lain.
+
+RPC `hris_fixed_workspace`, `hris_fixed_action` dan `hris_ssu_salary_form`
+memeriksa sesi dan mandat di server. Tabel dan view internal tidak dapat
+dibaca langsung oleh klien. Simpan keputusan di `hris_fixed_allowances`.
+View `hris_fixed_approved` juga membaca penetapan lama bertipe
+`fixed_allowance`. Gunakan `node tests/hris/ssu-db.mjs` untuk uji lokal
+dan `node tests/hris/payroll-components-browser.mjs` untuk tampilan tiruan.
+
+### Migrasi 39 · Master Komponen Payroll
+
+Jalankan [39_payroll_components.sql](39_payroll_components.sql) setelah 38
+di schema HRIS. Skrip dapat dijalankan ulang. Migrasi menggunakan pemeriksaan
+sesi dan mandat HRIS serta trigger audit yang sudah ada. Tidak ada pemberian
+mandat otomatis maupun pengisian katalog contoh.
+
+Di **Payroll → Master Komponen Payroll** (`/dashboard/master-komponen-payroll`),
+gunakan mandat tingkat lembaga yang juga dipakai SSU. Pemegang `policy.read`
+dapat membaca katalog dan riwayat melalui `hris_payroll_catalog()`.
+Pemegang `policy.manage` juga dapat menyimpan, mengarsipkan dan memulihkan
+lewat `hris_save_payroll_component`. Pemberian mandat ini sekaligus memberi
+akses kebijakan SSU. Jangan memberikannya untuk akses nominal pegawai.
+
+- Kode bersifat permanen dan unik untuk seluruh lembaga, termasuk arsip.
+  Setiap perubahan menambah satu versi. RPC menolak nomor revisi lama.
+  Bila ada konflik, muat ulang daftar dan periksa versi terbaru sebelum mengubah.
+- **Tambah komponen** menyediakan contoh yang dapat disunting. Periksa klasifikasi,
+  kriteria penerima, frekuensi, cara hitung dan sumber kebijakan sebelum menyimpan.
+  Jangan masukkan data pribadi, tarif, atau nominal di kolom teks.
+- Status **Perlu ditinjau** menandai aturan yang belum diputuskan. Tanggal
+  berlaku mengacu pada dokumen kebijakan. Katalog selalu menunjukkan revisi
+  terakhir. Perubahan tidak menjadwalkan pembayaran atau menetapkan hak.
+  Definisi tunjangan tetap tidak menggantikan bukti verifikasi gaji pokok SSU.
+- Verifikasi lokal menggunakan `node tests/hris/ssu-db.mjs` (PGlite) serta
+  `node tests/hris/payroll-components-browser.mjs` (Chrome dengan RPC tiruan).
+  Rujukan desain ada di [riset payroll](../../docs/RISET-PAYROLL-INDONESIA.md).
+
 ### Migrasi 38 · Pengecualian Direktur untuk kebijakan SSU
 
 Pasang [38_ssu_director_exception.sql](38_ssu_director_exception.sql) sekali
@@ -244,7 +1232,7 @@ atau menjalankan SQL untuk setiap aktivasi atau pencabutan.
 1. Pemegang `access.manage` tingkat lembaga membuka **Pengaturan Mandat** dan
    memilih akun Direktur. Centang **Kelola Struktur & Skala Upah** (`policy.manage`)
    dan **Pengesahan kebijakan SSU Direktur** (`policy.decide`) jika belum aktif.
-2. Centang **Pengecualian Direktur — sahkan usulan kebijakan SSU sendiri**
+2. Centang **Pengecualian Direktur**
    (`policy.self_approve`). Klik **Simpan perubahan**, periksa akun penerima dan
    konfirmasi. Ketiganya dapat disimpan sekaligus. Hanya satu akun dapat
    memegang pengecualian ini. Pengelola mandat dapat menunjuk akunnya sendiri.
@@ -263,8 +1251,8 @@ atau menjalankan SQL untuk setiap aktivasi atau pencabutan.
    mandat dasar juga mencabut pengecualian. Keputusan terdahulu tetap tercatat.
    Sebelum menunjuk Direktur baru, simpan pencabutan pada akun sebelumnya.
 
-Pengecualian hanya untuk mengesahkan kebijakan SSU. Pengaju tetap tidak dapat
-mengembalikan usulan sendiri. Aturan konflik kepentingan gaji individu tetap berlaku.
+Migrasi 38 sendiri berlaku untuk kebijakan SSU. Lihat migrasi 45 untuk
+perluasan pada gaji pegawai lain dengan pemeriksaan mandat gaji.
 
 ### Migrasi 37 · Satu input UMK
 
@@ -824,8 +1812,7 @@ lembaga dan `wage.nominal.read` untuk cabang yang ditangani.
 
 - Tabel tandingan pegawai/santri. Master tetap HIBRO.
 - Angka rasio, UMK, jam, shift, dan bobot yang di-hardcode. Semua parameter.
-- RPC pengelolaan tunjangan,
-  `hris_calculate_staffing_scenario`, dan `hris_get_budget_projection`.
+- RPC `hris_calculate_staffing_scenario` dan `hris_get_budget_projection`.
   Proyeksi guru dihitung dengan mesin JS dan disimpan lewat
   `hris_save_teacher_projection`.
 - Integrasi `pengajuan_cuti`: Q13 hanya mengidentifikasi tabel. Kapasitas

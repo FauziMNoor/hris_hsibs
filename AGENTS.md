@@ -116,6 +116,205 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ## 6. Status pekerjaan
 
+### Status terkini · pemasangan dan pekerjaan lanjutan
+
+Pengguna mengonfirmasi seluruh SQL hingga **42** serta **45, 46, 47, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58 dan 59** sudah dijalankan.
+Status ini menggantikan catatan instalasi lama di bawah. Pengujian agen
+menggunakan database lokal, tanpa mengubah Supabase produksi.
+
+- [x] Tersedia hingga 42 — Master Komponen Payroll, Tunjangan Tetap,
+      Tunjangan Tidak Tetap serta Honorarium & Penghasilan Tambahan.
+- [x] Lembur (43) dan THR Keagamaan (44) sudah dibuat dan diuji lokal.
+      Keduanya menjadi prasyarat migrasi 47 yang dilaporkan sudah dijalankan.
+- [x] Pengguna sudah menjalankan `db/hris/45_ssu_salary_exception.sql`
+      untuk Persetujuan Gaji Pokok setelah 42, tanpa 43–44.
+      Di `/dashboard/struktur-upah?tab=approval`, Direktur dengan mandat
+      pengecualian 38 dan mandat gaji terkait boleh menyetujui usulan
+      sendiri untuk pegawai lain. Alasan wajib, diaudit. Gaji pribadi
+      memerlukan migrasi 49. Pengusul tidak bisa mengembalikan
+      usulan sendiri.
+- [x] Pengguna sudah menjalankan `db/hris/46_payroll_director_exception.sql` setelah 45.
+      Tunjangan Tetap, Tunjangan Tidak Tetap dan Honorarium memakai
+      pengecualian Direktur yang sama untuk pegawai lain, dengan alasan,
+      konfirmasi dan audit. RPC memakai tindakan `approve_self` terpisah.
+- [x] Pengguna sudah menjalankan `db/hris/47_overtime_thr_director_exception.sql`.
+      Urutan 42 → 45 → 46 → 43 → 44 → 47
+      sudah diuji lokal. Lembur dan THR Keagamaan memakai pengecualian
+      Direktur yang sama. Alasan persetujuan dan alasan koreksi terpisah.
+      Penghasilan pribadi memerlukan mandat terpisah di 51. Persetujuan
+      khusus tetap memeriksa data sumber, batas lembur dan jadwal THR.
+- [x] Pengguna sudah menjalankan `db/hris/49_ssu_personal_salary.sql` setelah 45, independen
+      dari 48. Sudah diuji lokal. Mandat lembaga `wage.personal_approve`
+      harus dicentang terpisah untuk akun Direktur yang juga menjadi
+      pengusul dan penerima gaji pokok. Wajib alasan, konfirmasi dan audit.
+      Mandat terikat akun dan pegawai aktif. Tidak berlaku untuk komponen lain.
+- [x] Pengguna sudah menjalankan `db/hris/50_personal_payroll.sql` setelah 46 dan 49, independen
+      dari 48. Tiga mandat terpisah untuk Direktur yang mengajukan dan
+      menerima sendiri Tunjangan Tetap, Tunjangan Tidak Tetap atau Honorarium.
+      Tindakan `approve_personal` memeriksa mandat komponen, akun aktif, cabang,
+      revisi dan alasan. Uji lokal database serta browser desktop dan HP lulus.
+      Jangan jalankan ulang 49 setelah 50 karena cakupan mandat sudah diperluas.
+- [x] Pengguna sudah menjalankan `db/hris/51_personal_overtime_thr.sql` setelah 47 dan 50.
+      Dua mandat terpisah `wage.personal_overtime` dan `wage.personal_thr`
+      untuk usulan pribadi Direktur. Tidak memerlukan 48. Pemeriksaan
+      sumber, alasan, revisi, mandat dan audit tetap wajib. Jangan ulangi
+      49 atau 50 setelah 51 karena batasan lama tidak mengenal mandat baru.
+- [x] `db/hris/48_incentives_bonuses.sql` merupakan prasyarat 52 yang dilaporkan sudah dijalankan. Modul
+      `/dashboard/master-komponen-payroll?tab=insentif-bonus` dibuat dan
+      diuji lokal. Master kategori `bonus`, pilihan insentif atau bonus
+      per baris, periode penilaian, bukti, bulan hak, koreksi dan rekap.
+      Direktur dapat menyetujui usulannya untuk pegawai lain lewat
+      `approve_self` dengan mandat, alasan dan audit yang sama dengan 46.
+      Tidak mengimpor OKR. TU memeriksa kebijakan serta bukti kelayakan
+      dan dasar keuntungan. Lihat `db/hris/README.md`.
+- [x] Pengguna sudah menjalankan `db/hris/52_personal_bonus.sql` setelah 48 dan 51.
+      Mandat terpisah `wage.personal_bonus` berlaku untuk satu usulan
+      Insentif & Bonus per pegawai, cabang dan bulan. Direktur harus
+      sekaligus pengusul dan penerima. Konfirmasi, alasan dan audit wajib.
+      Jangan ulangi 49–51 setelah 52 karena batasan lama tidak mencakup
+      mandat baru ini.
+- [x] Pengguna sudah menjalankan `db/hris/53_payroll_adjustments.sql` setelah 52. Modul
+      **Prorata, Rapel & Koreksi** di `/dashboard/master-komponen-payroll?tab=prorata-rapel-koreksi`
+      sudah dibuat dan diuji lokal. Selisih dari keputusan asal disetujui
+      per pegawai, cabang dan bulan rencana. Prorata kalender atau hari kerja
+      sesuai dokumen TU, dengan versi master asal atau pokok SSU. Mandat
+      `wage.personal_adjustment` untuk Direktur yang mengajukan dan menerima
+      sendiri memerlukan konfirmasi, alasan dan audit. Jangan ulangi 49–52
+      setelah 53. Lihat `db/hris/README.md` untuk cakupan dan batasan.
+- [x] Pengguna sudah menjalankan `db/hris/54_bpjs.sql` setelah 53. BPJS Kesehatan dan
+      BPJS Ketenagakerjaan memakai dua tab Payroll dan dua mandat pribadi
+      `wage.personal_health` dan `wage.personal_employment`. Jangan ulangi
+      49–53 setelah 54. Uji PGlite dan browser tiruan desktop dan HP lulus.
+      Master memakai delapan kode contoh yang perlu disimpan sesuai program.
+      PPU bulanan standar, tanggal acuan, gaji pokok dan tunjangan tetap
+      disetujui, batas bawah JKN dari wilayah SSU. TU memverifikasi
+      kepesertaan, dasar BPJS, risiko JKK dan plafon JP sesuai edaran.
+      Porsi pegawai dan lembaga terpisah. Lihat `db/hris/README.md`.
+- [x] Pengguna sudah menjalankan `db/hris/55_tax_pph21.sql` setelah 54. Profil Pajak dan
+      PPh 21 memakai tab `profil-pajak` dan `pph-21` di Payroll. Mandat
+      terpisah `wage.personal_tax_profile` dan `wage.personal_pph21`.
+      Jangan ulangi 49–54 setelah 55. Master `PPH21` dan `T_PAJAK`
+      untuk tunjangan. Profil tahunan, saldo awal, TER A–C, BPJS, tunjangan
+      nominal atau gross-up dan rekonsiliasi masa terakhir. Pegawai tetap
+      aktif dalam negeri, satu pemberi kerja, satu cabang pajak. PGlite dan
+      browser lokal lulus. Batasan lengkap ada di `db/hris/README.md`.
+
+- [x] Pengguna sudah menjalankan `db/hris/56_deductions.sql` setelah 55. Payroll → Potongan Lain
+      (`?tab=potongan-lain`) mencakup kasbon, angsuran, koperasi dan titipan.
+      Keputusan bulanan, saldo lanjutan, kuasa dan mandat pribadi Direktur
+      `wage.personal_deduction`. Jangan ulangi 49–55 setelah 56.
+      Batasan dan prosedur TU di `db/hris/README.md`.
+
+- [x] Pengguna sudah menjalankan `db/hris/57_reimbursements.sql` setelah 56. Payroll →
+      Penggantian Biaya Dinas (`?tab=penggantian-biaya-dinas`).
+      Master `refund`, register bukti unik, panjar dan rekap di luar THP
+      per pegawai, cabang dan bulan. Persetujuan pribadi Direktur dengan
+      `wage.personal_refund`. Jangan ulangi 49–56 setelah 57.
+      Lihat prosedur dan batasan di `db/hris/README.md`.
+
+- [x] Pengguna sudah menjalankan `db/hris/58_non_cash_benefits.sql` setelah 57. Payroll →
+      Fasilitas & Manfaat Nonkas (`?tab=fasilitas-nonkas`). Master
+      `benefit`, natura, kenikmatan individual dan bersama, biaya lembaga
+      terpisah dari THP. Bagian kena pajak yang diverifikasi TU masuk
+      sumber PPh 21. Mandat pribadi Direktur `wage.personal_benefit`.
+      Jangan ulangi 49–57 setelah 58. Lihat `db/hris/README.md`.
+
+- [x] Pengguna sudah menjalankan `db/hris/59_payroll_periods.sql` setelah 58. Payroll →
+      Periode Rencana Payroll (`?tab=periode-payroll`). Jadwal cabang
+      berversi, validasi 15 kelompok per pegawai per bulan, mandat
+      `wage.personal_period`. Persetujuan menyimpan pemeriksaan sumber.
+      Periksa ulang saat sumber atau jadwal berubah. Jangan mengulang
+      migrasi 49–58 setelah 59. Lihat `db/hris/README.md`.
+
+- [ ] Pasang `db/hris/60_thp_projections.sql` setelah 59. Payroll →
+      Proyeksi Take Home Pay (`?tab=proyeksi-thp`). Perhitungan server
+      dari 15 kelompok validasi aktif, selisih bulan sebelumnya,
+      persetujuan dan koreksi per pegawai, mandat `wage.personal_thp`.
+      Jangan ulangi 49–59 setelah 60. Lihat `db/hris/README.md`.
+
+### Modul Payroll yang belum dibuat · rencana setelah ini
+
+Daftar mengacu pada `docs/RANCANGAN-KOMPONEN-THP.md` dan
+`docs/RISET-PAYROLL-INDONESIA.md`. Urutan berikut merupakan usulan.
+
+- [ ] Penguncian akhir periode THP dan cetak rincian proyeksi.
+- [ ] Rekap anggaran biaya lembaga per cabang dan laporan rincian proyeksi.
+
+Ruang lingkup saat ini tetap perencanaan HRIS. Pembayaran aktual dan
+transfer tidak termasuk dalam daftar implementasi ini.
+
+### Payroll · THR Keagamaan
+
+- [x] `/dashboard/master-komponen-payroll?tab=thr` memakai migrasi 44
+      setelah 43. Master tahunan `thr`, kalender manual, H-7, pemeriksaan
+      masa kerja HIBRO, prorata dan upah bulanan disetujui atau rata-rata
+      berdokumen. Satu hak lintas cabang per kejadian, dengan pengecualian
+      hari raya sama yang berulang dalam setahun. Keputusan Direktur dan
+      koreksi berversi. Rekap berdasarkan bulan rencana bayar, tanpa
+      transfer. Lihat asumsi pecahan bulan, PHK, cakupan pegawai nonaktif
+      dan rujukan tahunan di `db/hris/README.md`. Verifikasi lokal memakai
+      PGlite dan browser tiruan. Migrasi 44 belum dipasang oleh agen.
+
+### Payroll · Lembur
+
+- [x] `/dashboard/master-komponen-payroll?tab=lembur` memakai migrasi
+      43 setelah 42. Master kategori `overtime`, pokok dan tunjangan tetap
+      disetujui per tanggal, rujukan perintah dan persetujuan, jam bersih,
+      jenjang tarif 5/6 hari, kontrol batas umum lintas bulan dan cabang,
+      koreksi berversi serta keputusan Direktur. Khusus rencana pegawai
+      bulanan sejak 28 Oktober 2026. TU memeriksa jadwal dan hak secara
+      manual. Periksa asumsi batas hari libur dan Senin–Minggu di
+      `db/hris/README.md`. Uji unit, PGlite dan browser tiruan lokal.
+      Migrasi 43 belum dipasang di Supabase oleh agen.
+
+### Payroll · Honorarium & Penghasilan Tambahan
+
+- [x] `/dashboard/master-komponen-payroll?tab=honorarium` memakai migrasi
+      42 setelah 41. Kategori master `honor` dengan referensi kegiatan,
+      uraian tugas, tanggal, volume dan tarif. Rangkapan untuk referensi
+      yang sama diperiksa di server termasuk lintas cabang. Mandat nominal,
+      draf, keputusan Direktur, koreksi berversi dan rekap penugasan. TU
+      memeriksa beban reguler serta bukti tugas. Tidak menghitung THP atau
+      menjalankan pembayaran. Uji unit, PGlite dan browser lokal lulus.
+      Migrasi 42 sudah dijalankan menurut pengguna. Lihat
+      `db/hris/README.md` untuk prosedur dan batasan.
+
+### Payroll · Tunjangan Tidak Tetap
+
+- [x] **Payroll → Tunjangan Tidak Tetap** di
+      `/dashboard/master-komponen-payroll?tab=tunjangan-tidak-tetap`.
+      Migrasi 41 setelah 40. Pengajuan per pegawai, cabang dan bulan hak
+      memakai versi komponen `variable`, kuantitas × tarif, persentase
+      pokok disetujui, atau nominal akhir sesuai bukti. Rp0 eksplisit,
+      perbandingan bulan lalu, revisi dengan alasan dan keputusan Direktur
+      terpisah dari pemeriksaan SSU. Mandat sama dengan tunjangan tetap.
+      Uji browser tiruan, PGlite dan unit lokal lulus. Migrasi 41 sudah
+      dijalankan menurut pengguna. Lihat `db/hris/README.md`.
+
+### Payroll · Tunjangan Tetap
+
+- [x] `/dashboard/master-komponen-payroll?tab=tunjangan-tetap` memakai
+      migrasi 40 setelah 39. Satu paket lengkap per pegawai dengan tanggal,
+      bukti, versi komponen tetap dan nominal akhir per baris. Draf,
+      pengajuan, persetujuan atau pengembalian Direktur dan histori memakai
+      mandat nominal, draf dan penetapan yang sama dengan Gaji Pokok.
+      Keputusan Rp0 memerlukan konfirmasi. Form SSU dan proyeksi membaca
+      keputusan berlaku. Deklarasi manual hanya untuk verifikasi jika
+      belum ada keputusan. Rumus persentase dan syarat penerima masih
+      diperiksa manual. Uji PGlite dan browser tiruan lulus. Migrasi 40
+      sudah dijalankan menurut pengguna. Lihat `db/hris/README.md`.
+
+### Payroll · Master Komponen
+
+- [x] Katalog lembaga di `/dashboard/master-komponen-payroll` melalui
+      **Payroll → Master Komponen Payroll**. Migrasi 39 setelah 38, memakai
+      mandat lembaga `policy.read` dan `policy.manage` yang juga membuka
+      kebijakan SSU. Definisi per kode berversi, arsip, pemulihan dan audit.
+      Contoh hanya untuk prakisi. Penetapan tunjangan tetap tersedia
+      sesudah migrasi 40. Hitung THP belum termasuk. Uji lokal PGlite dan browser
+      dengan data tiruan lulus. Migrasi 39 sudah dijalankan menurut pengguna.
+      Panduan di `db/hris/README.md` dan `docs/RISET-PAYROLL-INDONESIA.md`.
+
 ### SSU · Input UMK terpadu
 
 - [x] Panel minimum terpisah dihapus. Isian UMK resmi dan simulasi ada di
@@ -123,8 +322,7 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
       Migrasi 37 setelah 36 menambahkan RPC transaksional untuk menyimpan draf
       dan wilayah yang dicentang dengan sumber SK serta pemeriksaan revisi.
       Simulasi dan skenario tanpa centang tidak mengubah UMK resmi.
-      Pengguna mengonfirmasi pemasangan migrasi 36. Migrasi 37 diuji lokal,
-      pemasangan di Supabase belum dikonfirmasi.
+      Pengguna mengonfirmasi pemasangan migrasi 36 dan 37.
 
 ### SSU · Migrasi 36 dan verifikasi lokal
 
