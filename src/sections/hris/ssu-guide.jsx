@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Box, Link, Alert, Stack, Button, Divider, Typography } from '@mui/material';
+import { Box, Tab, Link, Tabs, Card, Alert, Stack, Button, Divider, Typography } from '@mui/material';
 
 import { wageSections } from 'src/routes/dashboard-sections';
 
@@ -277,90 +277,145 @@ function Workflow({ steps, start, go }) {
   );
 }
 
-export function Guide({ d, go }) {
+const guideTabs = [
+  { id: 'alur', label: 'Alur kerja SSU' },
+  { id: 'gaji', label: 'Penetapan gaji pokok' },
+  { id: 'hitung', label: 'Cara menghitung & membaca hasil' },
+  { id: 'hukum', label: 'Dasar hukum & rujukan' },
+];
+
+function GuidePanel({ id, active, children }) {
   return (
-    <>
-      <Panel
-        title="Alur kerja SSU · Dari parameter sampai kebijakan aktif"
-        subtitle="Ikuti langkah 1–6 untuk menyusun atau merevisi skala. Jika versi yang diperlukan sudah aktif, langsung ke langkah 7 untuk mengajukan gaji."
-      >
-        <Stack spacing={2.5}>
-          <Alert severity="info">
-            Penyusun memerlukan mandat policy.manage untuk menyimpan dan mengajukan skenario. Jika
-            hanya tersedia Terapkan sementara, perubahan berlaku lokal. Hubungi pengelola mandat
-            untuk akses simpan.
-          </Alert>
-          <Workflow steps={policySteps} start={1} go={go} />
-          <Box sx={{ p: 2, bgcolor: 'background.neutral', borderRadius: 1.5 }}>
-            <Typography variant="subtitle1">Kapan skala siap digunakan?</Typography>
-            <Typography variant="body2">
-              Setelah versi yang dipilih tampil sebagai Kebijakan aktif dan tanggal berlakunya
-              tercapai, HRIS dapat menggunakannya untuk menghitung rekomendasi. Pengesahan skala
-              tidak otomatis mengubah gaji pegawai.
-            </Typography>
-          </Box>
-        </Stack>
-      </Panel>
-      <Panel
-        title="Lanjutan · Penetapan gaji pokok per pegawai"
-        subtitle="Kedua pihak memerlukan akses nominal sesuai cabang. Pengusul memerlukan wage.draft dan pemutus memerlukan wage.decide."
-      >
-        <Workflow steps={salarySteps} start={7} go={go} />
-      </Panel>
-      <Alert severity="info">
-        Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan internal.
-        HRIS tidak menjalankan payroll. Honor per jam pelajaran, paruh waktu dan tugas tambahan
-        perlu diperiksa terpisah.
-      </Alert>
-      <Panel title="Cara menghitung dan membaca hasil">
-        <Stack spacing={2} divider={<Divider />}>
-          {methods.map(([title, formula, detail], i) => (
-            <Stack spacing={0.75} key={title}>
-              <Typography variant="subtitle1" component="h3">
-                {i + 1}. {title}
-              </Typography>
-              <Typography
-                variant="body2"
-                sx={{
-                  fontWeight: 600,
-                  color: 'primary.dark',
-                  bgcolor: 'primary.lighter',
-                  px: 1.5,
-                  py: 1,
-                  borderRadius: 1,
-                }}
-              >
-                {formula}
-              </Typography>
-              <Typography variant="body2">{detail}</Typography>
-            </Stack>
+    <Box
+      role="tabpanel"
+      hidden={!active}
+      id={`ssu-guide-panel-${id}`}
+      aria-labelledby={`ssu-guide-tab-${id}`}
+      sx={{
+        display: active ? 'block' : 'none',
+        minWidth: 0,
+        '@media print': { display: 'block' },
+      }}
+    >
+      <Stack spacing={2.5}>{children}</Stack>
+    </Box>
+  );
+}
+
+export function Guide({ d, go }) {
+  const [tab, setTab] = useState('alur');
+  return (
+    <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+      <Card sx={{ '@media print': { display: 'none' } }}>
+        <Tabs
+          value={tab}
+          onChange={(_, value) => setTab(value)}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          aria-label="Bagian panduan SSU"
+          sx={{ px: { xs: 1, sm: 2 } }}
+        >
+          {guideTabs.map(({ id, label }) => (
+            <Tab
+              key={id}
+              value={id}
+              label={label}
+              id={`ssu-guide-tab-${id}`}
+              aria-controls={`ssu-guide-panel-${id}`}
+            />
           ))}
-        </Stack>
-      </Panel>
-      {d.source.canRead && <Walkthrough d={d} />}
-      <Panel
-        title="Dasar hukum dan rujukan metode"
-        subtitle="Tautan membuka dokumen resmi di tab baru. Periksa perubahan aturan dan keputusan upah wilayah sebelum menetapkan nominal."
-      >
-        <Stack spacing={1.5} divider={<Divider />}>
-          {sources.map(([label, url, detail]) => (
-            <Box key={url}>
-              <Link
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                underline="always"
-                variant="subtitle2"
-              >
-                {label}
-              </Link>
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                {detail}
+        </Tabs>
+      </Card>
+      <GuidePanel id="alur" active={tab === 'alur'}>
+        <Panel
+          title="Alur kerja SSU · Dari parameter sampai kebijakan aktif"
+          subtitle="Ikuti langkah 1–6 untuk menyusun atau merevisi skala. Jika versi yang diperlukan sudah aktif, langsung ke langkah 7 untuk mengajukan gaji."
+        >
+          <Stack spacing={2.5}>
+            <Alert severity="info">
+              Penyusun memerlukan mandat policy.manage untuk menyimpan dan mengajukan skenario.
+              Jika hanya tersedia Terapkan sementara, perubahan berlaku lokal. Hubungi pengelola
+              mandat untuk akses simpan.
+            </Alert>
+            <Workflow steps={policySteps} start={1} go={go} />
+            <Box sx={{ p: 2, bgcolor: 'background.neutral', borderRadius: 1.5 }}>
+              <Typography variant="subtitle1">Kapan skala siap digunakan?</Typography>
+              <Typography variant="body2">
+                Setelah versi yang dipilih tampil sebagai Kebijakan aktif dan tanggal berlakunya
+                tercapai, HRIS dapat menggunakannya untuk menghitung rekomendasi. Pengesahan skala
+                tidak otomatis mengubah gaji pegawai.
               </Typography>
             </Box>
-          ))}
-        </Stack>
-      </Panel>
-    </>
+          </Stack>
+        </Panel>
+      </GuidePanel>
+      <GuidePanel id="gaji" active={tab === 'gaji'}>
+        <Panel
+          title="Lanjutan · Penetapan gaji pokok per pegawai"
+          subtitle="Kedua pihak memerlukan akses nominal sesuai cabang. Pengusul memerlukan wage.draft dan pemutus memerlukan wage.decide."
+        >
+          <Workflow steps={salarySteps} start={7} go={go} />
+        </Panel>
+        <Alert severity="info">
+          Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan
+          internal. HRIS tidak menjalankan payroll. Honor per jam pelajaran, paruh waktu dan tugas
+          tambahan perlu diperiksa terpisah.
+        </Alert>
+      </GuidePanel>
+      <GuidePanel id="hitung" active={tab === 'hitung'}>
+        <Panel title="Cara menghitung dan membaca hasil">
+          <Stack spacing={2} divider={<Divider />}>
+            {methods.map(([title, formula, detail], i) => (
+              <Stack spacing={0.75} key={title}>
+                <Typography variant="subtitle1" component="h3">
+                  {i + 1}. {title}
+                </Typography>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 600,
+                    color: 'primary.dark',
+                    bgcolor: 'primary.lighter',
+                    px: 1.5,
+                    py: 1,
+                    borderRadius: 1,
+                  }}
+                >
+                  {formula}
+                </Typography>
+                <Typography variant="body2">{detail}</Typography>
+              </Stack>
+            ))}
+          </Stack>
+        </Panel>
+        {d.source.canRead && <Walkthrough d={d} />}
+      </GuidePanel>
+      <GuidePanel id="hukum" active={tab === 'hukum'}>
+        <Panel
+          title="Dasar hukum dan rujukan metode"
+          subtitle="Tautan membuka dokumen resmi di tab baru. Periksa perubahan aturan dan keputusan upah wilayah sebelum menetapkan nominal."
+        >
+          <Stack spacing={1.5} divider={<Divider />}>
+            {sources.map(([label, url, detail]) => (
+              <Box key={url}>
+                <Link
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  underline="always"
+                  variant="subtitle2"
+                >
+                  {label}
+                </Link>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {detail}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        </Panel>
+      </GuidePanel>
+    </Stack>
   );
 }
