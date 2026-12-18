@@ -33,6 +33,7 @@ import {
   validateParameters,
 } from 'src/lib/hris/calc/ssu';
 
+import { FactorHelp } from './ssu-factor-help';
 import { fmt, grid, wide, money, Select, percent } from './ssu-shared';
 
 const blankFactor = () => ({ n: '', w: '', r: Array(5).fill('') });
@@ -509,7 +510,7 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
     <Dialog
       open
       onClose={busy ? undefined : onClose}
-      maxWidth={type === 'job' ? 'md' : 'sm'}
+      maxWidth="sm"
       fullWidth
       scroll="paper"
       slotProps={{ paper: { component: 'form', onSubmit: submit } }}
@@ -590,31 +591,32 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
           {(type === 'factors' || type === 'setup') && <Factors draft={draft} update={update} />}
           {type === 'job' && (
             <>
-              <Typography variant="subtitle1">
-                {[job.n, job.branch].filter(Boolean).join(' · ')}
-              </Typography>
-              <Alert severity="info">
-                {score(job, d) == null
-                  ? job.l.filter(Number.isInteger).length +
-                    ' dari ' +
-                    d.factors.length +
-                    ' faktor terisi.'
-                  : 'Skor ' + score(job, d) + ' · G' + (grade(job, d) + 1)}
-              </Alert>
-              <Typography sx={wide} variant="body2">
-                Pilih level tertinggi yang seluruh kriterianya didukung tugas rutin. Nilai keahlian
-                yang disyaratkan, bukan prestasi pemegang jabatan. Untuk upaya kerja, gunakan
-                tuntutan dominan tanpa menjumlahkan beban fisik, mental dan emosional.
-              </Typography>
+              <Stack sx={wide} spacing={1}>
+                <Typography variant="subtitle1">
+                  {[job.n, job.branch].filter(Boolean).join(' · ')}
+                </Typography>
+                <Alert severity="info" sx={{ py: 0.25 }}>
+                  {score(job, d) == null
+                    ? job.l.filter(Number.isInteger).length +
+                      ' dari ' +
+                      d.factors.length +
+                      ' faktor terisi.'
+                    : 'Skor ' + score(job, d) + ' · G' + (grade(job, d) + 1)}
+                </Alert>
+              </Stack>
               {d.factors.map((f, i) => (
                 <Stack
                   key={i}
-                  sx={{ ...wide, borderTop: 1, borderColor: 'divider', pt: 2 }}
-                  spacing={1}
+                  sx={{ ...wide, borderTop: 1, borderColor: 'divider', pt: 1.5 }}
+                  spacing={0.5}
                 >
-                  <Typography variant="subtitle1" id={'factor-' + i}>
-                    {i + 1}. {f.n} · {f.w}% {job.l[i] != null && ' · ' + job.l[i] * f.w + ' poin'}
-                  </Typography>
+                  <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" id={'factor-' + i} sx={{ minWidth: 0 }}>
+                      {i + 1}. {f.n} · {f.w}%{' '}
+                      {job.l[i] != null && ' · ' + job.l[i] * f.w + ' poin'}
+                    </Typography>
+                    <FactorHelp factor={f} index={i} selected={job.l[i]} />
+                  </Stack>
                   <RadioGroup
                     aria-labelledby={'factor-' + i}
                     value={job.l[i] ?? ''}
@@ -629,13 +631,15 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
                         control={<Radio size="small" />}
                         sx={{
                           m: 0,
-                          py: 0.5,
+                          py: 0.25,
                           pr: 1,
                           borderRadius: 1,
+                          alignItems: 'flex-start',
+                          '& .MuiRadio-root': { mt: -0.25 },
                           bgcolor: job.l[i] === k + 1 ? 'action.selected' : 'transparent',
                         }}
                         label={
-                          <Typography variant="body2">
+                          <Typography variant="body2" sx={{ py: 0.25 }}>
                             {k + 1}. {v}
                           </Typography>
                         }
