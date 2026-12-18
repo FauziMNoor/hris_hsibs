@@ -15,10 +15,13 @@ import {
 
 import { hrisRpc } from 'src/lib/supabase';
 import { grade, score } from 'src/lib/hris/calc/ssu';
+import { todayJakarta } from 'src/lib/hris/ssu-source';
 import { DashboardContent } from 'src/layouts/dashboard';
 
 import { Parameters } from './ssu-data';
+import { Appendix } from './ssu-documents';
 import { Row, Tag, Panel, DataTable } from './ssu-shared';
+import { Evidence, ReviewForm, ReviewReminder } from './ssu-governance';
 
 const when = (v) =>
   new Date(v).toLocaleString('id-ID', {
@@ -41,6 +44,7 @@ function Details({ item }) {
         Revisi {item.revision} · Tanggal acuan simulasi {d.date} · Diajukan {when(item.submitted)}
       </Typography>
       {item.reason && <Alert severity="warning">{item.reason}</Alert>}
+      <Evidence item={item} />
       <Parameters d={d} />
       <Panel title="Penilaian jabatan">
         <DataTable
@@ -105,6 +109,8 @@ export function PolicyBoard({ onBoard }) {
   const pending = items.filter((x) => x.status === 'submitted');
   const history = items.filter((x) => x.status !== 'submitted');
   const canDecide = data?.canDecide && selected?.status === 'submitted' && !selected.mine;
+  const incomplete =
+    !selected?.consultation || !selected?.reviewOn || selected.reviewOn <= todayJakarta();
   function open(item) {
     setSelected(item);
     setReason('');
@@ -181,12 +187,33 @@ export function PolicyBoard({ onBoard }) {
               subtitle="Acuan rekomendasi gaji seluruh lembaga. Penetapan nominal per pegawai tetap melalui Persetujuan gaji."
             >
               {current ? (
-                <Row>
-                  <Tag color="success">Versi {current.version}</Tag>
-                  <Typography variant="subtitle1">{current.name}</Typography>
-                  <Typography>Berlaku sejak {current.effective}</Typography>
-                  {detail(current)}
-                </Row>
+                <Stack spacing={2}>
+                  <Row>
+                    <Tag color="success">Versi {current.version}</Tag>
+                    <Typography variant="subtitle1">{current.name}</Typography>
+                    <Typography>Berlaku sejak {current.effective}</Typography>
+                    {detail(current)}
+                    <Appendix key={current.id} item={current} />
+                  </Row>
+                  {data.governance ? (
+                    <>
+                      <ReviewReminder item={current} />
+                      {data.canManage && (
+                        <ReviewForm
+                          key={current.id}
+                          item={current}
+                          onUpdate={(updated) => {
+                            setData(updated);
+                            onBoard?.(updated);
+                            setMessage('Jadwal tinjauan tersimpan di HRIS.');
+                          }}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <Alert severity="warning">Pasang migrasi 36 untuk jadwal tinjauan.</Alert>
+                  )}
+                </Stack>
               ) : (
                 <Alert severity="info">
                   Belum ada kebijakan SSU yang disahkan. Ajukan model dari Skenario & data.
@@ -230,6 +257,12 @@ export function PolicyBoard({ onBoard }) {
           </DialogTitle>
           <DialogContent dividers>
             <Details item={selected} />
+            {canDecide && incomplete && (
+              <Alert severity="warning">
+                Kembalikan untuk melengkapi konsultasi atau memperbarui tanggal tinjauan. Pastikan
+                migrasi 36 terpasang.
+              </Alert>
+            )}
             {canDecide && (
               <TextField
                 sx={{ mt: 2 }}
@@ -260,7 +293,7 @@ export function PolicyBoard({ onBoard }) {
                 <Button
                   variant="contained"
                   color="primary"
-                  disabled={busy || !!reason.trim()}
+                  disabled={busy || incomplete || !!reason.trim()}
                   onClick={() => decide('approve')}
                 >
                   Sahkan sebagai kebijakan aktif

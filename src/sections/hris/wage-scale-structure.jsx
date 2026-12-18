@@ -30,6 +30,7 @@ import { Guide } from './ssu-guide';
 import { PolicyBoard } from './ssu-policy';
 import { SalaryApproval } from './ssu-approval';
 import { Row, Tag, Metrics } from './ssu-shared';
+import { ReviewReminder } from './ssu-governance';
 import { WageEditor } from './wage-scale-dialogs';
 import { Matrix, Budget, Summary } from './ssu-overview';
 import { Jobs, Roster, Scenarios, Parameters } from './ssu-data';
@@ -141,6 +142,7 @@ function Simulation({ initial }) {
                   name: current.name,
                   config: current.config,
                   effective: current.effective,
+                  reviewOn: current.reviewOn,
                 }
               : null,
             scenarios: old.scenarios.map((s) => ({
@@ -198,12 +200,12 @@ function Simulation({ initial }) {
     setSearch(params, { replace: true, preventScrollReset: true });
     window.scrollTo(0, 0);
   }
-  async function persist(next, name = null, archive = null) {
+  async function persist(next, name = null, archive = null, minimums = []) {
     check(!lock.current, 'Penyimpanan sedang berlangsung.');
     lock.current = true;
     setBusy(true);
     try {
-      const updated = await saveSsu(hrisRpc, state, next, name, archive);
+      const updated = await saveSsu(hrisRpc, state, next, name, archive, minimums);
       setState(updated);
       if (!archive) {
         setData(hydrateSsu(next, updated.config));
@@ -214,14 +216,16 @@ function Simulation({ initial }) {
           ? 'Skenario diarsipkan.'
           : name
             ? 'Simulasi dan skenario tersimpan di HRIS.'
-            : 'Tersimpan di HRIS · revisi ' + updated.revision
+            : minimums.length
+              ? 'Parameter dan UMK resmi tersimpan · ' + minimums.length + ' wilayah'
+              : 'Tersimpan di HRIS · revisi ' + updated.revision
       );
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
-  async function save(next) {
+  async function save(next, minimums = []) {
     if (editor.type === 'person') {
       const person = next.staff[editor.index];
       setBusy(true);
@@ -251,7 +255,7 @@ function Simulation({ initial }) {
       change(next);
       return;
     }
-    await persist(next);
+    await persist(next, null, null, minimums);
   }
   function snapshot(name) {
     return persist(d, name);
@@ -280,7 +284,7 @@ function Simulation({ initial }) {
       setBusy(false);
     }
   }
-  async function submitPolicy(id, name, revision) {
+  async function submitPolicy(id, name, revision, consultation, reviewOn) {
     if (
       busy ||
       !window.confirm(
@@ -291,13 +295,19 @@ function Simulation({ initial }) {
           ' kepada Direktur? Yang dikirim adalah skenario tersimpan.'
       )
     )
-      return;
+      return false;
     setBusy(true);
     try {
-      syncBoard(await hrisRpc('hris_ssu_policy_action', { p_action: 'submit', p_id: id }));
+      syncBoard(
+        await hrisRpc('hris_ssu_policy_action_checked', {
+          p_action: 'submit',
+          p_id: id,
+          p_consultation: consultation,
+          p_review_on: reviewOn,
+        })
+      );
       notify('Skenario diajukan. Lihat status di Kebijakan aktif & persetujuan.');
-    } catch (err) {
-      showError(err);
+      return true;
     } finally {
       setBusy(false);
     }
@@ -405,6 +415,12 @@ function Simulation({ initial }) {
             )}
           </Row>
         </Row>
+        {sectionId === 'summary' && state.activePolicy && (
+          <ReviewReminder
+            item={state.activePolicy}
+            action={<Button onClick={() => go('policy')}>Buka kebijakan</Button>}
+          />
+        )}
         {roster && ready && !state.activePolicy && (
           <Alert severity="info" action={<Button onClick={() => go('policy')}>Kebijakan</Button>}>
             {state.policyWorkflow

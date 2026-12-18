@@ -46,13 +46,14 @@ export async function loadSsuState(rpc) {
   };
 }
 
-export async function saveSsu(rpc, state, d, name = null, archive = null) {
+export async function saveSsu(rpc, state, d, name = null, archive = null, minimums = []) {
   check(state.canManage, 'Perlu mandat policy.manage tingkat lembaga.');
-  const result = await rpc('hris_save_ssu_state', {
+  const official = minimums.length > 0;
+  check(!official || (name == null && archive == null), 'Skenario tidak dapat mengubah UMK resmi.');
+  const result = await rpc(official ? 'hris_save_ssu_parameters' : 'hris_save_ssu_state', {
     p_revision: state.revision,
     p_config: archive ? null : serializeSsu(d),
-    p_name: name,
-    p_archive: archive,
+    ...(official ? { p_minimums: minimums } : { p_name: name, p_archive: archive }),
   });
   check(
     result?.revision === state.revision + 1 && result.config,

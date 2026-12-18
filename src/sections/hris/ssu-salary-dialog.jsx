@@ -20,7 +20,7 @@ import { money } from './ssu-shared';
 
 function failure(error) {
   return error.cause?.code === 'PGRST202'
-    ? 'Pasang migrasi HRIS 28 untuk menggunakan form gaji pokok.'
+    ? 'Pasang migrasi HRIS 36 untuk menggunakan form gaji pokok.'
     : error.message;
 }
 
@@ -32,6 +32,8 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
   const [amount, setAmount] = useState('');
   const [effective, setEffective] = useState(date);
   const [reason, setReason] = useState('');
+  const [fixed, setFixed] = useState('');
+  const [basis, setBasis] = useState('');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +43,11 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
   useEffect(() => {
     if (!branch) return undefined;
     let active = true;
-    hrisRpc('hris_ssu_salary', { p_pegawai_id: employee, p_cabang_id: branch, p_action: 'load' })
+    hrisRpc('hris_ssu_salary_checked', {
+      p_pegawai_id: employee,
+      p_cabang_id: branch,
+      p_action: 'load',
+    })
       .then((result) => {
         if (!active) return;
         const entry = result.pending ?? result.draft;
@@ -50,6 +56,8 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
         setAmount(String(entry?.amount ?? base?.amount ?? ''));
         setEffective(entry?.date ?? date);
         setReason(entry?.reason ?? '');
+        setFixed(String(entry ? (result.fixed ?? '') : ''));
+        setBasis(entry ? (result.basis ?? '') : '');
       })
       .catch((err) => {
         if (active) setError(failure(err));
@@ -79,8 +87,29 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
   const value = Number(amount.replace(',', '.'));
   const valid = /^\d{1,12}([.,]\d{1,2})?$/.test(amount) && value > 0;
   const differs = preview && value !== Number(preview.recommended);
+  const allowance = Number(fixed.replace(',', '.'));
+  const validFixed = /^\d{1,12}([.,]\d{1,2})?$/.test(fixed);
+  const controls = preview?.components;
+  const total = value + allowance;
+  const issue = !controls
+    ? ''
+    : !validFixed || !basis.trim()
+      ? 'Lengkapi tunjangan tetap dan dasar verifikasi.'
+      : Math.round(value * 100) + Math.round(allowance * 100) < Math.round(controls.minimum * 100)
+        ? 'Jumlah pokok dan tunjangan tetap kurang dari minimum resmi.'
+        : Math.round(value * 100) < 3 * Math.round(allowance * 100)
+          ? 'Porsi pokok wajib mencapai 75%.'
+          : '';
   async function act(action) {
     if (busy || !data || data.pending) return;
+    if (action === 'submit' && issue) {
+      setError(issue);
+      return;
+    }
+    if (action === 'save' && fixed && !validFixed) {
+      setError('Periksa nilai tunjangan tetap.');
+      return;
+    }
     setError('');
     if (!validDate(effective)) {
       setError('Isi tanggal berlaku yang valid (1950–2100).');
@@ -96,7 +125,10 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
     }
     setBusy(true);
     try {
-      const result = await hrisRpc('hris_ssu_salary', {
+      const result = await hrisRpc('hris_ssu_salary_checked', {
+        p_floor: controls?.floorId ?? null,
+        p_fixed: validFixed ? allowance : null,
+        p_basis: basis.trim() || null,
         p_pegawai_id: employee,
         p_cabang_id: branch,
         p_action: action,
@@ -108,6 +140,7 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
       });
       if (action === 'preview') {
         setPreview(result);
+        if (result.components.registered != null) setFixed(String(result.components.registered));
         if (!amount) setAmount(String(result.recommended));
       } else {
         onSaved(
@@ -163,6 +196,8 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
                 slotProps={{ inputLabel: { shrink: true } }}
                 onChange={(e) => {
                   update(setEffective, e.target.value);
+                  setFixed('');
+                  setBasis('');
                   setPreview(null);
                 }}
               />
@@ -178,6 +213,37 @@ export function SalaryDialog({ person, date, onClose, onSaved }) {
                 helperText={valid ? money(value) : 'Ketik angka tanpa pemisah ribuan.'}
                 onChange={(e) => update(setAmount, e.target.value)}
               />
+              <TextField
+                label="Tunjangan tetap per bulan (Rp)"
+                value={fixed}
+                disabled={busy || !!data.pending || controls?.registered != null}
+                onChange={(e) => update(setFixed, e.target.value)}
+                helperText={
+                  controls?.registered != null
+                    ? 'Mengikuti penetapan HRIS.'
+                    : 'Isi 0 jika dipastikan tidak ada. Jangan sertakan tunjangan tidak tetap.'
+                }
+              />
+              <TextField
+                label="Dasar verifikasi tunjangan tetap"
+                value={basis}
+                disabled={busy || !!data.pending}
+                slotProps={{ htmlInput: { maxLength: 500 } }}
+                helperText="Cantumkan rujukan dokumen. Nilai ini untuk verifikasi, bukan penetapan tunjangan."
+                onChange={(e) => update(setBasis, e.target.value)}
+              />
+              {controls && (
+                <Alert severity={issue ? 'warning' : 'info'}>
+                  {controls.region} · Minimum {controls.year} {money(controls.minimum)} ·{' '}
+                  {controls.source}
+                  {valid && validFixed && (
+                    <Typography variant="body2">
+                      Jumlah {money(total)} · Porsi pokok {((value * 100) / total).toFixed(2)}%
+                    </Typography>
+                  )}
+                  {issue}
+                </Alert>
+              )}
               {preview && (
                 <Alert severity={differs ? 'warning' : 'success'}>
                   Rekomendasi resmi · Grade {preview.grade} · {money(preview.recommended)}

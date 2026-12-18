@@ -56,14 +56,22 @@ set role authenticated;`);
   const read = async () =>
     (await db.query('select hris.hris_get_ssu_state() as data')).rows[0].data;
   const rpc = async (name, args) =>
-    (
-      await db.query('select hris.hris_save_ssu_state($1,$2,$3,$4) as data', [
-        args.p_revision,
-        args.p_config,
-        args.p_name,
-        args.p_archive,
-      ])
-    ).rows[0].data;
+    name === 'hris_save_ssu_parameters'
+      ? (
+          await db.query('select hris.hris_save_ssu_parameters($1,$2,$3) as data', [
+            args.p_revision,
+            args.p_config,
+            JSON.stringify(args.p_minimums),
+          ])
+        ).rows[0].data
+      : (
+          await db.query('select hris.hris_save_ssu_state($1,$2,$3,$4) as data', [
+            args.p_revision,
+            args.p_config,
+            args.p_name,
+            args.p_archive,
+          ])
+        ).rows[0].data;
   await assert.rejects(read, { code: '42501' });
   await assert.rejects(template, { code: '42501' });
   await db.exec(`set app.actor='${reader}'`);
@@ -923,9 +931,139 @@ set role authenticated;`);
   await assert.rejects(() => db.query('select * from hris.hris_wage_decisions'), { code: '42501' });
   await db.exec('reset role;set role anon');
   await assert.rejects(() => history(job, job), { code: '42501' });
-  console.log('SSU 24–35 + audit kesiapan OK');
+  const migration36 = readFileSync('db/hris/36_ssu_governance.sql', 'utf8');
+  await db.exec('reset role');
+  await db.exec(migration36);
+  await db.exec(migration36);
+  const call36 = async (sql, args = []) =>
+    (await db.query('select hris.' + sql + ' v', args)).rows[0].v;
+  const notice = () => call36('hris_ssu_notice($1,$1)', [job]);
+  await db.exec('set role anon');
+  await assert.rejects(notice, { code: '42501' });
+  await db.exec('reset role;set role authenticated');
+  await actor(manager);
+  assert.deepEqual(await system(), { api: true, rls: true, audit: true, guard: true });
+  await assert.rejects(notice, { code: '42501' });
+  const latest36 = await read();
+  const copy36 = await saveSsu(rpc, latest36, updatedModel, 'Konsultasi');
+  const sc36 = copy36.scenarios.find((s) => s.name === 'Konsultasi').id;
+  const notes = {
+    date: '2026-01-01',
+    representative: 'Perwakilan',
+    suggestions: 'Masukan',
+    response: 'Tindak lanjut',
+    reference: 'Berita acara',
+  };
+  const submit36 = (doc) =>
+    call36("hris_ssu_policy_action_checked('submit',$1,null,null,$2,current_date+60)", [sc36, doc]);
+  await assert.rejects(() => action('submit', sc36), /konsultasi/);
+  await assert.rejects(() => submit36({ ...notes, response: ' ' }), /konsultasi/);
+  const req36 = (await submit36(notes)).requests.find((x) => x.scenario === sc36);
+  assert.deepEqual(req36.consultation, notes);
+  await actor(reader);
+  const active36 = (
+    await action('approve', req36.id, null, latest36.activePolicy.id)
+  ).requests.find((x) => x.status === 'active');
+  assert.ok(active36.reviewOn);
+  const review36 = () =>
+    call36("hris_ssu_record_review($1,0,current_date+90,'Tinjauan')", [active36.id]);
+  await assert.rejects(review36, { code: '42501' });
+  const floor36 = (rev) =>
+    call36(
+      "hris_ssu_minimums_for_year(extract(year from current_date+15)::int,'Kab. Bekasi',4000000,'Uji', $1)",
+      [rev]
+    );
+  await assert.rejects(() => floor36(0), { code: '42501' });
+  await actor(manager);
+  await review36();
+  await assert.rejects(review36, /berubah/);
+  await actor(admin);
+  const checked36 = async (op, amt = null, fixed = null, preview = null) =>
+    call36("hris_ssu_salary_checked($1,$1,$2,$3,current_date+15,$4,'Uji',$5,$6,'Bukti',$7)", [
+      job,
+      op,
+      rev34 + 1,
+      amt,
+      preview?.recommended ?? null,
+      fixed,
+      preview?.components.floorId ?? null,
+    ]);
+  await assert.rejects(() => checked36('preview'), /Minimum resmi/);
+  await actor(manager);
+  await floor36(0);
+  await assert.rejects(() => floor36(0), /berubah/);
+  await actor(admin);
+  assert.equal((await notice()).version, active36.version);
+  const quote36 = await checked36('preview');
+  const send36 = (amount, fixed) => checked36('submit', amount, fixed, quote36);
+  await assert.rejects(() => send36(4000000, null), /tunjangan tetap/);
+  await assert.rejects(() => send36(3999999, 0), /di bawah/);
+  await assert.rejects(() => send36(2999999, 1000001), /75 persen/);
+  await send36(3000000, 1000000);
+  await actor(reader);
+  const prop36 = (await queue()).proposals[0];
+  assert.equal(prop36.components.fixed, 1000000);
+  await actor(manager);
+  await floor36(1);
+  await actor(reader);
+  await assert.rejects(() => call36('hris_approve_wage_decision($1)', [prop36.id]), /berubah/);
+  await call36("hris_reject_wage_decision($1,'Acuan berubah')", [prop36.id]);
+  await actor(admin);
+  const fresh36 = await call36("hris_ssu_salary_checked($1,$1,'preview',$2,current_date+15)", [
+    job,
+    rev34 + 2,
+  ]);
+  await call36(
+    "hris_ssu_salary_checked($1,$1,'submit',$2,current_date+15,4000000,'Uji',$3,0,'Tanpa tunjangan tetap',$4)",
+    [job, rev34 + 2, fresh36.recommended, fresh36.components.floorId]
+  );
+  await actor(reader);
+  await call36('hris_approve_wage_decision($1)', [(await queue()).proposals[0].id]);
+  assert.equal(Number((await history(job, job))[0].official_salary), 4000000);
+  const migration37 = readFileSync('db/hris/37_ssu_parameter_minimums.sql', 'utf8');
+  await db.exec('reset role');
+  await db.exec(migration37);
+  await db.exec(migration37);
+  await db.exec('set role authenticated');
+  await actor(manager);
+  const before37 = await read();
+  const draft37 = hydrateSsu(updatedModel, before37.config);
+  draft37.date = '2031-01-01';
+  draft37.umk = [3000001, 3100000, 3200000, 3300000];
+  const first = { region: 'Kab. Purworejo', amount: 3000000.5, revision: 0, source: 'SK uji' };
+  const second = { region: 'Kab. Sukabumi', amount: 3100000, revision: 0, source: 'SK uji' };
+  const save37 = (items) => saveSsu(rpc, before37, draft37, null, null, items);
+  const list37 = () => call36('hris_ssu_minimums_for_year(2031)');
+  await actor(reader);
+  await assert.rejects(() => save37([first]), { code: '42501' });
+  await actor(manager);
+  await assert.rejects(() => save37([first, { ...second, revision: 1 }]), /berubah/);
+  await assert.rejects(() => save37([{ ...first, amount: 3100000 }]), /tidak cocok/);
+  await assert.rejects(() => save37([first, first]), /duplikasi/);
+  assert.deepEqual(await list37(), []);
+  assert.equal((await read()).revision, before37.revision);
+  const saved37 = await save37([first, second]);
+  const official37 = await list37();
+  assert.equal(official37.length, 2);
+  assert.equal(official37.find((x) => x.region === first.region).amount, first.amount);
+  assert.deepEqual(saved37.activePolicy, before37.activePolicy);
+  await saveSsu(
+    rpc,
+    saved37,
+    { ...draft37, umk: [3300000, 3300000, 3300000, 3300000] },
+    'Eksperimen'
+  );
+  assert.deepEqual(await list37(), official37);
+  console.log('SSU 24–37 + UMK dan draf atomik OK');
 } catch (error) {
-  console.error(error.message, error.detail, error.where, error.stack?.slice(0, 300));
+  console.error(
+    error.message,
+    error.detail,
+    error.where,
+    error.position,
+    error.query?.slice(Number(error.position) - 90, Number(error.position) + 120),
+    error.stack?.slice(0, 300)
+  );
   process.exitCode = 1;
 } finally {
   await db.close();

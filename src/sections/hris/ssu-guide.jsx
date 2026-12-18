@@ -1,6 +1,17 @@
 import { useState } from 'react';
 
-import { Box, Tab, Link, Tabs, Card, Alert, Stack, Button, Divider, Typography } from '@mui/material';
+import {
+  Box,
+  Tab,
+  Link,
+  Tabs,
+  Card,
+  Alert,
+  Stack,
+  Button,
+  Divider,
+  Typography,
+} from '@mui/material';
 
 import { wageSections } from 'src/routes/dashboard-sections';
 
@@ -37,7 +48,7 @@ const methods = [
   [
     'Periksa komponen upah',
     'Porsi pokok = pokok ÷ (pokok + tunjangan tetap) × 100%',
-    'Aplikasi membandingkan pokok ditambah tunjangan tetap dengan acuan wilayah, dan porsi pokok dengan ambang yang diatur. Jika komponen belum diketahui, pemeriksaan belum lengkap. Ambang kosong menonaktifkan pemeriksaan porsi. Periksa ketentuan hukum sesuai komposisi upah di bawah.',
+    'HRIS membandingkan pokok ditambah tunjangan tetap dengan acuan wilayah. Jika salah satu nilai belum diketahui, hasil belum lengkap. Ambang di Parameter hanya mengatur peringatan simulasi. Mengosongkannya atau mengisinya di bawah 75% tidak mengubah ketentuan yang berlaku. Lihat tab Dasar hukum & rujukan.',
   ],
   [
     'Uji 30 tahun dan anggaran',
@@ -48,29 +59,29 @@ const methods = [
 
 const sources = [
   [
-    'UU 13/2003 tentang Ketenagakerjaan',
-    'https://jdih.kemnaker.go.id/peraturan/detail/27/undang-undang-nomor-13-tahun-2003',
-    'Baca Pasal 92 tentang struktur dan skala upah bersama perubahan dan putusan di bawah.',
+    'UU 27/2026 tentang Pelindungan Ketenagakerjaan · Acuan utama',
+    'https://jdih.kemnaker.go.id/peraturan/baca_digital/3126',
+    'Pasal 146 mengatur skala berbasis upah pokok. Pertimbangkan kemampuan lembaga, produktivitas, golongan, jabatan, masa kerja, pendidikan dan kompetensi kerja. Pertimbangkan juga saran perwakilan pekerja atau serikat pekerja. Lampirkan skala pada Peraturan Perusahaan atau Perjanjian Kerja Bersama. Pasal 147 mengatur sanksi administratif dan Pasal 148 mengatur peninjauan upah berkala.',
   ],
   [
-    'UU 6/2023 tentang Cipta Kerja',
-    'https://www.peraturan.go.id/id/uu-no-6-tahun-2023',
-    'Lampiran Pasal 81 angka 33 mengubah Pasal 92 UU Ketenagakerjaan.',
+    'UU 27/2026 · Upah minimum dan masa kerja',
+    'https://jdih.kemnaker.go.id/peraturan/detail/3126',
+    'Pasal 140 mengatur upah minimum untuk masa kerja kurang dari satu tahun. Periksa upah tanpa tunjangan atau pokok ditambah tunjangan tetap sesuai susunannya. Jika hanya ada pokok dan tunjangan tidak tetap, pokok sendiri harus mencapai minimum. Sejak satu tahun, gunakan SSU sebagai pedoman sesuai Pasal 146 ayat (4). Periksa keputusan gubernur sesuai tahun, wilayah dan sektor.',
   ],
   [
-    'Putusan MK 168/PUU-XXI/2023',
-    'https://jdih.mkri.id/produk-hukum/putusan?frase=168%2FPUU-XXI%2F2023&jenis=PUU&page=1&search=168%2FPUU-XXI%2F2023',
-    'Gunakan pemaknaan Pasal 92 ayat (1) dalam amar putusan untuk menentukan faktor penyusunan skala.',
+    'UU 27/2026 · Ketentuan peralihan dan penutup',
+    'https://peraturan.bpk.go.id/Details/359755/uu-no-27-tahun-2026-pelindungan-ketenagakerjaan',
+    'Berlaku sejak 28 Oktober 2026. Berdasarkan Pasal 310–313, aturan pelaksanaan terdahulu tetap berlaku sepanjang tidak bertentangan dengan UU baru. Baca peraturan berikut dalam batas tersebut.',
   ],
   [
     'PP 36/2021 tentang Pengupahan',
     'https://jdih.kemnaker.go.id/peraturan/baca_digital/1724',
-    'Pasal 7 ayat (2)–(3) menetapkan porsi pokok minimal 75% dari pokok ditambah tunjangan tetap untuk susunan upah yang mencakup kedua komponen tersebut, dengan atau tanpa tunjangan tidak tetap. Lihat juga Pasal 20 dan 23.',
+    'UU 27/2026 Pasal 150 mensyaratkan pokok minimal 75% dari jumlah pokok dan tunjangan tetap jika upah terdiri dari kedua komponen itu. PP 36/2021 Pasal 7 ayat (2)–(3) juga mengatur susunan dengan tambahan tunjangan tidak tetap. Tunjangan tidak tetap tidak masuk penyebut.',
   ],
   [
     'PP 51/2023 · Perubahan pertama PP 36/2021',
     'https://jdih.kemnaker.go.id/peraturan/baca_digital/2406',
-    'Pasal 24 mengatur upah minimum bagi masa kerja di bawah satu tahun. Sejak satu tahun, gunakan struktur dan skala upah sebagai pedoman.',
+    'Pasal 24 mengatur pembedaan menurut masa kerja. Baca bersama UU 27/2026 Pasal 140 dan 146.',
   ],
   [
     'PP 49/2025 · Perubahan kedua PP 36/2021',
@@ -80,7 +91,25 @@ const sources = [
   [
     'Permenaker 1/2017 tentang Struktur dan Skala Upah',
     'https://jdih.kemnaker.go.id/peraturan/detail/1442/peraturan-menteri-ketenagakerjaan-nomor-1-tahun-2017',
-    'Lampiran menjelaskan alternatif metode peringkat sederhana, dua titik dan poin faktor. SSU HSIBS memakai pendekatan poin faktor.',
+    'Lampiran memuat metode peringkat sederhana, dua titik dan poin faktor. HSIBS menggunakan poin faktor. Bobot, batas grade, tarif step dan persentase tambahan pendidikan merupakan parameter internal.',
+  ],
+];
+
+const historySources = [
+  [
+    'UU 13/2003 tentang Ketenagakerjaan · Dicabut',
+    'https://jdih.kemnaker.go.id/peraturan/detail/27',
+    'UU 27/2026 Pasal 311 mencabut UU ini, termasuk Pasal 92. Gunakan Pasal 146 UU 27/2026 untuk menyusun SSU saat ini.',
+  ],
+  [
+    'UU 6/2023 tentang Cipta Kerja · Dicabut sebagian',
+    'https://www.peraturan.go.id/id/uu-no-6-tahun-2023',
+    'Pencabutan meliputi Pasal 80 huruf a dan Pasal 81 dalam Bab IV Lampiran, termasuk angka 33 yang dahulu mengubah Pasal 92.',
+  ],
+  [
+    'Putusan MK 168/PUU-XXI/2023 · Riwayat penafsiran',
+    'https://jdih.mkri.id/produk-hukum/putusan?frase=168%2FPUU-XXI%2F2023&jenis=PUU&page=1&search=168%2FPUU-XXI%2F2023',
+    'Amar terkait Pasal 92 ayat (1) menjelaskan latar belakang faktor penyusunan skala pada aturan lama. Faktor tersebut kini diatur dalam Pasal 146 UU 27/2026.',
   ],
 ];
 
@@ -165,7 +194,7 @@ const policySteps = [
     action:
       'Pilih Isi parameter awal. Isi tanggal acuan, plafon, acuan wilayah, jarak grade, lebar rentang, pembulatan, aturan step, pertumbuhan dan tambahan pendidikan. Cocokkan acuan dengan keputusan gubernur sesuai tahun, lokasi dan sektor. Bedakan Kabupaten dan Kota Bekasi. Isi batas grade berurutan hingga 500, faktor, bobot dan rubrik. Klik Simpan ke HRIS.',
     check:
-      'Nomor revisi draf muncul. Untuk memperbarui draf, gunakan Edit parameter atau Atur grade sesuai bagian yang ingin diubah.',
+      'Di Edit parameter, tahun UMK mengikuti tanggal acuan. Untuk menetapkan angka resmi, centang Tetapkan UMK resmi atau Koreksi UMK resmi pada wilayah terkait, isi nomor SK dan cakupan sektor lalu klik Simpan ke HRIS. Biarkan tanpa centang untuk simulasi. Pilih Pakai UMK resmi bila ingin menyamakan simulasi dengan angka yang sudah tersimpan.',
   },
   {
     menu: 'evaluation',
@@ -187,7 +216,7 @@ const policySteps = [
     menu: 'budget',
     title: 'Tinjau kemampuan anggaran',
     action:
-      'Bandingkan kebutuhan bulanan dan proyeksi lima tahun dengan plafon. Jika sisa negatif, tinjau besaran kenaikan atau anggaran bersama penanggung jawab.',
+      'Bandingkan kebutuhan bulanan dan proyeksi lima tahun dengan plafon. Tinjau kemampuan lembaga dan produktivitas. Sebelum mengajukan skenario, pertimbangkan saran perwakilan pekerja atau serikat pekerja. Simpan catatan pembahasan untuk peninjauan.',
     check:
       'Catat kekurangan dan data yang belum tersedia. Tanda pisah berarti hasil belum lengkap. Plafon nol berarti simulasi tanpa batas anggaran.',
   },
@@ -195,7 +224,7 @@ const policySteps = [
     menu: 'scenarios',
     title: 'Simpan dan ajukan versi pilihan',
     action:
-      'Klik Simpan skenario. Beri nama yang membedakan periode dan revisinya. Cocokkan nama dan revisi pada baris yang akan diajukan, lalu klik Ajukan ke Direktur. Perubahan draf setelah penyimpanan perlu disimpan sebagai skenario baru.',
+      'Klik Simpan skenario dan beri nama. Pada revisi yang dipilih, klik Ajukan ke Direktur. Isi tanggal konsultasi, perwakilan, masukan, tindak lanjut, rujukan berita acara dan jadwal peninjauan berikutnya. Konfirmasi pengajuan. Simpan perubahan draf berikutnya sebagai skenario baru.',
     check:
       'Usulan muncul di Menunggu Direktur pada halaman Kebijakan aktif & persetujuan. Skenario yang hanya disimpan belum berlaku.',
   },
@@ -205,7 +234,7 @@ const policySteps = [
     action:
       'Pemegang mandat policy.decide yang berbeda dari pengaju membuka Menunggu Direktur → Tinjau. Pilih Sahkan sebagai kebijakan aktif bila sesuai. Jika perlu koreksi, pilih Kembalikan dan isi alasan. Penyusun dapat memuat skenario, memperbaikinya lalu mengulangi langkah 5.',
     check:
-      'Di bagian Kebijakan aktif, cocokkan nama, nomor versi dan tanggal berlaku dengan keputusan Direktur.',
+      'Cocokkan versi dan tanggal berlaku. Pilih Cetak lampiran PP / PKB. Pengingat tampil di Ringkasan dan Kebijakan aktif. Setelah evaluasi berkala, isi hasil dan jadwal berikutnya lalu pilih Catat tinjauan. Untuk kebijakan lama tanpa tanggal, pilih Jadwalkan.',
   },
 ];
 
@@ -214,7 +243,7 @@ const salarySteps = [
     menu: 'roster',
     title: 'Ajukan nominal per pegawai',
     action:
-      'Cek versi kebijakan di bagian atas Data pegawai. Buka Rincian untuk memeriksa wilayah acuan, jabatan, tanggal masuk dan pendidikan. Pilih Input gaji atau Edit gaji. Periksa cabang dan tanggal berlaku, lalu klik Periksa rekomendasi. Tinjau nominal dan isi alasan jika berbeda dari rekomendasi. Klik Ajukan ke Direktur.',
+      'Di Data pegawai, cek wilayah dan jabatan lewat Rincian. Gunakan Surat pribadi untuk mencetak skala pegawai. Pilih Input gaji atau Edit gaji, cek cabang dan tanggal, lalu Periksa rekomendasi. Verifikasi tunjangan tetap dan rujukan dokumennya. Isi 0 hanya bila dipastikan tidak ada. Jelaskan selisih dari rekomendasi dan klik Ajukan ke Direktur.',
     check:
       'Tunggu konfirmasi bahwa usulan terkirim. Simpan draf hanya menyimpan pekerjaan untuk dilanjutkan nanti.',
   },
@@ -222,7 +251,7 @@ const salarySteps = [
     menu: 'approval',
     title: 'Direktur menetapkan gaji',
     action:
-      'Klik Tinjau. Bandingkan pokok sebelumnya, rekomendasi, usulan, alasan dan tanggal berlaku. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Pengusul dan penerima gaji tidak dapat memutuskan usulan tersebut.',
+      'Klik Tinjau. Periksa pokok, tunjangan tetap, bukti, minimum resmi dan tanggal berlaku. HRIS menolak jumlah di bawah minimum atau porsi pokok di bawah 75%. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Pengusul dan penerima gaji tidak dapat memutuskan usulan tersebut.',
     check:
       'Setelah disetujui, buka Data pegawai → Riwayat gaji. Cocokkan nominal dan periode keputusan. Pokok yang tampil hari ini mengikuti tanggal berlaku.',
   },
@@ -334,9 +363,9 @@ export function Guide({ d, go }) {
         >
           <Stack spacing={2.5}>
             <Alert severity="info">
-              Penyusun memerlukan mandat policy.manage untuk menyimpan dan mengajukan skenario.
-              Jika hanya tersedia Terapkan sementara, perubahan berlaku lokal. Hubungi pengelola
-              mandat untuk akses simpan.
+              Penyusun memerlukan mandat policy.manage untuk menyimpan dan mengajukan skenario. Jika
+              hanya tersedia Terapkan sementara, perubahan berlaku lokal. Hubungi pengelola mandat
+              untuk akses simpan.
             </Alert>
             <Workflow steps={policySteps} start={1} go={go} />
             <Box sx={{ p: 2, bgcolor: 'background.neutral', borderRadius: 1.5 }}>
@@ -344,7 +373,9 @@ export function Guide({ d, go }) {
               <Typography variant="body2">
                 Setelah versi yang dipilih tampil sebagai Kebijakan aktif dan tanggal berlakunya
                 tercapai, HRIS dapat menggunakannya untuk menghitung rekomendasi. Pengesahan skala
-                tidak otomatis mengubah gaji pegawai.
+                tidak otomatis mengubah gaji pegawai. Lampirkan SSU pada Peraturan Perusahaan atau
+                Perjanjian Kerja Bersama. Sampaikan secara pribadi kepada setiap pekerja setidaknya
+                skala golongan jabatannya. Jadwalkan peninjauan upah berkala.
               </Typography>
             </Box>
           </Stack>
@@ -358,9 +389,9 @@ export function Guide({ d, go }) {
           <Workflow steps={salarySteps} start={7} go={go} />
         </Panel>
         <Alert severity="info">
-          Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan
-          internal. HRIS tidak menjalankan payroll. Honor per jam pelajaran, paruh waktu dan tugas
-          tambahan perlu diperiksa terpisah.
+          Bobot, batas grade, persentase, interval dan pembulatan adalah pilihan kebijakan internal.
+          HRIS tidak menjalankan payroll. Honor per jam pelajaran, paruh waktu dan tugas tambahan
+          perlu diperiksa terpisah.
         </Alert>
       </GuidePanel>
       <GuidePanel id="hitung" active={tab === 'hitung'}>
@@ -394,11 +425,22 @@ export function Guide({ d, go }) {
       <GuidePanel id="hukum" active={tab === 'hukum'}>
         <Panel
           title="Dasar hukum dan rujukan metode"
-          subtitle="Tautan membuka dokumen resmi di tab baru. Periksa perubahan aturan dan keputusan upah wilayah sebelum menetapkan nominal."
+          subtitle="Rujukan nasional diperiksa pada 18 Desember 2026. Tautan membuka sumber resmi di tab baru."
         >
           <Stack spacing={1.5} divider={<Divider />}>
-            {sources.map(([label, url, detail]) => (
+            <Alert severity="info">
+              HRIS memeriksa upah bulanan pada tanggal berlaku menggunakan minimum resmi yang
+              dicatat pengelola dan tunjangan tetap yang diverifikasi. Pastikan cakupan sektor,
+              dokumen dan komponen sesuai kondisi sebenarnya. Pengesahan di HRIS tidak otomatis
+              mengirim surat, melampirkan dokumen atau memproses pengecualian hukum.
+            </Alert>
+            {[...sources, ...historySources].map(([label, url, detail], index) => (
               <Box key={url}>
+                {index === sources.length && (
+                  <Typography variant="h6" component="h3" sx={{ mb: 1.5 }}>
+                    Riwayat aturan terdahulu
+                  </Typography>
+                )}
                 <Link
                   href={url}
                   target="_blank"

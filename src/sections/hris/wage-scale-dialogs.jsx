@@ -7,6 +7,7 @@ import {
   Stack,
   Button,
   Dialog,
+  Checkbox,
   TextField,
   RadioGroup,
   Typography,
@@ -37,7 +38,7 @@ import { fmt, grid, wide, money, Select, percent } from './ssu-shared';
 const blankFactor = () => ({ n: '', w: '', r: Array(5).fill('') });
 const titles = {
   setup: 'Konfigurasi awal SSU',
-  parameters: 'Parameter simulasi',
+  parameters: 'Edit parameter',
   bounds: 'Batas skor grade',
   factors: 'Bobot dan rubrik penilaian',
   job: 'Evaluasi jabatan',
@@ -71,7 +72,8 @@ function Field({ label, value, onChange, min = 0, max = 1e9, step = 1, type = 'n
     />
   );
 }
-function ParameterFields({ draft, update }) {
+function ParameterFields({ draft, update, official, selectOfficial }) {
+  const year = draft.date.slice(0, 4);
   return (
     <>
       <Field
@@ -79,6 +81,7 @@ function ParameterFields({ draft, update }) {
         type="date"
         value={draft.date}
         onChange={(date) => update({ date })}
+        helperText="Tahun acuan menentukan tahun UMK."
       />
       <Field
         label="Plafon bulanan (Rp)"
@@ -95,23 +98,98 @@ function ParameterFields({ draft, update }) {
           step={0.01}
           max={100}
           onChange={(v) => update({ minBaseShare: v === '' ? undefined : v })}
-          helperText="Kosongkan jika pemeriksaan porsi belum ditetapkan."
+          helperText="Kosong berarti peringatan simulasi nonaktif. Jika upah terdiri dari pokok dan tunjangan tetap, porsi pokok minimal 75% dari jumlah keduanya (UU 27/2026 Pasal 150)."
           sx={wide}
         />
       )}
       <Typography variant="subtitle2" sx={wide}>
-        Acuan wilayah (Rp)
+        UMK dan acuan wilayah · {year || 'Pilih tanggal acuan'}
       </Typography>
-      {areas.map((label, i) => (
-        <Field
-          key={label}
-          label={label}
-          value={draft.umk[i]}
-          min={100000}
-          max={30000000}
-          onChange={(v) => update({ umk: replaceAt(draft.umk, i, v) })}
-        />
-      ))}
+      {official && (
+        <Typography variant="body2" sx={wide}>
+          Centang hanya wilayah yang akan ditetapkan atau dikoreksi sesuai SK gubernur. Tanpa
+          centang, angka hanya berlaku untuk simulasi.
+        </Typography>
+      )}
+      {official?.error && (
+        <Alert severity="warning" sx={wide}>
+          {official.error} UMK resmi tidak akan diubah.
+        </Alert>
+      )}
+      {official && !official.rows && !official.error && year && (
+        <Typography sx={wide}>Memuat UMK resmi…</Typography>
+      )}
+      {areas.map((label, i) => {
+        const row = official?.rows?.find((x) => x.region === label);
+        const selected = official?.selected[i];
+        const changeAmount = (v) => update({ umk: replaceAt(draft.umk, i, v) });
+        return (
+          <Stack key={label} spacing={0.5} sx={{ minWidth: 0 }}>
+            <Field
+              label={label + ' (Rp)'}
+              value={draft.umk[i]}
+              min={100000}
+              max={30000000}
+              step={selected ? 0.01 : 1}
+              onChange={changeAmount}
+            />
+            {official?.rows && (
+              <>
+                {row ? (
+                  <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>
+                    Resmi {money(row.amount)} · {row.source}
+                  </Typography>
+                ) : (
+                  <Typography variant="caption">Belum ada UMK resmi untuk {year}</Typography>
+                )}
+                {row && draft.umk[i] !== Math.ceil(row.amount) && !selected && (
+                  <Button
+                    type="button"
+                    size="small"
+                    onClick={() => changeAmount(Math.ceil(row.amount))}
+                  >
+                    Pakai UMK resmi
+                  </Button>
+                )}
+                <FormControlLabel
+                  sx={{ m: 0 }}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={!!selected}
+                      onChange={(e) =>
+                        selectOfficial(
+                          i,
+                          e.target.checked
+                            ? { region: label, revision: row?.revision ?? 0, source: '' }
+                            : null
+                        )
+                      }
+                    />
+                  }
+                  label={row ? 'Koreksi UMK resmi' : 'Tetapkan UMK resmi'}
+                />
+                {selected && (
+                  <TextField
+                    required
+                    size="small"
+                    label="Nomor SK dan cakupan sektor"
+                    value={selected.source}
+                    onChange={(e) => selectOfficial(i, { ...selected, source: e.target.value })}
+                    slotProps={{ htmlInput: { maxLength: 500 } }}
+                  />
+                )}
+              </>
+            )}
+          </Stack>
+        );
+      })}
+      {official && (
+        <Typography variant="caption" sx={wide}>
+          UMK resmi disimpan sesuai SK hingga dua desimal. Simulasi memakai pembulatan ke atas ke
+          rupiah penuh.
+        </Typography>
+      )}
       <Typography variant="subtitle2" sx={wide}>
         Struktur dan masa kerja
       </Typography>
@@ -312,7 +390,32 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
   const [master] = useState(d);
   const [edited, setEdited] = useState(false);
   const [filled, setFilled] = useState(false);
+  const year =
+    canManage && ['setup', 'parameters'].includes(type) && !loadingInitial
+      ? draft.date.slice(0, 4)
+      : '';
+  const [official, setOfficial] = useState(null);
+  useEffect(() => {
+    if (!year) return undefined;
+    let active = true;
+    hrisRpc('hris_ssu_minimums_for_year', { p_year: Number(year) })
+      .then((rows) => {
+        if (active) setOfficial({ year, rows, selected: [] });
+      })
+      .catch((err) => {
+        if (active) setOfficial({ year, error: err.message, selected: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [year]);
+  const current = year ? (official?.year === year ? official : { selected: [] }) : null;
+  function selectOfficial(i, value) {
+    setOfficial((prev) => ({ ...prev, selected: { ...prev.selected, [i]: value } }));
+    setEdited(true);
+  }
   const update = (values) => {
+    if (values.date !== undefined && values.date.slice(0, 4) !== year) setOfficial(null);
     setEdited(true);
     setDraft({ ...draft, ...values });
   };
@@ -366,10 +469,40 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
         next = { ...d, jobs: replaceAt(d.jobs, index, job) };
       }
       if (type === 'person') next = { ...d, staff: replaceAt(d.staff, index, person) };
-      await save(type === 'person' ? next : validateParameters(next));
+      const minimums = [];
+      if (current?.rows) {
+        const umk = draft.umk.map((amount, i) => {
+          const entry = current.selected[i];
+          if (!entry) return amount;
+          const source = entry.source.trim();
+          check(source, 'Isi nomor SK dan cakupan sektor untuk ' + entry.region + '.');
+          const old = current.rows.find((r) => r.region === entry.region);
+          if (old?.amount !== amount || old.source !== source)
+            minimums.push({ ...entry, amount, source });
+          return Math.ceil(amount);
+        });
+        next = { ...draft, umk };
+      }
+      if (type !== 'person') validateParameters(next);
+      if (
+        minimums.length &&
+        !window.confirm(
+          'Simpan UMK resmi ' +
+            year +
+            ' dan parameter simulasi?\n' +
+            minimums.map((x) => x.region + ' · ' + money(x.amount) + ' · ' + x.source).join('\n') +
+            '\nUsulan dengan acuan lama perlu diajukan ulang.'
+        )
+      )
+        return;
+      await save(next, minimums);
       onClose();
     } catch (err) {
-      setError(err.message);
+      setError(
+        err.cause?.code === 'PGRST202'
+          ? 'Pasang migrasi 37 untuk menyimpan UMK resmi bersama parameter. Belum ada perubahan tersimpan.'
+          : err.message
+      );
     }
   }
   return (
@@ -419,7 +552,12 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
             />
           )}
           {(type === 'parameters' || type === 'setup') && (
-            <ParameterFields draft={draft} update={update} />
+            <ParameterFields
+              draft={draft}
+              update={update}
+              official={current}
+              selectOfficial={selectOfficial}
+            />
           )}
           {(type === 'bounds' || type === 'setup') && (
             <>
@@ -519,7 +657,9 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
       </DialogContent>
       {type !== 'person' && canManage && (
         <Alert severity="info">
-          Perubahan disimpan sebagai simulasi bersama. Kebijakan dan gaji resmi tetap sama.
+          {current && Object.values(current.selected).some(Boolean)
+            ? 'UMK wilayah yang dicentang juga akan diperbarui untuk validasi gaji. Gaji yang sudah disahkan tetap sama.'
+            : 'Perubahan disimpan sebagai simulasi bersama. Kebijakan dan gaji resmi tetap sama.'}
         </Alert>
       )}
       {error && <Alert severity="error">{error}</Alert>}

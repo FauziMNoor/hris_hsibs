@@ -239,6 +239,26 @@ export function SalaryApproval({ onApproved }) {
               <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} variant="body2">
                 Catatan pengusul · {selected.reason || 'Tidak ada catatan'}
               </Typography>
+              {selected.components ? (
+                <Alert severity="info">
+                  {selected.components.region} · Minimum {selected.components.year}{' '}
+                  {money(selected.components.minimum)} · {selected.components.source}
+                  <Typography variant="body2">
+                    Tunjangan tetap {money(selected.components.fixed)} · Porsi pokok{' '}
+                    {(
+                      (100 * selected.amount) /
+                      (Number(selected.amount) + Number(selected.components.fixed))
+                    ).toFixed(2)}
+                    %
+                  </Typography>
+                  Dasar verifikasi · {selected.components.basis}
+                </Alert>
+              ) : (
+                <Alert severity="warning">
+                  Komponen belum diverifikasi. Kembalikan usulan agar diajukan ulang setelah migrasi
+                  36.
+                </Alert>
+              )}
               {selected.decisionConflict !== false && (
                 <Alert severity="warning">
                   {selected.decisionConflict
@@ -301,7 +321,8 @@ export function SalaryApproval({ onApproved }) {
             <Button
               loading={saving}
               disabled={
-                selected.decisionConflict !== false || (!returning && !!selected.policyStale)
+                selected.decisionConflict !== false ||
+                (!returning && (!!selected.policyStale || !selected.components))
               }
               variant="contained"
               color={returning ? 'warning' : 'primary'}

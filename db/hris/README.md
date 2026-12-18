@@ -233,6 +233,60 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
 
+### Migrasi 37 · Satu input UMK
+
+Jalankan [37_ssu_parameter_minimums.sql](37_ssu_parameter_minimums.sql)
+setelah 36. Tidak ada perubahan pada nilai yang sudah tersimpan.
+Gunakan **Parameter → Edit parameter** atau **Isi parameter awal**.
+Tahun mengikuti tanggal acuan. Isi nominal satu kali. Centang hanya wilayah
+yang akan ditetapkan atau dikoreksi dan isi nomor SK serta cakupan sektornya.
+Angka resmi disimpan hingga dua desimal. Untuk simulasi, nominal dibulatkan
+ke atas ke rupiah penuh. Klik **Simpan ke HRIS** dan periksa ringkasan konfirmasi.
+RPC `hris_save_ssu_parameters` menyimpan draf dan semua wilayah pilihan dalam
+satu transaksi. Jika revisi draf atau salah satu acuan berubah, muat ulang
+sebelum mencoba kembali. Wilayah lain dan riwayat lama tetap tersimpan.
+Tanpa centang, penyimpanan draf dan skenario tidak mengubah UMK resmi.
+Jika acuan draf berbeda, **Pakai UMK resmi** menyalin nilai resmi ke draf.
+
+### Migrasi 36 · Pengamanan penetapan dan peninjauan
+
+Pasang [36_ssu_governance.sql](36_ssu_governance.sql) sesudah 35 dan rilis klien
+yang sesuai. Skrip dapat dijalankan ulang. RPC lama `hris_ssu_salary` ditutup
+bagi klien. Gunakan `hris_ssu_salary_checked`. Pemeriksaan instalasi mengikuti
+daftar fungsi, tabel dan trigger baru. Instalasi tidak mengisi nilai kebijakan,
+mengubah nominal lama atau menetapkan mandat.
+
+1. Di Parameter, pemegang `policy.manage` mencatat minimum resmi tiap wilayah
+   dan tahun beserta nomor keputusan dan cakupan sektor yang sudah diperiksa.
+   Sistem mendukung satu acuan bulanan yang berlaku untuk HSIBS per wilayah
+   dan tahun. Jangan gunakan untuk populasi dengan beberapa batas sektoral
+   berbeda di wilayah dan tahun yang sama, pengecualian individual atau upah
+   per jam. Koreksi menambah versi. Acuan simulasi G1 tetap terpisah.
+2. Saat mengajukan skenario, catat konsultasi, rujukan berita acara dan tanggal
+   tinjauan berikutnya. Dokumen asli tetap di arsip lembaga. Pengaju dan pemutus
+   harus berbeda. Kembalikan usulan lama yang belum memuat bukti untuk
+   dilengkapi dan diajukan kembali. Kebijakan aktif lama tetap berlaku.
+3. Di Kebijakan aktif, gunakan Jadwalkan untuk versi lama atau Catat tinjauan
+   untuk mencatat hasil dan jadwal selanjutnya. Perubahan dicatat di audit
+   HRIS. Pengingat di Ringkasan dan Kebijakan aktif menggunakan tanggal WIB
+   saat halaman dibuka, tanpa pengiriman pesan eksternal.
+4. Cetak lampiran dari versi aktif. Cetak Surat pribadi dari Data pegawai
+   sesuai `wage.nominal.read` cabang. Periksa dokumen, nomor, tanda tangan,
+   pelampiran dan bukti penerimaan di luar aplikasi. Fitur tidak membagikan
+   berkas secara otomatis.
+5. Saat mengusulkan pokok, gunakan tunjangan tetap yang berlaku pada tanggal
+   usulan. Jika sudah ada penetapan HRIS, nominal harus cocok. Bila belum ada,
+   nyatakan jumlah berdasarkan bukti, termasuk nol eksplisit bila memang tidak
+   ada. Nilai verifikasi tidak membuat penetapan tunjangan. Pemutus memeriksa
+   bukti. Jumlah pokok dan tunjangan tetap harus mencapai minimum dan porsi
+   pokok setidaknya 75%. Tunjangan tidak tetap tidak dihitung. Server mengecek
+   kembali saat pengesahan. Bila versi acuan berubah, kembalikan dan ajukan ulang.
+   Periksa kembali keputusan yang berlanjut ke tahun berikutnya saat tarif berubah.
+
+Uji lokal dengan `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/ssu-governance-browser.mjs` (Chrome headless, lokasi dapat
+diatur melalui `CHROME_BIN`). Jangan gunakan profil atau data pegawai produksi.
+
 ### Verifikasi teknis SSU
 
 Halaman audit sudah dihapus. Dari sesi HRIS terverifikasi dengan mandat yang
@@ -308,10 +362,18 @@ membaca satu snapshot sesuai mandat. Halaman SSU tidak lagi memanggilnya.
 UMK bersumber dari [Kepgub Jateng](https://jdih.jatengprov.go.id/inventarisasi-hukum/download/kepgub_100-3-3-1-505_th_2025#page=5)
 dan [Kepgub Jabar](https://jdih.jabarprov.go.id/page/eksekusi_download/32/2025kg00320862.pdf#page=3).
 Periksa cakupan upah sektoral sesuai kegiatan dan lokasi kerja.
-Ambang mengikuti [PP 36/2021 Pasal 7](https://jdih.bpkp.go.id/dokumen/data_dokumen/Salinan%20PP%20Nomor%2036%20Tahun%202021.pdf#page=8).
+Per 18 Desember 2026, periksa porsi pokok sesuai [UU 27/2026 Pasal 150](https://jdih.kemnaker.go.id/peraturan/baca_digital/3126)
+dan [PP 36/2021 Pasal 7](https://jdih.kemnaker.go.id/peraturan/baca_digital/1724).
+Ambang simulasi dapat dikosongkan. Pemeriksaan di aplikasi belum menjamin
+kesesuaian nominal akhir dengan seluruh ketentuan upah minimum dan komponen upah.
 Angka struktur dan proyeksi mengikuti rancangan internal SSU 30 tahun.
 Tinjau kemampuan lembaga, produktivitas, golongan, jabatan, masa kerja,
-pendidikan dan kompetensi sesuai [PP 49/2025 Pasal 21](https://jdih.setneg.go.id/api/hukumproduk/pdf?f=Salinan+PP+Nomor+49+Tahun+2025.pdf&fl=P20476&l=uploads#page=3).
+pendidikan dan kompetensi sesuai [UU 27/2026 Pasal 146 dan 148](https://jdih.kemnaker.go.id/peraturan/baca_digital/3126).
+Pertimbangkan saran perwakilan pekerja atau serikat pekerja dan lampirkan SSU dalam
+Peraturan Perusahaan atau Perjanjian Kerja Bersama. Periksa pemberitahuan perorangan
+sesuai [PP 49/2025 Pasal 21](https://jdih.kemnaker.go.id/peraturan/baca_digital/2802).
+Pasal 310 UU 27/2026 mempertahankan aturan pelaksanaan sebelumnya sepanjang tidak
+bertentangan dengan UU tersebut.
 
 ### Perencanaan & Pemetaan Pegawai
 

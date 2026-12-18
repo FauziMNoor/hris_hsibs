@@ -116,6 +116,35 @@ neto nol; riwayat tahunan bukan bukti populasi bulanan.
 
 ## 6. Status pekerjaan
 
+### SSU · Input UMK terpadu
+
+- [x] Panel minimum terpisah dihapus. Isian UMK resmi dan simulasi ada di
+      Edit parameter dan konfigurasi awal. Tahun mengikuti tanggal acuan.
+      Migrasi 37 setelah 36 menambahkan RPC transaksional untuk menyimpan draf
+      dan wilayah yang dicentang dengan sumber SK serta pemeriksaan revisi.
+      Simulasi dan skenario tanpa centang tidak mengubah UMK resmi.
+      Pengguna mengonfirmasi pemasangan migrasi 36. Migrasi 37 diuji lokal,
+      pemasangan di Supabase belum dikonfirmasi.
+
+### SSU · Migrasi 36 dan verifikasi lokal
+
+- [x] `db/hris/36_ssu_governance.sql` sesudah 35. Pengelola kebijakan mencatat
+      minimum resmi bulanan per wilayah dan tahun beserta rujukan sektor.
+      Acuan G1 simulasi tetap terpisah. Pengajuan serta persetujuan memeriksa
+      minimum dan porsi pokok 75% di server. Tunjangan yang belum diketahui
+      tidak boleh dianggap nol. Deklarasi bertanda bukti di formulir gaji
+      tidak menetapkan nominal tunjangan. Gunakan `hris_ssu_salary_checked`.
+- [x] Skenario baru memerlukan dokumentasi konsultasi dan tanggal tinjauan
+      melalui `hris_ssu_policy_action_checked`. Pengingat dalam aplikasi ada
+      di Ringkasan dan Kebijakan aktif. Pengelola menentukan jadwal sendiri.
+      Lampiran PP/PKB memakai kebijakan aktif, surat pribadi memakai RPC
+      `hris_ssu_notice` sesuai cabang dan tidak memuat nominal pegawai lain.
+      Pencetakan tidak mengirim atau menandatangani dokumen.
+- [x] Panduan mengacu UU 27/2026 dan ketentuan pelaksanaan yang masih sesuai.
+      Uji lokal ada di `tests/hris/ssu-db.mjs` dan `tests/hris/ssu-governance-browser.mjs`.
+      Verifikasi 4/4 produksi terdahulu hanya mencakup migrasi 34–35.
+      Verifikasi ulang produksi sesudah 36 belum dilakukan.
+
 ### SSU setelah verifikasi akhir migrasi 34–35
 
 - [x] Uji Proyeksi 30 Tahun tersedia sebagai dialog melalui **Parameter →

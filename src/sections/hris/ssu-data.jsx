@@ -18,6 +18,8 @@ import { edu, sum, areas, grade, score, states, ranges, calculate } from 'src/li
 
 import { Career } from './ssu-overview';
 import { RubricProposal } from './ssu-rubric';
+import { Consultation } from './ssu-governance';
+import { IndividualNotice } from './ssu-documents';
 import { SalaryDialog } from './ssu-salary-dialog';
 import { SalaryHistory } from './ssu-salary-history';
 import { Row, Tag, fmt, grid, Panel, money, Select, DataTable, PersonCode } from './ssu-shared';
@@ -34,6 +36,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
   const readable = d.source.historyBranches.filter(
     (b) => !branch || b.name === d.source.branches[branch - 1]
   );
+  const noticeBranch = (x) => readable.find((b) => x.branches.includes(b.name))?.id;
   const list = rows.filter(
     (x) =>
       (!branch || x.branches.includes(d.source.branches[branch - 1])) &&
@@ -157,6 +160,13 @@ export function Roster({ rows, d, edit, initialFilter }) {
                     >
                       Riwayat gaji
                     </Button>
+                  )}
+                  {x.canRead && noticeBranch(x) && (
+                    <IndividualNotice
+                      key={x.employeeId}
+                      employee={x.employeeId}
+                      branch={noticeBranch(x)}
+                    />
                   )}
                   {!!editable(x).length && (
                     <Button
@@ -293,7 +303,7 @@ export function Parameters({ d, edit, view, snaps, restore }) {
       <Box sx={grid}>
         <Panel
           title="Acuan wilayah"
-          subtitle="Acuan G1 dalam rupiah"
+          subtitle={'Acuan G1 simulasi · ' + d.date.slice(0, 4) + ' · Rupiah'}
           action={
             edit && (
               <Button variant="contained" color="primary" onClick={() => edit('parameters')}>
@@ -384,8 +394,12 @@ export function Scenarios({
   go,
 }) {
   const total = sum(rows, 'newpay');
+  const [proposal, setProposal] = useState(null);
   return (
     <>
+      {proposal && (
+        <Consultation scenario={proposal} submit={submitPolicy} close={() => setProposal(null)} />
+      )}
       <Alert
         severity="info"
         action={<Button onClick={() => go('policy')}>Kebijakan & riwayat</Button>}
@@ -439,7 +453,7 @@ export function Scenarios({
                     {canManage && !['submitted', 'active'].includes(policyStatus) && (
                       <>
                         {submitPolicy && (
-                          <Button onClick={() => submitPolicy(id, name, revision)}>
+                          <Button onClick={() => setProposal({ id, name, revision })}>
                             Ajukan ke Direktur
                           </Button>
                         )}

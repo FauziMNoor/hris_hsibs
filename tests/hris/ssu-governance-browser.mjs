@@ -1,0 +1,76 @@
+// Uji browser lokal terisolasi. Tidak memakai profil pengguna atau koneksi Supabase.
+import { build } from 'esbuild';
+import { mkdtempSync,writeFileSync,existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+const browser=process.env.CHROME_BIN||'C:/Program Files/Google/Chrome/Application/chrome.exe';
+assert.ok(existsSync(browser),'Set CHROME_BIN');
+const dir=mkdtempSync(join(tmpdir(),'hris-ssu-check-'));
+const script=String.raw`
+import {createRoot} from 'react-dom/client';
+import {flushSync} from 'react-dom';
+import {ThemeProvider,createTheme} from '@mui/material';
+import {Appendix,IndividualNotice} from './src/sections/hris/ssu-documents.jsx';
+import {ReviewReminder,Consultation} from './src/sections/hris/ssu-governance.jsx';
+import {WageEditor} from './src/sections/hris/wage-scale-dialogs.jsx';
+import {simulationParameters} from './tests/hris/ssu-fixture.js';
+import {SalaryDialog} from './src/sections/hris/ssu-salary-dialog.jsx';
+const root=createRoot(document.getElementById('root'));
+const theme=createTheme();
+const mount=x=>flushSync(()=>root.render(<ThemeProvider theme={theme}>{x}</ThemeProvider>));
+const wait=()=>new Promise(r=>setTimeout(r,400));
+const check=(value,text)=>{if(!value)throw Error(text)};
+const has=text=>document.body.textContent.includes(text);
+const click=text=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent.includes(text));check(button,text);button.click()};
+async function run(){
+ const policy={jobs:{j:'Guru'},name:'Kebijakan Uji',version:1,effective:'2026-01-01',revision:2,config:{parameters:{bounds:[200,500],umk:[101,102,103,104],unit:1,gap:10,width:40,factors:[{w:100}],limit:5,step:2,interval:1},evaluations:{j:[3]}}};
+ mount(<Appendix item={policy}/>);click('Cetak lampiran');await wait();
+ const page=()=>document.querySelector('article');
+ check(page()?.querySelectorAll('table').length===5 && has('Guru') && has('G2'),'Lampiran');
+ mount(<IndividualNotice employee="A" branch="B"/>);click('Surat pribadi');await wait();
+ check(page()?.querySelectorAll('table').length===1 && has('Penerima Uji') && !has('Guru'),'Surat');
+ mount(<ReviewReminder item={{reviewOn:'2000-01-01',version:1}}/>);check(has('lewat jatuh tempo'),'Reminder');
+ mount(<Consultation scenario={{name:'Simulasi',revision:1}}/>);await wait();
+ check(document.querySelectorAll('form [required]').length>=6,'Form konsultasi');
+ const params={...simulationParameters('2026-01-01'),source:{regions:true}};
+ let saved;
+ const editor=manage=><WageEditor key={String(manage)} d={params} editor={{type:'parameters'}} canManage={manage} save={(d,rows)=>{saved=rows;}} onClose={()=>{}}/>;
+ mount(editor(false));await wait();check(!has('Tetapkan UMK resmi'),'Pratinjau');
+ mount(editor(true));await wait();check(has('Tetapkan UMK resmi')&&has('Koreksi UMK resmi'),'Edit parameter');
+ click('Pakai UMK resmi');await wait();
+ const boxes=document.querySelectorAll('input[type=checkbox]');
+ check(boxes.length===4,'UMK per wilayah');
+ boxes[1].click();await wait();
+ const source=document.querySelector('input[maxlength="500"]');
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(source,'SK uji');
+ source.dispatchEvent(new Event('input',{bubbles:true}));await wait();
+ window.confirm=()=>true;
+ click('Simpan ke HRIS');await wait();
+ check(saved?.length===1&&saved[0].region==='Kab. Sukabumi'&&saved[0].source==='SK uji','Satu input UMK resmi');
+ mount(<SalaryDialog person={{employeeId:'A',name:'Uji',salaryBranches:[{id:'B',name:'Wilayah'}]}} date="2026-01-01"/>);await wait();
+ click('Periksa rekomendasi');await wait();
+ check(has('Minimum 2026') && has('Lengkapi tunjangan'),'Validasi gaji');
+ return 'PASS';
+}
+run().then(x=>document.title=x).catch(err=>document.title='FAIL '+err.message);
+`;
+await build({stdin:{contents:script,loader:'jsx',resolveDir:process.cwd()},bundle:true,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},alias:{src:join(process.cwd(),'src')},outfile:join(dir,'test.js'),plugins:[{name:'isolated',setup(api){
+api.onResolve({filter:/^src\/(lib\/supabase|components\/iconify)$/},args=>({path:args.path,namespace:'stub'}));
+api.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:`export const Iconify=()=>null;
+export async function hrisRpc(name,p){
+ if(name==='hris_ssu_notice')return {employee:'Penerima Uji',grade:'G1',job:'Staf',minimum:100,midpoint:120,maximum:140};
+ if(name==='hris_ssu_minimums_for_year')return [{region:'Kab. Purworejo',revision:1,amount:2700000,source:'SK lama'}];
+ if(name==='hris_ssu_salary_checked')return p.p_action==='load'?{history:[],revision:0}:{recommended:100,grade:'G1',components:{region:'Wilayah',minimum:100,year:2026}};
+ throw Error(name);
+}`}));
+}}]});
+const page=join(dir,'test.html');
+writeFileSync(page,'<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><title>Waiting</title><div id="root"></div><script src="./test.js"></script>');
+const r=spawnSync(browser,['--headless','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile'),'--virtual-time-budget=10000','--dump-dom',pathToFileURL(page).href],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8000000});
+if(r.error)throw r.error;
+const result=r.stdout.match(/<title>(.*?)<\/title>/)?.[1];
+assert.equal(result,'PASS',result||r.stderr.slice(-400));
+console.log('Dokumen, pengingat, konsultasi, minimum dan pratinjau gaji OK');
