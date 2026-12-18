@@ -4,6 +4,7 @@ import { Box, Alert, Stack, Button, TextField, Typography } from '@mui/material'
 
 import { edu, sum, areas, grade, score, states, ranges, calculate } from 'src/lib/hris/calc/ssu';
 
+import { RubricProposal } from './ssu-rubric';
 import { SalaryDialog } from './ssu-salary-dialog';
 import { SalaryHistory } from './ssu-salary-history';
 import { Row, Tag, fmt, grid, Panel, money, Select, DataTable, PersonCode } from './ssu-shared';
@@ -34,7 +35,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
   return (
     <Panel
       title="Pegawai aktif HIBRO"
-      subtitle="Satu baris per pegawai, termasuk yang bertugas di beberapa cabang. Pokok berasal dari penetapan HRIS yang berlaku pada tanggal acuan."
+      subtitle="Pokok mengikuti penetapan yang berlaku hari ini. Target mengikuti kebijakan yang disahkan Direktur. Perubahan simulasi tidak mengubah keduanya."
     >
       {history && (
         <SalaryHistory
@@ -100,7 +101,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
         sticky
         headers={
           !d.source.canRead
-            ? ['Pegawai', 'Cabang HIBRO', 'Grade simulasi', '']
+            ? ['Pegawai', 'Cabang HIBRO', 'Grade kebijakan', '']
             : [
                 'Pegawai',
                 'Cabang',
@@ -108,7 +109,7 @@ export function Roster({ rows, d, edit, initialFilter }) {
                 'Mulai kerja',
                 'Grade / Step',
                 'Pokok disetujui',
-                'Target simulasi',
+                'Target kebijakan',
                 'Status',
                 '',
               ]
@@ -174,22 +175,35 @@ export function Roster({ rows, d, edit, initialFilter }) {
   );
 }
 
-export function Jobs({ d, rows, edit }) {
+export function Jobs({ d, rows, edit, canManage, dirty, startRubric }) {
+  const rated = d.jobs.filter((j) => score(j, d) != null).length;
   return (
     <Panel
       title="Evaluasi jabatan"
-      subtitle="Nilai tiap faktor pada level 1–5. Perubahan berlaku untuk semua pegawai pada jabatan itu."
+      subtitle={
+        rated +
+        ' dari ' +
+        d.jobs.length +
+        ' jabatan dinilai · Skor = jumlah level × bobot tiap faktor.'
+      }
       action={
-        <Button variant="outlined" onClick={() => edit('factors')}>
-          Faktor & bobot
-        </Button>
+        <>
+          <RubricProposal d={d} canManage={canManage} dirty={dirty} startRubric={startRubric} />
+          <Button variant="outlined" onClick={() => edit('factors')}>
+            Faktor & bobot
+          </Button>
+        </>
       }
     >
+      <Alert severity="info" sx={{ mb: 2 }}>
+        Nilai tanggung jawab yang melekat pada jabatan. Gunakan uraian tugas, jadwal dan prosedur
+        sebagai bukti. Jika bukti belum cukup, biarkan jabatan belum dinilai.
+      </Alert>
       <DataTable
         headers={[
           'Jabatan',
           ...d.factors.map((f) => (
-            <Stack>
+            <Stack sx={{ whiteSpace: 'normal', minWidth: 105, maxWidth: 150 }}>
               {f.n}
               <small>{f.w}%</small>
             </Stack>
@@ -226,13 +240,15 @@ export function Parameters({ d, edit }) {
           title="Acuan wilayah"
           subtitle="Acuan G1 dalam rupiah"
           action={
-            <Button variant="contained" color="primary" onClick={() => edit('parameters')}>
-              Edit parameter
-            </Button>
+            edit && (
+              <Button variant="contained" color="primary" onClick={() => edit('parameters')}>
+                Edit parameter
+              </Button>
+            )
           }
         >
           <DataTable
-            headers={['Wilayah', 'Acuan aktif']}
+            headers={['Wilayah', 'Acuan wilayah']}
             rows={areas.map((label, i) => [label, fmt(d.umk[i])])}
           />
         </Panel>
@@ -262,9 +278,11 @@ export function Parameters({ d, edit }) {
         title="Batas skor"
         subtitle="Skor batas atas masih termasuk dalam grade tersebut."
         action={
-          <Button variant="outlined" onClick={() => edit('bounds')}>
-            Atur grade
-          </Button>
+          edit && (
+            <Button variant="outlined" onClick={() => edit('bounds')}>
+              Atur grade
+            </Button>
+          )
         }
       >
         <Row>
@@ -291,17 +309,32 @@ export function Parameters({ d, edit }) {
   );
 }
 
-export function Scenarios({ d, rows, snaps, canManage, edit, restore, remove, exportFile }) {
+export function Scenarios({
+  d,
+  rows,
+  snaps,
+  canManage,
+  edit,
+  restore,
+  remove,
+  exportFile,
+  submitPolicy,
+  go,
+}) {
   const total = sum(rows, 'newpay');
   return (
     <>
-      <Alert severity="info">
-        Skenario HRIS menyimpan parameter, grade, faktor, dan penilaian jabatan. Perbandingan
-        dihitung ulang dengan data pegawai yang tersedia saat ini.
+      <Alert
+        severity="info"
+        action={<Button onClick={() => go('policy')}>Kebijakan & riwayat</Button>}
+      >
+        Simpan model dengan nama baru, lalu ajukan ke Direktur. Hanya versi yang disahkan menjadi
+        acuan rekomendasi gaji.
+        {canManage && !submitPolicy && ' Pasang migrasi 32 untuk mengajukan skenario.'}
       </Alert>
       <Panel
         title="Perbandingan skenario"
-        subtitle="Selisih terhadap usulan aktif per bulan."
+        subtitle="Selisih terhadap draf simulasi per bulan dengan data pegawai saat ini."
         action={canManage && <Button onClick={() => edit('snapshot')}>Simpan skenario</Button>}
       >
         <DataTable
@@ -315,93 +348,62 @@ export function Scenarios({ d, rows, snaps, canManage, edit, restore, remove, ex
             'Selisih',
             '',
           ]}
-          rows={[{ name: 'Data aktif', d }, ...snaps].map(({ name, d: policy }, i) => {
-            const value = sum(calculate(policy), 'newpay');
-            return [
-              name,
-              policy.date,
-              policy.staff.length,
-              policy.bounds.length,
-              fmt(policy.step) + '%',
-              money(value),
-              money(value == null || total == null ? null : value - total),
-              i ? (
-                <>
-                  <Button onClick={() => restore(policy)}>Muat</Button>
-                  {canManage && (
-                    <Button color="error" onClick={() => remove(i - 1)}>
-                      Arsipkan
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <Tag color="success">Aktif</Tag>
-              ),
-            ];
-          })}
+          rows={[{ name: 'Draf simulasi', d }, ...snaps].map(
+            ({ name, d: policy, policyStatus, id, revision }, i) => {
+              const value = sum(calculate(policy), 'newpay');
+              return [
+                i ? name + ' · r' + revision : name,
+                policy.date,
+                policy.staff.length,
+                policy.bounds.length,
+                fmt(policy.step) + '%',
+                money(value),
+                money(value == null || total == null ? null : value - total),
+                i ? (
+                  <>
+                    <Button onClick={() => restore(policy)}>Muat</Button>
+                    {policyStatus && (
+                      <Tag color={policyStatus === 'active' ? 'success' : 'info'}>
+                        {
+                          {
+                            active: 'Kebijakan aktif',
+                            submitted: 'Menunggu Direktur',
+                            returned: 'Dikembalikan',
+                            superseded: 'Digantikan',
+                          }[policyStatus]
+                        }
+                      </Tag>
+                    )}
+                    {canManage && !['submitted', 'active'].includes(policyStatus) && (
+                      <>
+                        {submitPolicy && (
+                          <Button onClick={() => submitPolicy(id, name, revision)}>
+                            Ajukan ke Direktur
+                          </Button>
+                        )}
+                        <Button color="error" onClick={() => remove(i - 1)}>
+                          Arsipkan
+                        </Button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Tag color="warning">Simulasi</Tag>
+                ),
+              ];
+            }
+          )}
         />
       </Panel>
       <Panel
         title="Laporan dan parameter"
-        subtitle="Excel menggunakan nomor urut tanpa nama. JSON hanya menyimpan parameter aktif. Daftar pegawai dan nominal tetap dibaca dari database."
+        subtitle="Excel menggunakan nomor urut tanpa nama. JSON hanya menyimpan parameter simulasi. Daftar pegawai dan nominal tetap dibaca dari database."
       >
         <Row>
           <Button onClick={() => exportFile('xlsx')}>Ekspor Excel</Button>
           <Button onClick={() => exportFile('json')}>Unduh parameter JSON</Button>
         </Row>
       </Panel>
-    </>
-  );
-}
-
-export function Guide() {
-  return (
-    <>
-      <Panel title="Mulai simulasi">
-        <Stack spacing={1.5}>
-          <Typography>
-            1. Buka Parameter untuk memeriksa tanggal, acuan wilayah, dan anggaran. Simulasi memakai
-            revisi yang disimpan di HRIS. Pastikan pilihan Kabupaten atau Kota Bekasi sesuai lokasi
-            kerja.
-          </Typography>
-          <Typography>
-            2. Periksa jabatan dan data aktif HIBRO sesuai mandat. Nilai jabatan untuk simulasi dan
-            simpan wilayah acuan melalui Rincian pegawai. Penetapan pokok mengikuti keputusan
-            Direktur yang berlaku.
-          </Typography>
-          <Typography>
-            3. Bandingkan skenario tersimpan di Uji 30 tahun. Tinjau kekurangan di Anggaran dan
-            simpan alternatif di Skenario & data. Unduh JSON untuk menyimpan parameter.
-          </Typography>
-        </Stack>
-      </Panel>
-      <Panel title="Cara menghitung">
-        <Stack spacing={1.5}>
-          <Typography>
-            Skor jabatan adalah jumlah level dikali bobot persentase. Total bobot 100% menghasilkan
-            skor 100–500. Batas atas tiap grade bersifat inklusif.
-          </Typography>
-          <Typography>
-            Minimum G1 dibulatkan ke atas dari acuan wilayah. Minimum berikutnya naik sesuai jarak
-            antar-grade. Maksimum mengikuti lebar rentang. Pembulatan dilakukan di tiap tahap, titik
-            tengah dibulatkan ke rupiah.
-          </Typography>
-          <Typography>
-            Step 1 dimulai saat masuk. Setiap interval tahun penuh menambah satu step hingga batas
-            jumlah step. Target = minimum × [1 + (step − 1) × tarif step + tambahan pendidikan],
-            dibulatkan dan dibatasi maksimum grade.
-          </Typography>
-          <Typography>
-            Usulan mempertahankan pokok yang lebih tinggi dari target. Selisih acuan wilayah
-            diperiksa terpisah. Pegawai di bawah target individu tetap ditandai meski pokoknya sudah
-            di atas minimum grade.
-          </Typography>
-        </Stack>
-      </Panel>
-      <Alert severity="info">
-        Hasil simulasi memerlukan peninjauan dan persetujuan Direktur sebelum digunakan untuk
-        rencana resmi. Simulasi tidak menjalankan payroll atau mengubah HIBRO.
-      </Alert>
     </>
   );
 }

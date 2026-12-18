@@ -72,7 +72,7 @@ export function SalaryApproval({ onApproved }) {
     setNotice('');
   }
   async function decide() {
-    if (saving) return;
+    if (saving || selected?.decisionConflict !== false) return;
     if (returning && !reason.trim()) {
       setIssue('Isi alasan agar pengusul dapat memperbaiki usulan.');
       return;
@@ -193,6 +193,11 @@ export function SalaryApproval({ onApproved }) {
                   <span>{x.employee}</span>
                   <Typography variant="caption" color="text.secondary">
                     {x.job} · {x.revision ? 'Revisi' : 'Baru'}
+                    {x.policyStale
+                      ? ' · Perlu pengajuan ulang'
+                      : x.policyVersion
+                        ? ' · SSU v' + x.policyVersion
+                        : ''}
                   </Typography>
                 </Stack>,
                 x.branch,
@@ -234,6 +239,25 @@ export function SalaryApproval({ onApproved }) {
               <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} variant="body2">
                 Catatan pengusul · {selected.reason || 'Tidak ada catatan'}
               </Typography>
+              {selected.decisionConflict !== false && (
+                <Alert severity="warning">
+                  {selected.decisionConflict
+                    ? 'Usulan harus diputuskan oleh pemegang mandat lain. Pengusul dan penerima gaji tidak dapat memutuskan usulan ini.'
+                    : 'Konflik kepentingan belum dapat diperiksa. Pastikan migrasi 34 terpasang lalu muat ulang daftar.'}
+                </Alert>
+              )}
+              {selected.previous != null && Number(selected.amount) < Number(selected.previous) && (
+                <Alert severity="warning">
+                  Usulan lebih rendah dari gaji pokok sebelumnya. Periksa kembali nominal dan dasar
+                  perubahannya.
+                </Alert>
+              )}
+              {selected.policyStale && (
+                <Alert severity="warning">
+                  Acuan usulan sudah tidak berlaku. Kembalikan agar pengusul menghitung ulang dengan
+                  kebijakan aktif.
+                </Alert>
+              )}
               {returning ? (
                 <TextField
                   autoFocus
@@ -250,10 +274,12 @@ export function SalaryApproval({ onApproved }) {
                   slotProps={{ htmlInput: { maxLength: 1000 } }}
                 />
               ) : (
-                <Alert severity="warning">
-                  Persetujuan menetapkan gaji pokok resmi pada tanggal tersebut. Koreksi berikutnya
-                  memerlukan revisi baru.
-                </Alert>
+                !selected.policyStale && (
+                  <Alert severity="warning">
+                    Persetujuan menetapkan gaji pokok resmi pada tanggal tersebut. Koreksi
+                    berikutnya memerlukan revisi baru.
+                  </Alert>
+                )
               )}
               {issue && <Alert severity="error">{issue}</Alert>}
             </Stack>
@@ -263,7 +289,7 @@ export function SalaryApproval({ onApproved }) {
               Tutup
             </Button>
             <Button
-              disabled={saving}
+              disabled={saving || selected.decisionConflict !== false}
               color={returning ? 'inherit' : 'warning'}
               onClick={() => {
                 setReturning(!returning);
@@ -274,6 +300,9 @@ export function SalaryApproval({ onApproved }) {
             </Button>
             <Button
               loading={saving}
+              disabled={
+                selected.decisionConflict !== false || (!returning && !!selected.policyStale)
+              }
               variant="contained"
               color={returning ? 'warning' : 'primary'}
               onClick={decide}

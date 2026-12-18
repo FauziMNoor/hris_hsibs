@@ -1,18 +1,23 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 import {
   Box,
+  Radio,
   Alert,
   Stack,
   Button,
   Dialog,
   TextField,
+  RadioGroup,
   Typography,
   DialogTitle,
   DialogActions,
   DialogContent,
+  FormControlLabel,
 } from '@mui/material';
 
+import { hrisRpc } from 'src/lib/supabase';
+import { applyBackup } from 'src/lib/hris/ssu-source';
 import {
   edu,
   sum,
@@ -207,6 +212,7 @@ function Factors({ draft, update }) {
                   key={k}
                   type="text"
                   label={'Level ' + (k + 1)}
+                  multiline
                   value={v}
                   onChange={(text) => set(i, { r: replaceAt(f.r, k, text) })}
                 />
@@ -302,9 +308,48 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
     [error, setError] = useState('');
   const [person, setPerson] = useState(d.staff[index]);
   const [job, setJob] = useState(d.jobs[index]);
-  const update = (values) => setDraft({ ...draft, ...values });
+  const [loadingInitial, setLoadingInitial] = useState(type === 'setup' && canManage);
+  const [master] = useState(d);
+  const [edited, setEdited] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const update = (values) => {
+    setEdited(true);
+    setDraft({ ...draft, ...values });
+  };
+  function retryInitial() {
+    if (edited && !window.confirm('Ganti isian yang belum disimpan dengan usulan SSU 2026?'))
+      return;
+    setLoadingInitial(true);
+    setError('');
+  }
+  useEffect(() => {
+    if (!loadingInitial || !canManage || type !== 'setup') return undefined;
+    let active = true;
+    async function loadInitial() {
+      try {
+        const parameters = await hrisRpc('hris_ssu_initial_parameters_2026');
+        if (!active) return;
+        setDraft(applyBackup(master, { version: 2, parameters }));
+        setFilled(true);
+      } catch (err) {
+        if (!active) return;
+        setError(
+          err.cause?.code === 'PGRST202'
+            ? 'Fungsi isian awal belum ditemukan. Pastikan isi_awal_ssu_2026.sql terpasang di proyek Supabase yang terhubung, lalu coba lagi.'
+            : err.message
+        );
+      } finally {
+        if (active) setLoadingInitial(false);
+      }
+    }
+    loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [loadingInitial, canManage, type, master]);
   async function submit(event) {
     event.preventDefault();
+    if (loadingInitial || busy) return;
     try {
       if (type === 'snapshot') {
         check(name.trim(), 'Isi nama skenario.');
@@ -331,14 +376,37 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
     <Dialog
       open
       onClose={busy ? undefined : onClose}
-      maxWidth="sm"
+      maxWidth={type === 'job' ? 'md' : 'sm'}
       fullWidth
       scroll="paper"
       slotProps={{ paper: { component: 'form', onSubmit: submit } }}
     >
       <DialogTitle>{titles[type]}</DialogTitle>
       <DialogContent dividers>
-        <Box sx={{ ...grid, pt: 1 }}>
+        <Box
+          component="fieldset"
+          disabled={loadingInitial}
+          sx={{ ...grid, m: 0, p: 0, pt: 1, border: 0, minWidth: 0 }}
+        >
+          {type === 'setup' && canManage && (
+            <Stack sx={wide} spacing={1}>
+              {!filled && (
+                <Button
+                  type="button"
+                  variant="outlined"
+                  disabled={busy || loadingInitial}
+                  onClick={retryInitial}
+                >
+                  {loadingInitial ? 'Memuat isian awal dari HRIS…' : 'Coba lagi memuat isian awal'}
+                </Button>
+              )}
+              <Typography variant="body2" color="text.secondary">
+                {filled
+                  ? 'Draf SSU 2026 dari HRIS belum disimpan. Tinjau isian, lalu klik Simpan ke HRIS.'
+                  : !loadingInitial && 'Anda juga dapat mengisi parameter secara manual.'}
+              </Typography>
+            </Stack>
+          )}
           {type === 'snapshot' && (
             <Field
               type="text"
@@ -347,7 +415,7 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
               value={name}
               onChange={setName}
               sx={wide}
-              helperText="Simpan konfigurasi aktif beserta penilaian jabatan di HRIS. Maksimal 149 karakter."
+              helperText="Salin draf beserta penilaian jabatan ke skenario bernama. Maksimal 149 karakter."
             />
           )}
           {(type === 'parameters' || type === 'setup') && (
@@ -384,21 +452,59 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
           {(type === 'factors' || type === 'setup') && <Factors draft={draft} update={update} />}
           {type === 'job' && (
             <>
-              <Typography variant="subtitle1">{job.n}</Typography>
+              <Typography variant="subtitle1">
+                {[job.n, job.branch].filter(Boolean).join(' · ')}
+              </Typography>
               <Alert severity="info">
                 {score(job, d) == null
-                  ? 'Pilih level untuk setiap faktor.'
+                  ? job.l.filter(Number.isInteger).length +
+                    ' dari ' +
+                    d.factors.length +
+                    ' faktor terisi.'
                   : 'Skor ' + score(job, d) + ' · G' + (grade(job, d) + 1)}
               </Alert>
+              <Typography sx={wide} variant="body2">
+                Pilih level tertinggi yang seluruh kriterianya didukung tugas rutin. Nilai keahlian
+                yang disyaratkan, bukan prestasi pemegang jabatan. Untuk upaya kerja, gunakan
+                tuntutan dominan tanpa menjumlahkan beban fisik, mental dan emosional.
+              </Typography>
               {d.factors.map((f, i) => (
-                <Select
+                <Stack
                   key={i}
-                  sx={wide}
-                  label={f.n + ' · ' + f.w + '%'}
-                  items={f.r.map((v, k) => k + 1 + ' · ' + v)}
-                  value={job.l[i] == null ? '' : job.l[i] - 1}
-                  onChange={(k) => setJob({ ...job, l: replaceAt(job.l, i, k + 1) })}
-                />
+                  sx={{ ...wide, borderTop: 1, borderColor: 'divider', pt: 2 }}
+                  spacing={1}
+                >
+                  <Typography variant="subtitle1" id={'factor-' + i}>
+                    {i + 1}. {f.n} · {f.w}% {job.l[i] != null && ' · ' + job.l[i] * f.w + ' poin'}
+                  </Typography>
+                  <RadioGroup
+                    aria-labelledby={'factor-' + i}
+                    value={job.l[i] ?? ''}
+                    onChange={(e) =>
+                      setJob({ ...job, l: replaceAt(job.l, i, Number(e.target.value)) })
+                    }
+                  >
+                    {f.r.map((v, k) => (
+                      <FormControlLabel
+                        key={k}
+                        value={k + 1}
+                        control={<Radio size="small" />}
+                        sx={{
+                          m: 0,
+                          py: 0.5,
+                          pr: 1,
+                          borderRadius: 1,
+                          bgcolor: job.l[i] === k + 1 ? 'action.selected' : 'transparent',
+                        }}
+                        label={
+                          <Typography variant="body2">
+                            {k + 1}. {v}
+                          </Typography>
+                        }
+                      />
+                    ))}
+                  </RadioGroup>
+                </Stack>
               ))}
             </>
           )}
@@ -412,7 +518,9 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
         </Box>
       </DialogContent>
       {type !== 'person' && canManage && (
-        <Alert severity="info">Penyimpanan memperbarui simulasi bersama seluruh lembaga.</Alert>
+        <Alert severity="info">
+          Perubahan disimpan sebagai simulasi bersama. Kebijakan dan gaji resmi tetap sama.
+        </Alert>
       )}
       {error && <Alert severity="error">{error}</Alert>}
       <DialogActions>
@@ -423,7 +531,9 @@ export function WageEditor({ editor, d, onClose, save, snapshot, canManage, busy
           <Button
             variant="contained"
             color="primary"
-            disabled={busy || (type === 'person' && person.a === d.staff[index].a)}
+            disabled={
+              busy || loadingInitial || (type === 'person' && person.a === d.staff[index].a)
+            }
             type="submit"
           >
             {busy

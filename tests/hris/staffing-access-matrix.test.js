@@ -57,6 +57,7 @@ test('baris matriks menggabungkan pegawai dan akun mandat tanpa duplikasi', () =
 
 test('cakupan lembaga selalu null dan izin per cabang mengikuti filter', () => {
   assert.equal(effectiveBranchId('policy.read', 'branch-a'), null);
+  assert.equal(effectiveBranchId('policy.decide', 'branch-a'), null);
   assert.equal(effectiveBranchId('wage.decide', ALL_BRANCHES), null);
   assert.equal(effectiveBranchId('manpower.read', ALL_BRANCHES), null);
   assert.equal(effectiveBranchId('manpower.read', 'branch-a'), 'branch-a');

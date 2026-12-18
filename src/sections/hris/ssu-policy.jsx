@@ -1,0 +1,275 @@
+import { useState, useEffect } from 'react';
+
+import {
+  Box,
+  Alert,
+  Stack,
+  Button,
+  Dialog,
+  TextField,
+  Typography,
+  DialogTitle,
+  DialogActions,
+  DialogContent,
+} from '@mui/material';
+
+import { hrisRpc } from 'src/lib/supabase';
+import { grade, score } from 'src/lib/hris/calc/ssu';
+import { DashboardContent } from 'src/layouts/dashboard';
+
+import { Parameters } from './ssu-data';
+import { Row, Tag, Panel, DataTable } from './ssu-shared';
+
+const when = (v) =>
+  new Date(v).toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Jakarta',
+  }) + ' WIB';
+const labels = {
+  active: 'Aktif',
+  superseded: 'Digantikan',
+  returned: 'Dikembalikan',
+  submitted: 'Menunggu Direktur',
+};
+
+function Details({ item }) {
+  const d = item.config.parameters;
+  return (
+    <Stack spacing={2}>
+      <Typography>
+        Revisi {item.revision} · Tanggal acuan simulasi {d.date} · Diajukan {when(item.submitted)}
+      </Typography>
+      {item.reason && <Alert severity="warning">{item.reason}</Alert>}
+      <Parameters d={d} />
+      <Panel title="Penilaian jabatan">
+        <DataTable
+          headers={['Jabatan', ...d.factors.map((f) => f.n), 'Skor', 'Grade']}
+          rows={Object.entries(item.jobs)
+            .sort((a, b) => a[1].localeCompare(b[1], 'id'))
+            .map(([id, name]) => {
+              const job = { l: item.config.evaluations[id] };
+              return [name, ...job.l, score(job, d), 'G' + (grade(job, d) + 1)];
+            })}
+        />
+      </Panel>
+      <Panel title="Bobot dan rubrik">
+        {d.factors.map((f, i) => (
+          <Box key={i} component="details" sx={{ py: 1 }}>
+            <Typography component="summary" sx={{ cursor: 'pointer' }}>
+              {f.n} · {f.w}%
+            </Typography>
+            {f.r.map((r, j) => (
+              <Typography variant="body2" key={j}>
+                {j + 1}. {r}
+              </Typography>
+            ))}
+          </Box>
+        ))}
+      </Panel>
+    </Stack>
+  );
+}
+
+export function PolicyBoard({ onBoard }) {
+  const [data, setData] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    let live = true;
+    hrisRpc('hris_ssu_policy_board')
+      .then((result) => {
+        if (live) {
+          setData(result);
+          onBoard?.(result);
+        }
+      })
+      .catch((err) => {
+        if (live)
+          setError(
+            err.cause?.code === 'PGRST202'
+              ? 'Pasang migrasi 32 untuk mengaktifkan persetujuan kebijakan SSU.'
+              : err.message
+          );
+      });
+    return () => {
+      live = false;
+    };
+  }, [attempt, onBoard]);
+  const items = data?.requests ?? [];
+  const current = items.find((x) => x.status === 'active');
+  const pending = items.filter((x) => x.status === 'submitted');
+  const history = items.filter((x) => x.status !== 'submitted');
+  const canDecide = data?.canDecide && selected?.status === 'submitted' && !selected.mine;
+  function open(item) {
+    setSelected(item);
+    setReason('');
+    setError('');
+    setMessage('');
+  }
+  async function decide(action) {
+    const approve = action === 'approve';
+    if (
+      !window.confirm(
+        approve
+          ? 'Sahkan “' +
+              selected.name +
+              '” mulai hari ini untuk seluruh lembaga? ' +
+              (current ? 'Kebijakan “' + current.name + '” akan digantikan. ' : '') +
+              'Gaji pegawai tetap sama.'
+          : 'Kembalikan skenario kepada pengaju untuk diperbaiki?'
+      )
+    )
+      return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await hrisRpc('hris_ssu_policy_action', {
+        p_action: action,
+        p_id: selected.id,
+        p_reason: approve ? null : reason.trim(),
+        p_active: current?.policyId ?? null,
+      });
+      setData(result);
+      onBoard?.(result);
+      setSelected(null);
+      setMessage(
+        approve
+          ? 'Kebijakan disahkan. Nominal gaji tidak berubah.'
+          : 'Skenario dikembalikan beserta alasan.'
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function detail(item) {
+    return (
+      <Button onClick={() => open(item)}>
+        {item.status === 'submitted' && data.canDecide && !item.mine ? 'Tinjau' : 'Rincian'}
+      </Button>
+    );
+  }
+  return (
+    <DashboardContent>
+      <Stack spacing={2.5}>
+        <Row sx={{ justifyContent: 'space-between' }}>
+          <Typography variant="h4">Kebijakan aktif & persetujuan</Typography>
+          <Button
+            onClick={() => {
+              setError('');
+              setData(null);
+              setMessage('');
+              retry((v) => v + 1);
+            }}
+          >
+            Muat ulang
+          </Button>
+        </Row>
+        {error && !selected && <Alert severity="error">{error}</Alert>}
+        {message && <Alert severity="success">{message}</Alert>}
+        {!data && !error && <Typography>Memuat kebijakan HRIS…</Typography>}
+        {data && (
+          <>
+            <Panel
+              title="Kebijakan aktif"
+              subtitle="Acuan rekomendasi gaji seluruh lembaga. Penetapan nominal per pegawai tetap melalui Persetujuan gaji."
+            >
+              {current ? (
+                <Row>
+                  <Tag color="success">Versi {current.version}</Tag>
+                  <Typography variant="subtitle1">{current.name}</Typography>
+                  <Typography>Berlaku sejak {current.effective}</Typography>
+                  {detail(current)}
+                </Row>
+              ) : (
+                <Alert severity="info">
+                  Belum ada kebijakan SSU yang disahkan. Ajukan model dari Skenario & data.
+                </Alert>
+              )}
+            </Panel>
+            <Panel
+              title={'Menunggu Direktur (' + pending.length + ')'}
+              subtitle="Pengajuan hanya dapat diputuskan oleh akun lain dengan mandat policy.decide."
+            >
+              <DataTable
+                headers={['Skenario', 'Revisi', 'Diajukan', '']}
+                rows={pending.map((x) => [x.name, x.revision, when(x.submitted), detail(x)])}
+                empty="Tidak ada pengajuan yang menunggu."
+              />
+            </Panel>
+            <Panel title="Riwayat keputusan">
+              <DataTable
+                headers={['Skenario', 'Versi', 'Status', 'Diputuskan', 'Alasan', '']}
+                rows={[...history]
+                  .sort((a, b) => Date.parse(b.decided) - Date.parse(a.decided))
+                  .map((x) => [
+                    x.name,
+                    x.version ?? '—',
+                    labels[x.status],
+                    when(x.decided),
+                    <Box sx={{ whiteSpace: 'normal', minWidth: 120, overflowWrap: 'anywhere' }}>
+                      {x.reason ?? '—'}
+                    </Box>,
+                    detail(x),
+                  ])}
+              />
+            </Panel>
+          </>
+        )}
+      </Stack>
+      {selected && (
+        <Dialog fullWidth maxWidth="md" open onClose={busy ? undefined : () => open(null)}>
+          <DialogTitle>
+            {selected.name} · {labels[selected.status]}
+          </DialogTitle>
+          <DialogContent dividers>
+            <Details item={selected} />
+            {canDecide && (
+              <TextField
+                sx={{ mt: 2 }}
+                fullWidth
+                multiline
+                minRows={2}
+                label="Alasan jika dikembalikan"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                slotProps={{ htmlInput: { maxLength: 1000 } }}
+              />
+            )}
+          </DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
+          <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Button disabled={busy} onClick={() => open(null)}>
+              Tutup
+            </Button>
+            {canDecide && (
+              <>
+                <Button
+                  color="warning"
+                  disabled={busy || !reason.trim()}
+                  onClick={() => decide('return')}
+                >
+                  Kembalikan
+                </Button>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  disabled={busy || !!reason.trim()}
+                  onClick={() => decide('approve')}
+                >
+                  Sahkan sebagai kebijakan aktif
+                </Button>
+              </>
+            )}
+          </DialogActions>
+        </Dialog>
+      )}
+    </DashboardContent>
+  );
+}

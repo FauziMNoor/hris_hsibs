@@ -8,9 +8,7 @@
 export const ALL_BRANCHES = 'all';
 
 export function isInstitutional(permission) {
-  return (
-    permission === 'wage.decide' || permission === 'policy.read' || permission === 'policy.manage'
-  );
+  return ['wage.decide', 'policy.read', 'policy.manage', 'policy.decide'].includes(permission);
 }
 
 export function effectiveBranchId(permission, scope) {

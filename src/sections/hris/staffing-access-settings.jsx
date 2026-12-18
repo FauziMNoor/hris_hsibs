@@ -36,6 +36,7 @@ import { Iconify } from 'src/components/iconify';
 import { LoadingScreen } from 'src/components/loading-screen';
 
 const wageDecide = 'wage.decide';
+const policyDecide = 'policy.decide';
 const wageDraft = 'wage.draft';
 const nominal = 'wage.nominal.read';
 const allBranchesLabel = 'Semua cabang';
@@ -47,12 +48,14 @@ const permissions = {
   'manpower.approve': 'Setujui usulan',
   'policy.read': 'Lihat Struktur & Skala Upah (policy.read)',
   'policy.manage': 'Kelola Struktur & Skala Upah (policy.manage)',
+  [policyDecide]: 'Pengesahan kebijakan SSU Direktur (policy.decide)',
   [wageDecide]: 'Penetapan gaji pokok Direktur (wage.decide)',
   [wageDraft]: 'Input dan revisi usulan gaji pokok (wage.draft)',
   [nominal]: 'Lihat nominal gaji pegawai (wage.nominal.read)',
 };
 
 function isSupported(permission, settings) {
+  if (permission === policyDecide) return settings.supportsPolicyDecide;
   if (permission === wageDecide) return settings.supportsWageDecide;
   if (permission === wageDraft) return settings.supportsWageDraft;
   if (permission === nominal) return settings.supportsNominal;
@@ -172,16 +175,20 @@ export default function StaffingAccessSettings() {
 
     const revokes = changes.filter((change) => change.action === 'revoke');
     const directorAdds = changes.filter(
-      (change) => change.action === 'grant' && change.permission === wageDecide
+      (change) =>
+        change.action === 'grant' && [wageDecide, policyDecide].includes(change.permission)
     );
     if (directorAdds.length) {
       const rowByUser = new Map(allRows.map((row) => [row.userId, row]));
       const accounts = directorAdds
-        .map((change) => rowByUser.get(change.userId)?.email || change.userId)
+        .map(
+          (change) =>
+            (rowByUser.get(change.userId)?.email || change.userId) + ' (' + change.permission + ')'
+        )
         .join(', ');
       if (
         !window.confirm(
-          `Berikan wewenang penetapan gaji Direktur kepada ${accounts}?` +
+          `Berikan wewenang Direktur kepada ${accounts}?` +
             (revokes.length ? ` ${revokes.length} mandat lain akan dicabut sekaligus.` : '')
         )
       )
@@ -234,6 +241,11 @@ export default function StaffingAccessSettings() {
         {settings && !settings.supportsWageDecide && (
           <Alert severity="info">
             Pasang migrasi 29 untuk mengelola mandat penetapan gaji Direktur.
+          </Alert>
+        )}
+        {settings && !settings.supportsPolicyDecide && (
+          <Alert severity="info">
+            Pasang migrasi 32 untuk mengatur mandat pengesahan kebijakan SSU Direktur.
           </Alert>
         )}
         {loadError && <Alert severity="error">{loadError}</Alert>}

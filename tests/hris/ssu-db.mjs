@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { simulationParameters } from './ssu-fixture.js';
+import { applyBackup } from '../../src/lib/hris/ssu-source.js';
 import { serializeSsu, hydrateSsu, saveSsu } from '../../src/lib/hris/ssu-persistence.js';
 
 const db = new PGlite();
@@ -41,7 +42,15 @@ insert into public.jabatan values ('${job}','Guru',null);`);
     const file = readdirSync('db/hris').find((f) => f.startsWith(n + '_'));
     await db.exec(readFileSync('db/hris/' + file, 'utf8'));
   }
-  await db.exec(`insert into hris.hris_access_grants(user_id,permission,cabang_id) values
+  await db.exec(readFileSync('db/hris/30_ssu_employee_regions.sql', 'utf8'));
+  const installer = readFileSync('db/hris/manual/isi_awal_ssu_2026.sql', 'utf8');
+  await db.exec(installer);
+  await db.exec(installer);
+  const template = async () =>
+    (await db.query('select hris.hris_ssu_initial_parameters_2026() as p')).rows[0].p;
+  await db.exec('set role anon');
+  await assert.rejects(template, { code: '42501' });
+  await db.exec(`reset role; insert into hris.hris_access_grants(user_id,permission,cabang_id) values
 ('${manager}','policy.manage',null),('${reader}','policy.read',null),('${reader}','policy.manage','${job}');
 set role authenticated;`);
   const read = async () =>
@@ -56,15 +65,32 @@ set role authenticated;`);
       ])
     ).rows[0].data;
   await assert.rejects(read, { code: '42501' });
+  await assert.rejects(template, { code: '42501' });
+  await db.exec(`set app.actor='${reader}'`);
+  await assert.rejects(template, { code: '42501' });
   await db.exec(`set app.actor='${manager}'`);
   const initial = await read();
   assert.equal(initial.revision, 0);
+  const parameters = await template();
+  const initialDraft = applyBackup({ jobs: [{ id: job }], staff: [] }, { version: 2, parameters });
+  assert.deepEqual(initialDraft, {
+    ...simulationParameters('2026-12-18'),
+    minBaseShare: 75,
+    jobs: [{ id: job, l: Array(5).fill(null) }],
+  });
+  assert.deepEqual(await read(), initial);
+  await db.exec('begin');
+  const firstConfig = await saveSsu(rpc, initial, initialDraft);
+  assert.deepEqual(firstConfig.config.parameters, parameters);
+  assert.deepEqual(await read(), firstConfig);
+  await db.exec('rollback');
   const d = {
     ...simulationParameters('2026-12-18'),
     bounds: [200, 340, 500],
     jobs: [{ id: job, l: [1, 2, 3, 4, 5] }],
   };
   const saved = await saveSsu(rpc, initial, d, 'Asal');
+  await assert.rejects(template, /sudah tersimpan/);
   assert.deepEqual(await read(), saved);
   assert.deepEqual(hydrateSsu(d, saved.config), d);
   await assert.rejects(() => saveSsu(rpc, initial, d), /Revisi/);
@@ -621,8 +647,283 @@ set role authenticated;`);
   await assert.rejects(() => bulk([{ action: 'revoke', id: bulkRead.id }]), { code: '22023' });
   await db.exec('reset role; set role anon;');
   await assert.rejects(() => bulk([]), { code: '42501' });
-  await db.exec('reset role; set role authenticated;');
-  console.log('SSU 24–31 + riwayat gaji OK');
+  await db.exec('reset role');
+  const migration32 = readFileSync('db/hris/32_ssu_policy_approval.sql', 'utf8');
+  await db.exec(migration32);
+  await db.exec(migration32);
+  const board = async () => (await db.query('select hris.hris_ssu_policy_board() b')).rows[0].b;
+  const action = async (kind, id, reason = null, active = null) =>
+    (
+      await db.query('select hris.hris_ssu_policy_action($1,$2,$3,$4) b', [
+        kind,
+        id,
+        reason,
+        active,
+      ])
+    ).rows[0].b;
+  await db.exec('set role anon');
+  await assert.rejects(board, { code: '42501' });
+  await db.exec('reset role;set role authenticated');
+  await actor(admin);
+  assert.equal((await accessSettings()).supportsPolicyDecide, true);
+  const permission = {
+    action: 'grant',
+    employeeId: reader,
+    userId: reader,
+    permission: 'policy.decide',
+    branchId: null,
+  };
+  await assert.rejects(() => bulk([{ ...permission, branchId: job }]), { code: '22023' });
+  await actor(manager);
+  assert.equal((await read()).activePolicy, null);
+  await assert.rejects(() => db.query('select * from hris.hris_ssu_policy_requests'), {
+    code: '42501',
+  });
+  const incomplete = await saveSsu(rpc, await read(), initialDraft, 'Belum lengkap');
+  await assert.rejects(() => action('submit', incomplete.scenarios[0].id), /Lengkapi/);
+  const model = { ...initialDraft, jobs: [{ id: job, l: [5, 5, 5, 5, 5] }] };
+  const scenario = (await saveSsu(rpc, await read(), model, 'Model A')).scenarios[0].id;
+  const pendingPolicy = (await action('submit', scenario)).requests[0];
+  await assert.rejects(() => action('submit', scenario), /sudah diajukan/);
+  const locked = await read();
+  await assert.rejects(() => saveSsu(rpc, locked, model, null, scenario), /diarsipkan/);
+  await actor(reader);
+  await assert.rejects(() => action('approve', pendingPolicy.id), { code: '42501' });
+  await actor(admin);
+  await bulk([permission]);
+  await db.exec(
+    `reset role;insert into hris.hris_access_grants(user_id,permission) values ('${manager}','policy.decide');set role authenticated`
+  );
+  await actor(manager);
+  await assert.rejects(() => action('approve', pendingPolicy.id), { code: '42501' });
+  await assert.rejects(() => action('return', pendingPolicy.id, 'Uji'), { code: '42501' });
+  await actor(reader);
+  await assert.rejects(() => action('return', pendingPolicy.id, ' '), /alasan/);
+  assert.equal((await action('return', pendingPolicy.id, 'Revisi')).requests[0].reason, 'Revisi');
+  await assert.rejects(() => action('approve', pendingPolicy.id), /diproses/);
+  await actor(manager);
+  const pending2 = (await action('submit', scenario)).requests[0];
+  const other = (await saveSsu(rpc, await read(), { ...model, gap: 14 }, 'Model B')).scenarios[0]
+    .id;
+  await actor(reader);
+  const oldHistory = await history(job, job);
+  const activePolicy = (await action('approve', pending2.id)).requests[0];
+  assert.equal(activePolicy.status, 'active');
+  assert.deepEqual(await history(job, job), oldHistory);
+  await actor(manager);
+  assert.equal((await read()).activePolicy.config.parameters.gap, 12);
+  assert.equal((await read()).config.parameters.gap, 14);
+  const pending3 = (await action('submit', other)).requests[0];
+  await actor(job);
+  await assert.rejects(() => salary('preview', null), /berubah/);
+  const rev = (await salary()).revision;
+  await assert.rejects(() => salary('preview', rev), /wilayah/);
+  await db.exec(
+    `reset role; update hris.hris_ssu_employee_regions set region='Kab. Bekasi' where pegawai_id='${job}';set role authenticated`
+  );
+  const quote = await salary('preview', rev);
+  assert.equal(quote.grade, 'G8');
+  const { bands, scale } = await import('../../src/lib/hris/calc/ssu.js');
+  assert.equal(quote.recommended, scale(model, bands(model, 2)[7], 0, 2).target);
+  const propose = async () => {
+    const revision = (await salary()).revision;
+    const estimate = (
+      await db.query("select hris.hris_ssu_salary($1,$1,'preview',$2,current_date+5) v", [
+        job,
+        revision,
+      ])
+    ).rows[0].v;
+    await db.query("select hris.hris_ssu_salary($1,$1,'submit',$2,current_date+5,$3,null,$3)", [
+      job,
+      revision,
+      estimate.recommended,
+    ]);
+    return estimate.recommended;
+  };
+  await propose();
+  await actor(reader);
+  const firstId = (await queue()).proposals[0].id;
+  assert.equal((await queue()).proposals[0].policyStale, false);
+  await assert.rejects(() => action('approve', pending3.id), /aktif berubah/);
+  await action('approve', pending3.id, null, activePolicy.policyId);
+  assert.equal((await queue()).proposals[0].policyStale, true);
+  assert.deepEqual((await board()).requests.map((x) => x.status).sort(), [
+    'active',
+    'returned',
+    'superseded',
+  ]);
+  assert.deepEqual(await history(job, job), oldHistory);
+  await assert.rejects(
+    () => db.query('select hris.hris_approve_wage_decision($1)', [firstId]),
+    /input berubah/
+  );
+  await db.query("select hris.hris_reject_wage_decision($1,'Kebijakan berubah')", [firstId]);
+  await actor(job);
+  const newAmount = await propose();
+  assert.notEqual(newAmount, quote.recommended);
+  await actor(reader);
+  const nextId = (await queue()).proposals[0].id;
+  await db.query('select hris.hris_approve_wage_decision($1)', [nextId]);
+  assert.equal(Number((await history(job, job))[0].official_salary), newAmount);
+  await db.exec('reset role');
+  await db.exec(migration32);
+  assert.equal(
+    (
+      await db.query(
+        "select count(*)::int as n from hris.hris_ssu_policy_requests where status='approved'"
+      )
+    ).rows[0].n,
+    2
+  );
+  const migration33 = readFileSync('db/hris/33_ssu_job_rubric.sql', 'utf8');
+  const rubric = async () => (await db.query('select hris.hris_ssu_job_rubric() r')).rows[0].r;
+  const startRubric = async (r, f) =>
+    (await db.query('select hris.hris_start_ssu_job_rubric($1,$2) s', [r, JSON.stringify(f)]))
+      .rows[0].s;
+  await db.exec('set role authenticated');
+  await actor(manager);
+  const before33 = await read();
+  await db.exec('reset role');
+  await db.exec(migration33);
+  await db.exec(migration33);
+  await db.exec('set role anon');
+  await assert.rejects(rubric, { code: '42501' });
+  await db.exec('reset role; set role authenticated');
+  assert.deepEqual(await read(), before33);
+  const factors = await rubric();
+  assert.equal(factors.length, 8);
+  assert.equal(
+    factors.reduce((t, f) => t + f.w, 0),
+    100
+  );
+  assert.ok(factors.every((f) => f.r.length === 5 && new Set(f.r).size === 5));
+  await actor(reader);
+  await assert.rejects(() => startRubric(before33.revision, factors), { code: '42501' });
+  await actor(manager);
+  const prior = await saveSsu(rpc, before33, model);
+  await assert.rejects(() => startRubric(before33.revision, factors), /Revisi/);
+  await assert.rejects(() => startRubric(prior.revision, []), /Rubrik berubah/);
+  const fresh = await startRubric(prior.revision, factors);
+  assert.deepEqual(fresh.activePolicy, prior.activePolicy);
+  assert.deepEqual(fresh.scenarios.find((s) => s.revision === prior.revision).config, prior.config);
+  assert.deepEqual(fresh.config.parameters, { ...prior.config.parameters, factors });
+  assert.deepEqual(fresh.config.evaluations[job], Array(8).fill(null));
+  const updatedModel = hydrateSsu(model, fresh.config);
+  updatedModel.jobs[0].l = Array(8).fill(3);
+  const rated = await saveSsu(rpc, fresh, updatedModel, 'Evaluasi HSIBS');
+  await assert.rejects(() => startRubric(rated.revision, factors), /sudah digunakan/);
+  assert.deepEqual(await read(), rated);
+  const review = (await action('submit', rated.scenarios[0].id)).requests[0];
+  await actor(reader);
+  const confirmed = await action('approve', review.id, null, rated.activePolicy.id);
+  assert.equal(confirmed.requests[0].config.parameters.factors.length, 8);
+  await actor(job);
+  assert.equal((await salary('preview', (await salary()).revision)).grade, 'G4');
+  await db.exec('reset role');
+  const migration34 = readFileSync('db/hris/34_ssu_readiness.sql', 'utf8');
+  await db.exec(migration34);
+  await db.exec(migration34);
+  const audit = async () => (await db.query('select hris.hris_ssu_readiness() v')).rows[0].v;
+  await db.exec('set role anon');
+  await assert.rejects(audit, { code: '42501' });
+  await db.exec('reset role;set role authenticated');
+  await actor('');
+  await assert.rejects(audit, { code: '42501' });
+  await actor(reader);
+  const limitedAudit = await audit();
+  assert.equal(limitedAudit.controls, null);
+  assert.equal(limitedAudit.duplicates, null);
+  await actor(admin);
+  await db.exec(
+    `reset role;insert into public.kepegawaian(id,status) values(gen_random_uuid(),'active');set role authenticated`
+  );
+  const fullAudit = await audit();
+  assert.ok(fullAudit.unlinked >= 1);
+  assert.equal(fullAudit.duplicates, 0);
+  assert.equal(fullAudit.controls.separatePolicy, true);
+  const { readiness } = await import('../../src/lib/hris/ssu-readiness.js');
+  assert.equal(readiness(fullAudit).outcome, 'Belum siap');
+  const system = async () => (await db.query('select hris.hris_ssu_system_checks() v')).rows[0].v;
+  assert.deepEqual(await system(), { api: true, rls: true, audit: true, guard: true });
+  await db.exec('reset role;set role anon');
+  await assert.rejects(system, { code: '42501' });
+  await db.exec('reset role;set role authenticated');
+  await actor('');
+  await assert.rejects(system, { code: '42501' });
+  await actor(admin);
+  await db.exec(`begin;reset role;
+    alter table hris.hris_wage_decisions disable trigger hris_guard_ssu_wage_decision;
+    alter table hris.hris_ssu_scenarios disable row level security;
+    alter table hris.hris_access_grants disable trigger hris_trg_audit;
+    grant execute on function hris.hris_ssu_review_queue() to anon;
+    set role authenticated`);
+  assert.deepEqual(await system(), { api: false, rls: false, audit: false, guard: false });
+  await db.exec(`rollback;reset role;
+    insert into hris.hris_access_grants(user_id,permission) values
+      ('${admin}','wage.draft'),('${job}','wage.decide') on conflict do nothing;
+    set role authenticated`);
+  const rev34 = (await salary()).revision;
+  const amount34 = (
+    await db.query("select hris.hris_ssu_salary($1,$1,'preview',$2,current_date+10) v", [
+      job,
+      rev34,
+    ])
+  ).rows[0].v.recommended;
+  await assert.rejects(
+    () =>
+      db.query("select hris.hris_ssu_salary($1,$1,'submit',$2,current_date+10,$3,$4,$5)", [
+        job,
+        rev34,
+        amount34 + 1,
+        '\t\n',
+        amount34,
+      ]),
+    /alasan selisih/i
+  );
+  await db.query("select hris.hris_ssu_salary($1,$1,'submit',$2,current_date+10,$3,null,$3)", [
+    job,
+    rev34,
+    amount34,
+  ]);
+  const pending34 = (await queue()).proposals[0];
+  assert.equal(pending34.decisionConflict, true);
+  const approve34 = () => db.query('select hris.hris_approve_wage_decision($1)', [pending34.id]);
+  const before34 = await history(job, job);
+  await assert.rejects(approve34, { code: '42501' });
+  await assert.rejects(
+    () => db.query("select hris.hris_reject_wage_decision($1,'Revisi')", [pending34.id]),
+    { code: '42501' }
+  );
+  assert.deepEqual(await history(job, job), before34);
+  await actor(job);
+  assert.equal((await queue()).proposals[0].decisionConflict, true);
+  await assert.rejects(approve34, { code: '42501' });
+  await actor(reader);
+  assert.equal((await queue()).proposals[0].decisionConflict, false);
+  await assert.rejects(
+    () => db.query('select hris.hris_reject_wage_decision($1,$2)', [pending34.id, '\n\t']),
+    /alasan/i
+  );
+  await approve34();
+  assert.equal(Number((await history(job, job))[0].official_salary), amount34);
+  const migration35 = readFileSync('db/hris/35_ssu_access.sql', 'utf8');
+  await db.exec(`reset role;
+    grant all on hris.hris_policy_versions, hris.hris_wage_decisions, hris.hris_wage_calculations,
+      hris.hris_access_grants, hris.hris_audit_events to anon,authenticated;
+    grant execute on function hris.hris_approve_wage_decision(uuid),
+      hris.hris_reject_wage_decision(uuid,text), hris.hris_get_wage_history(uuid,uuid) to anon;
+    set role authenticated`);
+  assert.deepEqual(await system(), { api: false, rls: false, audit: true, guard: true });
+  await db.exec('reset role');
+  await db.exec(migration35);
+  await db.exec(migration35);
+  await db.exec('set role authenticated');
+  assert.deepEqual(await system(), { api: true, rls: true, audit: true, guard: true });
+  assert.equal(Number((await history(job, job))[0].official_salary), amount34);
+  await assert.rejects(() => db.query('select * from hris.hris_wage_decisions'), { code: '42501' });
+  await db.exec('reset role;set role anon');
+  await assert.rejects(() => history(job, job), { code: '42501' });
+  console.log('SSU 24–35 + audit kesiapan OK');
 } catch (error) {
   console.error(error.message, error.detail, error.where, error.stack?.slice(0, 300));
   process.exitCode = 1;

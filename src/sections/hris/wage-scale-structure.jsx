@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router';
-import { useRef, useMemo, useState, useEffect } from 'react';
+import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
 import {
   Box,
@@ -18,19 +18,22 @@ import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { download, workbook } from 'src/lib/hris/ssu-files';
 import { areas, check, calculate } from 'src/lib/hris/calc/ssu';
-import { loadSsu, parameterBackup } from 'src/lib/hris/ssu-source';
 import { saveSsu, hydrateSsu, loadSsuState, serializeSsu } from 'src/lib/hris/ssu-persistence';
+import { loadSsu, todayJakarta, emptyParameters, parameterBackup } from 'src/lib/hris/ssu-source';
 
 import { Iconify } from 'src/components/iconify';
 import { LoadingScreen } from 'src/components/loading-screen';
 
 import { useAuthContext } from 'src/auth/hooks';
 
+import { Guide } from './ssu-guide';
+import { PolicyBoard } from './ssu-policy';
+import { Readiness } from './ssu-readiness';
 import { SalaryApproval } from './ssu-approval';
 import { Row, Tag, Metrics } from './ssu-shared';
 import { WageEditor } from './wage-scale-dialogs';
 import { Career, Matrix, Budget, Summary } from './ssu-overview';
-import { Jobs, Guide, Roster, Scenarios, Parameters } from './ssu-data';
+import { Jobs, Roster, Scenarios, Parameters } from './ssu-data';
 
 const pages = {
   summary: Summary,
@@ -50,12 +53,14 @@ export default function WageScaleStructure() {
 }
 function DatabaseSource() {
   const [search] = useSearchParams();
+  const policyOnly = search.get('tab') === 'policy';
+  const auditOnly = search.get('tab') === 'readiness';
   const reviewOnly = search.get('tab') === 'approval';
   const [source, setSource] = useState(null),
     [error, setError] = useState(''),
     [attempt, retry] = useState(0);
   useEffect(() => {
-    if (reviewOnly || source) return undefined;
+    if (reviewOnly || policyOnly || auditOnly || source) return undefined;
     let active = true;
     loadSsuState(hrisRpc)
       .then((data) => {
@@ -67,7 +72,9 @@ function DatabaseSource() {
     return () => {
       active = false;
     };
-  }, [attempt, reviewOnly, source]);
+  }, [attempt, reviewOnly, policyOnly, auditOnly, source]);
+  if (auditOnly && !source) return <Readiness />;
+  if (policyOnly && !source) return <PolicyBoard />;
   if (reviewOnly && !source) return <SalaryApproval />;
   if (error)
     return (
@@ -124,6 +131,29 @@ function Simulation({ initial }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const { canManage } = state;
+  const syncBoard = useCallback((board) => {
+    const current = board.requests.find((x) => x.status === 'active');
+    setState((old) =>
+      !old.canRead
+        ? old
+        : {
+            ...old,
+            activePolicy: current
+              ? {
+                  id: current.policyId,
+                  version: current.version,
+                  name: current.name,
+                  config: current.config,
+                  effective: current.effective,
+                }
+              : null,
+            scenarios: old.scenarios.map((s) => ({
+              ...s,
+              policyStatus: board.requests.find((q) => q.scenario === s.id)?.status,
+            })),
+          }
+    );
+  }, []);
   const snaps = useMemo(
     () => state.scenarios.map((s) => ({ ...s, d: hydrateSsu(d, s.config) })),
     [d, state]
@@ -147,7 +177,19 @@ function Simulation({ initial }) {
   const [editor, setEditor] = useState(null),
     [notice, setNotice] = useState(null);
   const ready = !!state.config;
-  const rows = useMemo(() => calculate(d), [d]);
+  const roster = sectionId === 'roster';
+  const displayed = useMemo(() => {
+    if (!roster) return d;
+    const date = todayJakarta();
+    if (state.activePolicy) return { ...hydrateSsu(d, state.activePolicy.config), date };
+    return {
+      ...d,
+      ...emptyParameters(date),
+      minBaseShare: undefined,
+      jobs: d.jobs.map((j) => ({ ...j, l: [] })),
+    };
+  }, [d, roster, state.activePolicy]);
+  const rows = useMemo(() => calculate(displayed), [displayed]);
   const view = { area, setArea, ed, setEd, g: Math.min(grade, d.bounds.length - 1), setG };
   const edit = (type, index) => setEditor({ type, index });
   const notify = (message, severity = 'success') => setNotice({ message, severity });
@@ -198,9 +240,9 @@ function Simulation({ initial }) {
           'Pemetaan wilayah belum terkonfirmasi.'
         );
         setData({
-          ...next,
-          staff: next.staff.map((p) =>
-            p === person ? { ...p, regionRevision: result.revision } : p
+          ...d,
+          staff: d.staff.map((p, i) =>
+            i === editor.index ? { ...p, a: person.a, regionRevision: result.revision } : p
           ),
         });
         notify('Wilayah acuan tersimpan di HRIS.');
@@ -217,6 +259,52 @@ function Simulation({ initial }) {
   }
   function snapshot(name) {
     return persist(d, name);
+  }
+  async function startRubric(factors) {
+    check(
+      canManage && !dirty && !lock.current,
+      'Periksa mandat dan simpan perubahan lokal lebih dulu.'
+    );
+    lock.current = true;
+    setBusy(true);
+    try {
+      const updated = await hrisRpc('hris_start_ssu_job_rubric', {
+        p_revision: state.revision,
+        p_factors: factors,
+      });
+      check(
+        updated?.revision === state.revision + 1 && updated.config,
+        'Muat ulang untuk memeriksa revisi terbaru.'
+      );
+      setData(hydrateSsu(d, updated.config));
+      setState(updated);
+      notify('Rubrik baru tersimpan di draf. Revisi sebelumnya tersedia di Skenario & data.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function submitPolicy(id, name, revision) {
+    if (
+      busy ||
+      !window.confirm(
+        'Ajukan “' +
+          name +
+          '” revisi ' +
+          revision +
+          ' kepada Direktur? Yang dikirim adalah skenario tersimpan.'
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      syncBoard(await hrisRpc('hris_ssu_policy_action', { p_action: 'submit', p_id: id }));
+      notify('Skenario diajukan. Lihat status di Kebijakan aktif & persetujuan.');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
   }
   function restore(policy) {
     if (!window.confirm('Muat skenario untuk ditinjau? Perubahan lokal akan diganti.')) return;
@@ -240,6 +328,8 @@ function Simulation({ initial }) {
       notify(error.message, 'error');
     }
   }
+  if (sectionId === 'readiness') return <Readiness />;
+  if (sectionId === 'policy') return <PolicyBoard onBoard={syncBoard} />;
   if (sectionId === 'approval') return <SalaryApproval onApproved={() => setRefreshNeeded(true)} />;
   if (refreshError)
     return (
@@ -276,13 +366,20 @@ function Simulation({ initial }) {
             </Typography>
             <Row sx={{ mt: 0.8, gap: 1 }}>
               <Tag color="success">HIBRO · {rows.length} pegawai aktif</Tag>
-              {ready && (
+              {roster && state.activePolicy && (
+                <Tag color="success">
+                  Kebijakan v{state.activePolicy.version} · {state.activePolicy.name}
+                </Tag>
+              )}
+              {ready && !roster && (
                 <Tag color="warning">
-                  {dirty ? 'Pratinjau lokal' : 'Simulasi HRIS · revisi ' + state.revision}
+                  {dirty ? 'Pratinjau lokal' : 'Draf simulasi · revisi ' + state.revision}
                 </Tag>
               )}
               <Typography variant="body2" color="text.secondary">
-                {new Date(d.date + 'T12:00').toLocaleDateString('id-ID', { dateStyle: 'long' })}
+                {new Date(displayed.date + 'T12:00').toLocaleDateString('id-ID', {
+                  dateStyle: 'long',
+                })}
               </Typography>
             </Row>
           </Box>
@@ -292,7 +389,7 @@ function Simulation({ initial }) {
                 <Iconify icon="solar:printer-minimalistic-bold" />
               </IconButton>
             </Tooltip>
-            {ready && (
+            {ready && !roster && (
               <Button
                 variant="outlined"
                 startIcon={<Iconify icon="solar:download-bold" />}
@@ -301,7 +398,7 @@ function Simulation({ initial }) {
                 Excel
               </Button>
             )}
-            {ready && canManage && (
+            {ready && canManage && !roster && (
               <Button
                 variant="contained"
                 color="primary"
@@ -313,6 +410,14 @@ function Simulation({ initial }) {
             )}
           </Row>
         </Row>
+        {roster && ready && !state.activePolicy && (
+          <Alert severity="info" action={<Button onClick={() => go('policy')}>Kebijakan</Button>}>
+            {state.policyWorkflow
+              ? 'Belum ada kebijakan SSU aktif. Grade dan target menunggu pengesahan Direktur.'
+              : 'Pasang migrasi 32 untuk memuat kebijakan SSU aktif.'}{' '}
+            Riwayat dan nominal yang sudah disahkan tetap tersedia.
+          </Alert>
+        )}
         {!ready && (
           <Alert
             severity="info"
@@ -329,7 +434,7 @@ function Simulation({ initial }) {
             tetap tersedia sesuai mandat.
           </Alert>
         )}
-        {ready && !canManage && (
+        {ready && !canManage && !roster && (
           <Alert severity="info">
             Perubahan simulasi hanya untuk pratinjau lokal. Penyimpanan memerlukan policy.manage
             tingkat lembaga.
@@ -340,7 +445,7 @@ function Simulation({ initial }) {
             Pasang migrasi 30 untuk memuat dan menyimpan wilayah acuan pegawai.
           </Alert>
         )}
-        {canManage && dirty && (
+        {canManage && dirty && !roster && (
           <Alert
             severity="warning"
             sx={{ position: 'sticky', top: 'var(--layout-header-desktop-height, 72px)', zIndex: 5 }}
@@ -376,7 +481,10 @@ function Simulation({ initial }) {
         {!ready && sectionId === 'summary' && <Metrics d={d} rows={rows} />}
         {ready || sectionId === 'roster' || sectionId === 'guide' ? (
           <Page
-            d={d}
+            d={displayed}
+            dirty={dirty}
+            startRubric={startRubric}
+            submitPolicy={state.policyWorkflow && canManage ? submitPolicy : null}
             rows={rows}
             view={view}
             go={go}
@@ -401,7 +509,7 @@ function Simulation({ initial }) {
       {editor && (
         <WageEditor
           editor={editor}
-          d={d}
+          d={editor.type === 'person' ? displayed : d}
           onClose={() => setEditor(null)}
           save={save}
           busy={busy}

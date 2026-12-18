@@ -11,7 +11,9 @@ import {
 test('Submenu upah termasuk persetujuan dapat dibuka lewat URL dan Ringkasan menjadi bawaan', () => {
   const path = paths.dashboard.wageScale;
   const links = wageSections.map(({ id }) => sectionHref(path, wageSections, id));
-  assert.equal(new Set(links).size, 10);
+  assert.equal(new Set(links).size, 12);
+  assert.ok(links.includes(path + '?tab=readiness'));
+  assert.ok(links.includes(path + '?tab=policy'));
   assert.ok(links.includes(path + '?tab=approval'));
   assert.equal(links[0], path);
   links.forEach((link, i) =>

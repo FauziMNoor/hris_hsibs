@@ -38,7 +38,7 @@ export function scale(d, band, t, e) {
   const raw = round((band.min * (10000 + bp(d.step) * t + bp(d.bonus[e]))) / 10000, d.unit);
   return { target: Math.min(raw, band.max), capped: raw >= band.max };
 }
-const stepIndex = (d, years) => Math.min(d.limit - 1, Math.floor(years / d.interval));
+export const stepIndex = (d, years) => Math.min(d.limit - 1, Math.floor(years / d.interval));
 export function calculate(d, offset = 0, references = d.umk) {
   const year = Number(d.date.slice(0, 4)) + offset;
   const suffix = d.date.slice(5);

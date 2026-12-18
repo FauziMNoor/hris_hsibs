@@ -62,22 +62,265 @@ Jalankan 24 setelah 23 untuk mengaktifkan penyimpanan. Migrasi ini dapat
 dijalankan ulang dan tidak memberikan mandat otomatis. Selain akses master
 di atas, gunakan mandat tingkat lembaga (cabang dan bidang NULL) berupa
 `policy.read` untuk membaca atau `policy.manage` untuk membaca dan menulis.
-Pengelola perlu melihat semua jabatan agar bisa menyimpan. Tanpa RPC 24
-atau izin yang sesuai, aplikasi menandai perubahan sebagai pratinjau lokal.
+Pengelola perlu melihat semua jabatan agar bisa menyimpan. Tanpa konfigurasi
+yang dapat dibaca, aplikasi tidak mengisi parameter dari contoh.
 
 `hris_get_ssu_state()` membaca revisi terakhir dan skenario aktif.
 `hris_save_ssu_state` memeriksa revisi dan menyimpan satu konfigurasi
 lembaga ke `hris_ssu_revisions`. Konfigurasi mencakup parameter, faktor,
 rubrik, batas grade, dan level berdasarkan UUID jabatan. Skor dan grade
 dihitung ulang dari nilai tersebut. Simpan skenario juga memperbarui
-simulasi aktif dan menautkan nama ke revisi melalui `hris_ssu_scenarios`.
+draf simulasi dan menautkan nama ke revisi melalui `hris_ssu_scenarios`.
 Arsip mempertahankan riwayat. Kedua tabel diaudit dan tertutup untuk
 akses langsung aplikasi. Konflik revisi mengharuskan muat ulang.
 
 Skenario memakai master dan keputusan sesuai hak akses saat dibuka.
-Pilihan wilayah manual per pegawai bersifat sementara. Simulasi tidak
+Migrasi 30 menyimpan wilayah per pegawai di `hris_ssu_employee_regions`
+dan mendukung ambang porsi pokok opsional. Simulasi tidak
 menerbitkan kebijakan resmi atau penetapan upah. Uji integrasi lokal
 memakai `node tests/hris/ssu-db.mjs` dengan `@electric-sql/pglite`.
+
+### Migrasi 32 — persetujuan kebijakan SSU
+
+Jalankan [32_ssu_policy_approval.sql](32_ssu_policy_approval.sql) setelah 30 dan 31.
+Skrip tidak memberikan mandat, mengesahkan skenario, atau mengubah nominal pegawai.
+
+1. Di Pengaturan Mandat, berikan `policy.manage` kepada penyusun dengan akses
+   seluruh jabatan dan `policy.decide` kepada Direktur. Keduanya tingkat lembaga.
+   `policy.read` dapat melihat kebijakan. `policy.decide` dapat membuka halaman
+   keputusan tanpa izin nominal maupun master pegawai.
+2. Penyusun melengkapi evaluasi seluruh jabatan dan menyimpan skenario bernama.
+   Di **Skenario & data**, pilih **Ajukan ke Direktur**. Pengajuan merujuk
+   revisi itu dan menyimpan nama jabatan saat diajukan. Mengubah draf bersama
+   tidak mengubah pengajuan. Skenario menunggu dan aktif tidak dapat diarsipkan.
+3. Di **Kebijakan aktif & persetujuan**, akun lain dengan `policy.decide`
+   memilih **Tinjau** untuk mengesahkan atau mengembalikan dengan alasan.
+   Untuk revisi, muat model yang dikembalikan lalu simpan skenario baru.
+   Keputusan masuk ke `hris_ssu_policy_requests` dan audit.
+4. Pengesahan langsung berlaku pada tanggal keputusan WIB. Versi lembaga
+   sebelumnya berstatus `superseded`. Satu versi `wage_structure` lembaga
+   di `hris_policy_versions` menjadi acuan. Tanggal simulasi tetap milik draf.
+   Data pegawai menampilkan target kebijakan per hari ini, sedangkan rekomendasi
+   usulan dihitung server per tanggal mulai yang diminta.
+5. Setelah migrasi 32, rekomendasi baru memerlukan kebijakan SSU aktif dan
+   wilayah pegawai. Sebelum pengesahan pertama, draf gaji tetap bisa disimpan.
+   Usulan yang masih menunggu dengan formula lama atau kebijakan terdahulu
+   harus dikembalikan untuk dihitung dan diajukan ulang. Gaji yang sudah disahkan
+   tetap berlaku. Penetapan terpisah tetap memerlukan `wage.decide` serta
+   `wage.nominal.read` pada cabang terkait.
+
+### Migrasi 33 — evaluasi jabatan sekolah dan pesantren
+
+Jalankan [33_ssu_job_rubric.sql](33_ssu_job_rubric.sql) setelah 32. Pemasangan
+tidak mengganti rubrik yang sedang dipakai. Buka **Evaluasi jabatan → Tinjau rubrik HSIBS**.
+Pengelola dengan `policy.manage` dapat memilih **Mulai draf baru** setelah
+menyimpan parameter awal dan menyelesaikan perubahan lokal. Tinjau semua
+jabatan dengan cakupan lembaga. Revisi lama tersedia di **Skenario & data**.
+Level lama tidak sepadan dengan faktor baru sehingga draf dimulai tanpa nilai.
+Pengaturan UMK, pendidikan individu, step dan batas grade dipertahankan.
+
+#### Dasar usulan
+
+Model lama memberi bobot 40% pada ijazah dan tahun pengalaman. Penggunaan
+profil pribadi pada kedua faktor dapat mengulang penghargaan yang sudah ada
+di tarif pendidikan dan masa kerja. Rubrik baru menilai keahlian minimum
+jabatan berdasarkan pekerjaan yang harus dapat dilakukan. Persyaratan
+ijazah atau sertifikat tetap diperiksa pada spesifikasi jabatan.
+
+Bobot berikut adalah usulan internal. Keahlian memperoleh 20% agar jalur
+spesialis tetap bernilai tanpa bawahan. Keputusan, hasil dan perlindungan
+masing-masing 15% membedakan siapa yang memilih tindakan, siapa yang
+bertanggung jawab atas hasil dan siapa yang wajib mengendalikan risiko.
+Komunikasi, koordinasi dan upaya masing-masing 10% mengakui pembinaan,
+layanan pendukung dan kerja fisik. Kondisi mendapat 5% agar jadwal malam
+saja tidak mendominasi grade. Periksa terpisah kompensasi tugas tambahan.
+
+#### Cara menilai dan menguji konsistensi
+
+1. Gunakan uraian jabatan, kewenangan tertulis, SOP penanganan insiden,
+   jadwal rutin dan contoh hasil kerja tanpa identitas santri. Tugas sesekali,
+   senioritas, prestasi pribadi dan jumlah hafalan pemegang jabatan tidak
+   otomatis menaikkan nilai. Keahlian tahfiz dapat dinilai jika tugas memang
+   mensyaratkan kemampuan menyimak, mengoreksi dan mengajarkan bacaan.
+2. Bandingkan peran pada faktor yang sama. Mengawasi satu kelompok asrama
+   serta melakukan respons awal sesuai SOP mendukung level 3 perlindungan.
+   Mengatur rujukan dan tindak lanjut lintas layanan dengan mandat formal
+   mendukung level 4. Jadwal malam saja masuk ke kondisi kerja. Jangan
+   menyimpulkan jam kerja dari penugasan musyrif di HIBRO.
+3. Guru dapat bertanggung jawab atas hasil satu kelas tanpa mengelola tim.
+   TU dapat mengendalikan akses data sensitif tanpa mengajar. Petugas pangan
+   dapat memegang kendali keamanan makanan. Periksa kewenangan nyata setiap
+   peran. Semua petugas tetap berkewajiban menjaga keselamatan pada setiap level.
+4. Pilih satu level per faktor. Gunakan tuntutan dominan untuk upaya fisik,
+   mental atau emosional. Bila bukti belum cukup, tunda penyimpanan nilai.
+   Skor adalah jumlah hasil kali level dan bobot, dengan rentang 100–500.
+   Semua level 3 menghasilkan 300 poin. Dengan batas awal, 300 termasuk G4
+   dan 305 masuk G5. Tinjau ulang bukti bila perubahan satu level dapat
+   menggeser grade. Jangan mengubah level demi mengejar nominal tertentu.
+5. Sebelum pengajuan, minta dua penilai menilai secara terpisah jabatan
+   pembanding dari pengajaran, asrama, TU, layanan operasional dan pimpinan.
+   Bahas perbedaan dengan bukti. Periksa distribusi grade serta anggaran.
+   Simpan skenario bernama dan ajukan ke Direktur melalui alur migrasi 32.
+
+#### Rubrik usulan v1
+
+**1. Keahlian jabatan · 20%**
+
+1. Menjalankan langkah dasar setelah pengarahan dan demonstrasi.
+2. Menguasai prosedur dan alat kerja satu layanan, termasuk pemeriksaan hasil rutin.
+3. Menerapkan keahlian bidang secara mandiri, misalnya pedagogi, tajwid, pembinaan asrama, akuntansi atau perawatan teknis.
+4. Menangani kasus spesialis dan menjadi rujukan teknis bagi praktisi lain dalam satu bidang.
+5. Mengintegrasikan beberapa disiplin untuk merancang dan menguji standar keahlian lintas unit.
+
+**2. Analisis dan keputusan · 15%**
+
+1. Mengikuti instruksi rinci dan melaporkan setiap penyimpangan.
+2. Memilih prosedur baku untuk variasi kasus yang sudah dikenal.
+3. Menelaah beberapa sumber data dan menyesuaikan metode dalam batas kewenangan sendiri.
+4. Memutuskan penanganan kasus baru lintas fungsi saat bukti terbatas atau kebutuhan bertentangan.
+5. Menetapkan arah lembaga dalam ketidakpastian tinggi dengan konsekuensi jangka panjang yang sulit dibalik.
+
+**3. Tanggung jawab hasil · 15%**
+
+1. Bertanggung jawab atas satu tugas yang diperiksa sebelum digunakan.
+2. Menjamin ketepatan satu keluaran layanan sampai diterima pengguna.
+3. Menanggung hasil satu siklus layanan, seperti kemajuan satu kelas, pembinaan kelompok asrama atau penutupan buku unit.
+4. Menjamin mutu beberapa kelompok atau proses dalam satu unit dan bertanggung jawab atas perbaikannya.
+5. Bertanggung jawab akhir atas hasil pendidikan, pengasuhan atau keberlanjutan layanan lintas unit di tingkat lembaga.
+
+**4. Perlindungan dan keselamatan · 15%**
+
+1. Mematuhi batas interaksi, mengenali bahaya dan segera melapor sesuai prosedur.
+2. Melakukan kontrol pencegahan rutin, seperti verifikasi akses, higiene pangan atau pengamanan data santri.
+3. Bertanggung jawab langsung atas keselamatan kelompok atau area, melakukan respons awal dan serah terima sesuai prosedur.
+4. Mengoordinasikan perlindungan, rujukan dan tindak lanjut insiden lintas petugas atau layanan berdasarkan mandat formal.
+5. Memegang tanggung jawab akhir atas sistem perlindungan lembaga, pengendalian risiko dan evaluasi insiden serius.
+
+**5. Komunikasi dan pembinaan · 10%**
+
+1. Bertukar informasi faktual dengan rekan melalui format yang jelas.
+2. Menjelaskan prosedur kepada pengguna dan memastikan informasi dipahami.
+3. Menyesuaikan komunikasi untuk mengajar, membina adab, melatih keterampilan atau mendampingi perubahan perilaku.
+4. Memediasi konflik sensitif atau menyepakati rencana pendampingan dengan santri, wali dan pihak terkait.
+5. Merundingkan komitmen lintas lembaga dalam persoalan sensitif dengan kepentingan yang saling bertentangan.
+
+**6. Koordinasi dan sumber daya · 10%**
+
+1. Mengatur pekerjaan sendiri dan menjaga alat yang digunakan.
+2. Mengatur serah terima tugas, persediaan atau jadwal bersama sesuai ketentuan.
+3. Membagi tugas tim atau mengendalikan penggunaan sumber daya satu program dan memeriksa realisasinya.
+4. Menentukan prioritas personel, sarana atau anggaran beberapa program dalam satu unit.
+5. Menentukan alokasi sumber daya lintas unit dan mempertanggungjawabkan penggunaannya di tingkat lembaga.
+
+**7. Upaya fisik, mental atau emosional · 10%**
+
+1. Tugas ringan dengan kesempatan sering untuk menjeda dan memulihkan perhatian.
+2. Memerlukan konsentrasi atau tenaga berulang dalam sesi pendek dengan jeda teratur.
+3. Memerlukan fokus, tenaga fisik atau pengendalian emosi berkelanjutan selama beberapa sesi kerja setiap hari.
+4. Menuntut upaya intensif hampir sepanjang tugas dengan sedikit kesempatan pemulihan, seperti pengawasan aktif atau kerja fisik berat.
+5. Secara rutin menuntut kewaspadaan atau upaya sangat tinggi tanpa jeda yang dapat dipilih sendiri sampai ada petugas pengganti.
+
+**8. Kondisi dan waktu kerja · 5%**
+
+1. Lingkungan terkendali dan jadwal siang yang dapat diprediksi.
+2. Sesekali bekerja di luar ruang, di tempat bising atau di luar jadwal siang sebagai bagian tetap jabatan.
+3. Secara terjadwal menghadapi panas, kebisingan, paparan bahan kerja atau pergiliran pagi dan sore.
+4. Rutin bertugas malam atau menghadapi paparan lingkungan berat yang memerlukan perlindungan khusus.
+5. Pola kerja inti menggabungkan gangguan waktu istirahat berulang dan paparan lingkungan berat meski pengendalian telah diterapkan.
+
+Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peraturan/detail/1442/peraturan-menteri-ketenagakerjaan-nomor-1-tahun-2017),
+[panduan evaluasi jabatan ILO](https://www.ilo.org/sites/default/files/2026-03/9789220430064_INDESIGN_WEB_ENG%20040326.pdf#page=33)
+dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
+Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
+
+### Audit kesiapan SSU
+
+Buka **Struktur & Skala Upah → Audit kesiapan SSU**. Tab awal **Kesiapan sistem**
+memeriksa izin fungsi SSU, RLS dan akses tabel, trigger audit serta pengaman
+keputusan melalui `hris_ssu_system_checks()`. Hasil hanya berupa status teknis.
+Pemeriksaan ini tidak membaca daftar pegawai, tidak menjalankan transaksi uji
+dan tidak bergantung pada kelengkapan data internal.
+
+Pasang [34_ssu_readiness.sql](34_ssu_readiness.sql) setelah 32 sebelum merilis
+halaman persetujuan baru. Tanpa penanda konflik dari server, tombol keputusan
+dinonaktifkan. Migrasi 34 menolak penetapan maupun pengembalian oleh pengusul
+atau penerima gaji, menolak usulan gaji pokok kedua yang masih menunggu keputusan
+lintas cabang, dan memeriksa alasan kosong. Diperlukan akun pemutus lain dengan
+`wage.decide` dan `wage.nominal.read` sesuai cakupan bila ada konflik.
+Uji lokal dengan `node tests/hris/ssu-db.mjs` menggunakan basis data sementara.
+
+Jika pemeriksaan izin fungsi dan tabel gagal meski RLS sudah aktif, cek
+hak akses langsung dari migrasi lama. [35_ssu_access.sql](35_ssu_access.sql)
+memulihkan pembatasan akses SSU dari migrasi 06 dan 08 setelah migrasi 34.
+Skrip mencabut hak langsung pada tujuh tabel HRIS dan membatasi eksekusi
+fungsi upah lama. Mandat pengguna tetap sama. Setelah pemasangan, klik
+**Periksa ulang** dan pastikan keempat kontrol lulus. Hasil ini menguji
+konfigurasi instalasi, tanpa membuat usulan atau keputusan gaji.
+
+Tab **Data internal** membaca kondisi
+tersimpan pada tanggal WIB saat dibuka atau saat **Periksa ulang** ditekan.
+Pilih kartu status untuk menyaring pemeriksaan dan buka **Rincian** untuk
+menemukan jabatan atau pegawai yang perlu ditinjau. Hasil tidak mengubah
+master, skenario, mandat, kebijakan atau nominal.
+
+Migrasi 34 membaca data dalam satu snapshot. Migrasi 33 bersifat opsional untuk audit. Tanpa fungsi
+34, aplikasi hanya memakai RPC lama jika PostgREST mengembalikan PGRST202.
+Penolakan akses tidak memicu jalur alternatif. Dalam mode terbatas, jumlah
+pegawai tanpa cabang, duplikasi lembaga dan ketidakcocokan cabang gaji
+tidak dapat disimpulkan dari daftar pegawai yang terlihat.
+
+- Mandat master atau upah diperlukan untuk melihat daftar sesuai cakupan.
+  Pemeriksaan pegawai tanpa cabang memerlukan mandat lembaga yang membuka
+  master. Hasilnya hanya jumlah. Pegawai lintas cabang dihitung sekali.
+- Mandat kebijakan diperlukan untuk membaca draf dan kebijakan aktif. Draf
+  yang belum selesai tidak membatalkan kebijakan yang sudah disahkan.
+- Pemeriksaan nominal mengikuti `wage.nominal.read`. Rekonsiliasi gaji
+  seluruh lembaga memerlukan mandat nominal lembaga. Pemeriksaan kombinasi
+  mandat hanya tersedia bagi pemegang `access.manage`.
+- Tunjangan yang tidak tersedia tidak dianggap nol. Target dan plafon
+  kebijakan dihitung hanya jika ada kebijakan aktif. Periksa manfaat,
+  perjanjian kerja, upah wilayah, kemampuan anggaran, pengujian pengguna
+  dan pemulihan cadangan secara terpisah. Lolos cek otomatis tidak
+  mengesahkan kebijakan.
+
+### Mengisi konfigurasi pertama SSU 2026
+
+1. Setelah migrasi 30, jalankan [SQL isian awal](manual/isi_awal_ssu_2026.sql)
+   sekali di SQL Editor Supabase proyek HRIS. Skrip memasang fungsi baca.
+   Menjalankannya kembali tidak mengubah revisi atau gaji.
+2. Di aplikasi yang sudah diperbarui, masuk dengan mandat lembaga
+   `policy.manage` dan akses semua jabatan. Buka **Struktur & Skala Upah**
+   → **Isi parameter awal**. Formulir otomatis mengambil draf dari HRIS.
+   Jika gagal, periksa pesan di formulir lalu coba lagi atau isi manual.
+3. Tinjau isian berikut. Buka **Rubrik level 1–5** untuk memeriksa setiap
+   faktor. Nilai jabatan tetap kosong sampai dinilai oleh pengelola.
+4. Klik **Simpan ke HRIS**, muat ulang dan periksa parameter. Setelah revisi
+   pertama gunakan **Edit parameter**. Fungsi isian awal menolak pemakaian ulang.
+
+| Kolom | Isian |
+|---|---|
+| Tanggal acuan | 18/12/2026 |
+| Plafon bulanan dan kenaikan plafon | Rp0 (tanpa plafon), 0% per tahun |
+| Ambang porsi pokok | 75% dari pokok ditambah tunjangan tetap, bila berlaku |
+| Kab. Purworejo | Rp2.401.962, dibulatkan ke atas dari Rp2.401.961,91 |
+| Kab. Sukabumi | Rp3.831.926 |
+| Kab. Bekasi | Rp5.938.885 |
+| Kota Bekasi | Rp5.999.443 |
+| Jarak antar-grade dan lebar rentang | 12% dan 40% |
+| Kenaikan per step dan pembulatan | 1% dan Rp1 |
+| Jumlah step dan tahun per step | 31 posisi dari tahun 0 sampai 30, 1 tahun per step |
+| Kenaikan acuan | 4% per tahun untuk proyeksi saja. Perbarui UMK saat ganti tahun |
+| Tambahan pendidikan | ≤ SMA/SMK 0%, D3 2%, S1/D4 4%, S2 6%, S3 8% |
+| Batas atas 8 grade | 150, 200, 250, 300, 350, 400, 450, 500 |
+| Bobot faktor | Pendidikan 20%, pengalaman 20%, tanggung jawab 25%, kompleksitas 20%, kondisi kerja 15% |
+
+UMK bersumber dari [Kepgub Jateng](https://jdih.jatengprov.go.id/inventarisasi-hukum/download/kepgub_100-3-3-1-505_th_2025#page=5)
+dan [Kepgub Jabar](https://jdih.jabarprov.go.id/page/eksekusi_download/32/2025kg00320862.pdf#page=3).
+Periksa cakupan upah sektoral sesuai kegiatan dan lokasi kerja.
+Ambang mengikuti [PP 36/2021 Pasal 7](https://jdih.bpkp.go.id/dokumen/data_dokumen/Salinan%20PP%20Nomor%2036%20Tahun%202021.pdf#page=8).
+Angka struktur dan proyeksi mengikuti rancangan internal SSU 30 tahun.
+Tinjau kemampuan lembaga, produktivitas, golongan, jabatan, masa kerja,
+pendidikan dan kompetensi sesuai [PP 49/2025 Pasal 21](https://jdih.setneg.go.id/api/hukumproduk/pdf?f=Salinan+PP+Nomor+49+Tahun+2025.pdf&fl=P20476&l=uploads#page=3).
 
 ### Perencanaan & Pemetaan Pegawai
 
@@ -271,9 +514,8 @@ pilih cabang penetapan. Form memuat data terbaru lewat `hris_ssu_salary`.
   bersama per pegawai dan cabang, dengan cek revisi dan audit perubahan.
   Buka kembali form untuk melanjutkan. Draf tidak memengaruhi simulasi
   atau nominal yang sudah disahkan.
-- **Periksa rekomendasi** memakai kebijakan resmi cabang, evaluasi jabatan,
-  rentang grade resmi, pendidikan dan tanggal masuk. Parameter simulasi
-  migrasi 24 tidak dapat menggantikan persyaratan penetapan resmi RPC 08.
+- **Periksa rekomendasi** sejak migrasi 32 memakai kebijakan SSU lembaga,
+  wilayah pegawai, evaluasi jabatan, rentang grade, pendidikan dan tanggal masuk.
   Jika data belum lengkap, draf tetap bisa disimpan.
 - **Ajukan ke Direktur** memeriksa ulang rekomendasi, meminta alasan jika
   nominal berbeda, dan mengirim usulan ke alur persetujuan 08. Tanggal revisi
@@ -496,7 +738,7 @@ lembaga dan `wage.nominal.read` untuk cabang yang ditangani.
 
 - Tabel tandingan pegawai/santri. Master tetap HIBRO.
 - Angka rasio, UMK, jam, shift, dan bobot yang di-hardcode. Semua parameter.
-- RPC pengelolaan kebijakan/mandat, tunjangan,
+- RPC pengelolaan tunjangan,
   `hris_calculate_staffing_scenario`, dan `hris_get_budget_projection`.
   Proyeksi guru dihitung dengan mesin JS dan disimpan lewat
   `hris_save_teacher_projection`.

@@ -2,6 +2,7 @@ import { paths } from './paths.js';
 
 export const wageSections = [
   { id: 'summary', label: 'Ringkasan' },
+  { id: 'readiness', label: 'Audit kesiapan SSU' },
   { id: 'career', label: 'Uji 30 tahun' },
   { id: 'roster', label: 'Data pegawai', divider: true },
   { id: 'approval', label: 'Persetujuan gaji' },
@@ -10,6 +11,7 @@ export const wageSections = [
   { id: 'parameters', label: 'Parameter' },
   { id: 'budget', label: 'Anggaran', divider: true },
   { id: 'scenarios', label: 'Skenario & data' },
+  { id: 'policy', label: 'Kebijakan aktif & persetujuan' },
   { id: 'guide', label: 'Panduan' },
 ];
 
