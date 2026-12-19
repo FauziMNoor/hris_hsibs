@@ -21,21 +21,86 @@ const HRIS_ELIGIBLE_ROLES = ['direktur_pendidikan', 'super_admin', 'kepala_sekol
 
 const icon = (name) => <SvgColor src={`${CONFIG.assetsDir}/assets/icons/navbar/${name}.svg`} />;
 
-function moduleMenu(subheader, path, iconName, sections) {
+function moduleMenu(subheader, path, iconName, sections, groups) {
+  const items = sections.map(({ id, label, divider }) => ({
+    id,
+    title: label,
+    divider,
+    path: sectionHref(path, sections, id),
+  }));
+
+  const resolvedGroups = groups?.map((group) => ({
+    label: group.label,
+    items: group.itemIds.map((id) => {
+      const section = sections.find((s) => s.id === id);
+      return {
+        id: section.id,
+        title: section.label,
+        divider: section.divider,
+        path: sectionHref(path, sections, id),
+      };
+    }),
+  }));
+
   return {
     subheader,
     path,
     icon: icon(iconName),
     allowedRoles: HRIS_ELIGIBLE_ROLES,
     sections,
-    items: sections.map(({ id, label, divider }) => ({
-      id,
-      title: label,
-      divider,
-      path: sectionHref(path, sections, id),
-    })),
+    items,
+    groups: resolvedGroups,
   };
 }
+
+const payrollSections = [
+  { id: 'components', label: 'Master Komponen Payroll' },
+  { id: 'tunjangan-tetap', label: 'Tunjangan Tetap' },
+  { id: 'tunjangan-tidak-tetap', label: 'Tunjangan Tidak Tetap' },
+  { id: 'honorarium', label: 'Honorarium & Penghasilan Tambahan' },
+  { id: 'lembur', label: 'Lembur' },
+  { id: 'thr', label: 'THR Keagamaan' },
+  { id: 'insentif-bonus', label: 'Insentif & Bonus' },
+  { id: 'prorata-rapel-koreksi', label: 'Prorata, Rapel & Koreksi' },
+  { id: 'bpjs-kesehatan', label: 'BPJS Kesehatan' },
+  { id: 'bpjs-ketenagakerjaan', label: 'BPJS Ketenagakerjaan' },
+  { id: 'profil-pajak', label: 'Profil Pajak' },
+  { id: 'pph-21', label: 'PPh 21' },
+  { id: 'potongan-lain', label: 'Potongan Lain' },
+  { id: 'penggantian-biaya-dinas', label: 'Penggantian Biaya Dinas' },
+  { id: 'fasilitas-nonkas', label: 'Fasilitas & Manfaat Nonkas' },
+  { id: 'periode-payroll', label: 'Periode Rencana Payroll' },
+  { id: 'proyeksi-thp', label: 'Proyeksi Take Home Pay' },
+];
+
+const payrollGroups = [
+  { label: 'Master & Katalog Komponen', itemIds: ['components'] },
+  {
+    label: 'Komponen Penghasilan',
+    itemIds: [
+      'tunjangan-tetap',
+      'tunjangan-tidak-tetap',
+      'honorarium',
+      'lembur',
+      'thr',
+      'insentif-bonus',
+    ],
+  },
+  { label: 'Penyesuaian Gaji', itemIds: ['prorata-rapel-koreksi'] },
+  {
+    label: 'BPJS & Perpajakan',
+    itemIds: ['bpjs-kesehatan', 'bpjs-ketenagakerjaan', 'profil-pajak', 'pph-21'],
+  },
+  { label: 'Potongan & Angsuran', itemIds: ['potongan-lain'] },
+  {
+    label: 'Penggantian Biaya & Fasilitas',
+    itemIds: ['penggantian-biaya-dinas', 'fasilitas-nonkas'],
+  },
+  {
+    label: 'Integrasi Periode Payroll',
+    itemIds: ['periode-payroll', 'proyeksi-thp'],
+  },
+];
 
 export const navData = [
   {
@@ -46,25 +111,13 @@ export const navData = [
     items: [{ title: 'Dasbor Kepegawaian', path: paths.dashboard.root }],
   },
   moduleMenu('Struktur & Skala Upah', paths.dashboard.wageScale, 'ic-banking', wageSections),
-  moduleMenu('Payroll', paths.dashboard.payrollComponents, 'ic-invoice', [
-    { id: 'components', label: 'Master Komponen Payroll' },
-    { id: 'tunjangan-tetap', label: 'Tunjangan Tetap' },
-    { id: 'tunjangan-tidak-tetap', label: 'Tunjangan Tidak Tetap' },
-    { id: 'honorarium', label: 'Honorarium & Penghasilan Tambahan' },
-    { id: 'lembur', label: 'Lembur' },
-    { id: 'thr', label: 'THR Keagamaan' },
-    { id: 'insentif-bonus', label: 'Insentif & Bonus' },
-    { id: 'prorata-rapel-koreksi', label: 'Prorata, Rapel & Koreksi' },
-    { id: 'bpjs-kesehatan', label: 'BPJS Kesehatan' },
-    { id: 'bpjs-ketenagakerjaan', label: 'BPJS Ketenagakerjaan' },
-    { id: 'profil-pajak', label: 'Profil Pajak' },
-    { id: 'pph-21', label: 'PPh 21' },
-    { id: 'potongan-lain', label: 'Potongan Lain' },
-    { id: 'penggantian-biaya-dinas', label: 'Penggantian Biaya Dinas' },
-    { id: 'fasilitas-nonkas', label: 'Fasilitas & Manfaat Nonkas' },
-    { id: 'periode-payroll', label: 'Periode Rencana Payroll' },
-    { id: 'proyeksi-thp', label: 'Proyeksi Take Home Pay' },
-  ]),
+  moduleMenu(
+    'Payroll',
+    paths.dashboard.payrollComponents,
+    'ic-invoice',
+    payrollSections,
+    payrollGroups,
+  ),
   moduleMenu('Man Power Planning', paths.dashboard.staffingMap, 'ic-user', staffingSections),
   {
     subheader: 'Pengaturan',

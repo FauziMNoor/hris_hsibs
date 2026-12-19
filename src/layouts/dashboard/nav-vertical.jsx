@@ -1,9 +1,10 @@
-import { useRef, useLayoutEffect } from 'react';
 import { varAlpha } from 'minimal-shared/utils';
+import { useRef, useState, useLayoutEffect } from 'react';
 
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
+import Collapse from '@mui/material/Collapse';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -72,6 +73,7 @@ export function NavVertical({ menus, panel, location, select, onClose, mobile = 
   const settings = useSettingsContext();
   const nav = useRef(null);
   const nextFocus = useRef(null);
+  const [expandedCategories, setExpandedCategories] = useState(new Set());
   const active = panel?.sections ? activeSection(panel.sections, location.search) : null;
   const isHome = panel?.path === paths.dashboard.root;
   const links = isHome
@@ -79,7 +81,16 @@ export function NavVertical({ menus, panel, location, select, onClose, mobile = 
         ...panel.items,
         ...menus.filter((m) => m.sections).map((m) => ({ path: m.path, title: m.subheader })),
       ]
-    : panel?.items;
+    : panel?.groups
+      ? panel.groups.map((g) => ({ type: 'category', label: g.label, items: g.items }))
+      : panel?.items;
+
+  function toggleCategory(label) {
+    const next = new Set(expandedCategories);
+    if (next.has(label)) next.delete(label);
+    else next.add(label);
+    setExpandedCategories(next);
+  }
   useLayoutEffect(() => {
     if (!nextFocus.current) return;
     const button = Array.from(nav.current.querySelectorAll('button')).find(
@@ -228,6 +239,59 @@ export function NavVertical({ menus, panel, location, select, onClose, mobile = 
           </Box>
           <Divider sx={{ my: 1.75 }} />
           {links.map((item) => {
+            if (item.type === 'category') {
+              const isExpanded = expandedCategories.has(item.label);
+              return (
+                <Box key={item.label} sx={{ mb: 1 }}>
+                  <ButtonBase
+                    onClick={() => toggleCategory(item.label)}
+                    sx={[
+                      itemStyle,
+                      linkStyle,
+                      { justifyContent: 'space-between', alignItems: 'center' },
+                    ]}
+                  >
+                    <Typography
+                      variant="body2"
+                      sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}
+                    >
+                      {item.label}
+                    </Typography>
+                    <Iconify
+                      icon={isExpanded ? 'eva:chevron-down-fill' : 'carbon:chevron-right'}
+                      width={16}
+                      sx={{ flexShrink: 0 }}
+                    />
+                  </ButtonBase>
+                  <Collapse in={isExpanded} timeout="auto" unmountOnExit>
+                    <Box sx={{ pl: 2, pb: 1 }}>
+                      {item.items.map((subItem) => {
+                        const subCurrent = active
+                          ? location.pathname === panel.path && active.id === subItem.id
+                          : location.pathname === subItem.path;
+                        return (
+                          <Box key={subItem.path} sx={{ mb: 0.5 }}>
+                            {subItem.divider && (
+                              <Divider sx={{ mx: 1.5, my: 1.25 }} />
+                            )}
+                            <ButtonBase
+                              component={RouterLink}
+                              href={subItem.path}
+                              aria-current={subCurrent ? 'page' : undefined}
+                              onClick={follow}
+                              sx={[itemStyle, linkStyle, { pl: 1 }]}
+                            >
+                              {subItem.title}
+                            </ButtonBase>
+                          </Box>
+                        );
+                      })}
+                    </Box>
+                  </Collapse>
+                </Box>
+              );
+            }
+
             const current = active
               ? location.pathname === panel.path && active.id === item.id
               : location.pathname === item.path;
