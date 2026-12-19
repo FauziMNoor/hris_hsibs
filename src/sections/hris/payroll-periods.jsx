@@ -295,7 +295,9 @@ export default function PayrollPeriods() {
                     b.calendar?.cutoff ?? 'Belum diatur',
                     b.calendar?.payDate ?? '—',
                     b.calendar?.revision ?? '—',
-                    b.draft ? (
+                    b.lockId ? (
+                      'THP dikunci'
+                    ) : b.draft ? (
                       <Button size="small" onClick={() => setDialog({ schedule: b })}>
                         {b.calendar ? 'Revisi jadwal' : 'Atur jadwal'}
                       </Button>

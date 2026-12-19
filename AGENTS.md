@@ -232,13 +232,26 @@ menggunakan database lokal, tanpa mengubah Supabase produksi.
       persetujuan dan koreksi per pegawai, mandat `wage.personal_thp`.
       Jangan ulangi 49–59 setelah 60. Lihat `db/hris/README.md`.
 
+- [ ] Pasang `db/hris/61_thp_period_locks.sql` setelah 60. Payroll →
+      Proyeksi Take Home Pay → pilih cabang → Kunci periode. Penguncian
+      permanen per cabang dan bulan oleh Direktur setelah semua THP
+      disetujui. Jadwal, validasi dan keputusan THP dibekukan. Cetak
+      rincian per pegawai dari keputusan terkunci dengan mandat nominal.
+      Jangan mengulang 49–60 setelah 61. Lihat `db/hris/README.md`.
+
+- [ ] Pasang `db/hris/62_payroll_budget.sql` setelah 61. Payroll →
+      Anggaran Biaya Lembaga (`?tab=anggaran-payroll`). Rekap bulanan
+      dari THP terkunci per cabang penggajian dengan mandat
+      `wage.nominal.read`. Bruto tunai, BPJS lembaga dan biaya fasilitas
+      nonkas. Subtotal parsial dan pembanding bulan lalu. Lihat
+      `db/hris/README.md` untuk batasan. Uji lokal PGlite dan browser lulus.
+
 ### Modul Payroll yang belum dibuat · rencana setelah ini
 
 Daftar mengacu pada `docs/RANCANGAN-KOMPONEN-THP.md` dan
 `docs/RISET-PAYROLL-INDONESIA.md`. Urutan berikut merupakan usulan.
 
-- [ ] Penguncian akhir periode THP dan cetak rincian proyeksi.
-- [ ] Rekap anggaran biaya lembaga per cabang dan laporan rincian proyeksi.
+- [ ] Laporan rincian proyeksi.
 
 Ruang lingkup saat ini tetap perencanaan HRIS. Pembayaran aktual dan
 transfer tidak termasuk dalam daftar implementasi ini.

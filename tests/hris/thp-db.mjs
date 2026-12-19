@@ -137,14 +137,157 @@ export async function testThp(db, actor, emp, admin, director, manager) {
   );
 
   assert.equal(find(await read(), 'approved').stale, false);
+  const migration = readFileSync('db/hris/61_thp_period_locks.sql', 'utf8');
+  await db.exec('reset role');
+  await db.exec(migration);
+  await db.exec(migration);
+  const budgetSql = readFileSync('db/hris/62_payroll_budget.sql', 'utf8');
+  await db.exec(budgetSql);
+  await db.exec(budgetSql);
+  const budget = (m = jan) => rpc('hris_payroll_budget($1)', [m]);
+  await db.exec('set role anon');
+  await assert.rejects(() => budget(), deny);
+  await db.exec('reset role');
+  await db.exec('set role authenticated');
+  const lock = (ids = { [emp]: row.id }, basis = 'Rekap final TU') =>
+    rpc('hris_lock_thp_period($1,$2,$3,$4)', [emp, jan, JSON.stringify(ids), basis]);
+  const print = (id, person = emp) => rpc('hris_thp_print($1,$2)', [id, person]);
+  await actor(manager);
+  await assert.rejects(() => budget(), deny);
+  await assert.rejects(() => lock(), deny);
+  await assert.rejects(() => db.query('select * from hris.hris_thp_locks'), deny);
+  await actor(director);
+  await assert.rejects(() => budget('2029-11-02'), /bulan anggaran/);
+  assert.equal((await budget()).summary.total, null);
+  await assert.rejects(() => lock(undefined, '  '), /dasar penguncian/);
+  await assert.rejects(() => lock({}), /Keputusan THP berubah/);
+  await db.exec('begin');
+  const locked = await lock();
+  const branch = locked.branches.find((b) => b.id === emp);
+  assert.ok(branch.lockId);
+  assert.equal(branch.draft, false);
+  const calendar = await rpc('hris_period_workspace($1)', [jan]);
+  assert.equal(calendar.branches.find((b) => b.id === emp).lockId, branch.lockId);
+  assert.equal(find(calendar, 'approved').stale, false);
+  const sheet = await print(branch.lockId);
+  assert.equal(sheet.items.total, expected.total);
+  assert.equal(sheet.items.checks.lines.length, 15);
+  assert.ok(!sheet.items.checks.input && !sheet.basis);
+  await db.exec('reset role');
+  assert.equal(
+    (
+      await db.query(
+        "select count(*) n from hris.hris_audit_events where object_table='hris_thp_locks'"
+      )
+    ).rows[0].n,
+    1
+  );
+  await db.query("update public.kepegawaian set status='inactive' where id=$1", [emp]);
+  await db.exec('set role authenticated');
+  assert.equal((await read()).employees.find((x) => x.id === emp).projection.total, expected.total);
+  assert.deepEqual(await print(branch.lockId), sheet);
+  await actor(admin);
+  const partial = await budget();
+  const cost = expected.gross + expected.employer + expected.benefitCost;
+  assert.equal(partial.summary.included, 1);
+  assert.equal(partial.summary.total, cost);
+  assert.equal(partial.summary.employees, 1);
+  assert.equal(partial.branches.find((b) => b.id === director).total, null);
+  assert.equal(partial.summary.previous, null);
+  assert.ok(!JSON.stringify(partial).includes(row.id));
+  // Cabang kedua dan bulan pembanding di basis data lokal.
+  await db.exec('reset role');
+  const fixture = async (b, month) => {
+    const plan = await db.query(
+      `insert into hris.hris_thp_plans
+      (pegawai_id,cabang_id,employee_name,period,items,total,basis,status,proposed_by,decided_by,decided_at)
+      values ($1,$1,'Uji rahasia',$2,$3,$4,'Uji','approved',$5,$6,now()) returning id`,
+      [b, month, JSON.stringify({ ...sample, formula: 'thp-v1' }), sample.total, admin, director]
+    );
+    await db.query(
+      `with l as (
+      insert into hris.hris_thp_locks(cabang_id,branch_name,period,locked_by,basis)
+      values ($1,'Cabang snapshot',$2,$3,'Uji') returning id
+    ) insert into hris.hris_thp_locked_items(lock_id,plan_id,pegawai_id,period)
+      select id,$4,$1,$2 from l`,
+      [b, month, director, plan.rows[0].id]
+    );
+  };
+  await fixture(director, jan);
+  await fixture(emp, '2029-10-01');
+  await fixture(director, '2029-10-01');
+  await db.query(
+    "insert into hris.hris_access_grants(user_id,permission,cabang_id) values ($1,'wage.nominal.read',$2)",
+    [manager, director]
+  );
+  await db.exec('set role authenticated');
+  const full = await budget();
+  const otherCost = 8000000 + 390000 + 200000;
+  assert.equal(full.summary.total, cost + otherCost);
+  assert.equal(full.summary.previous, 2 * otherCost);
+  assert.equal(full.summary.employees, 2);
+  assert.equal(full.summary.thp, expected.total + sample.total);
+  await actor(manager);
+  const scoped = await budget();
+  assert.equal(scoped.branches.length, 1);
+  assert.equal(scoped.branches[0].name, 'Cabang snapshot');
+  assert.equal(scoped.summary.total, otherCost);
+  assert.ok(!JSON.stringify(scoped).includes('Uji rahasia'));
+  assert.equal((await budget(feb)).summary.total, null);
+  console.log('Payroll 62 · cakupan, bruto, BPJS, fasilitas, subtotal dan pembanding OK');
+  await db.exec('rollback');
+  await db.exec('begin');
+  const final = (await lock()).branches.find((b) => b.id === emp);
+  await db.exec('savepoint locked');
+  await assert.rejects(() => lock(), /sudah dikunci/);
+  await db.exec('rollback to locked');
+  await assert.rejects(() => print(final.lockId, manager), deny);
+  await db.exec('rollback to locked');
+  await actor(manager);
+  await assert.rejects(() => print(final.lockId), deny);
+  await db.exec('rollback to locked;reset role;set role anon;savepoint anonymous');
+  await assert.rejects(() => print(final.lockId), deny);
+  await db.exec('rollback to anonymous');
+  await assert.rejects(() => lock(), deny);
+  await db.exec('rollback to locked');
+  await actor(admin);
+  await assert.rejects(
+    () => act('submit', null, input, expected, 'Ralat', row.id),
+    /sudah dikunci/
+  );
+  await db.exec('rollback to locked');
+  await actor(admin);
+  await assert.rejects(
+    () => rpc("hris_period_schedule($1,$2,'2029-11-23','2029-11-28','Revisi',3)", [emp, jan]),
+    /sudah dikunci/
+  );
+  await db.exec('rollback to locked');
+  await actor(admin);
+  await assert.rejects(
+    () =>
+      rpc("hris_period_action('submit',$1,$1,$2,null,0,$3,$4,$5,'Uji','Ralat')", [
+        emp,
+        jan,
+        validation.id,
+        JSON.stringify(expected.checks.input),
+        JSON.stringify(expected.checks),
+      ]),
+    /sudah dikunci/
+  );
+  console.log('Payroll 61 · finalisasi, hak akses, audit dan cetak snapshot OK');
+  await db.exec('rollback');
+  await actor(admin);
   const rev = find(
     await act('submit', null, input, expected, 'Pemeriksaan ulang', row.id),
     'proposed'
   );
+  await assert.rejects(() => lock(), /masih terbuka/);
   await rpc("hris_period_schedule($1,$2,'2029-11-23','2029-11-28','Revisi',3)", [emp, jan]);
   await actor(director);
   await assert.rejects(() => act('approve', rev), /Validasi ulang/);
   assert.equal(find(await read(), 'approved').stale, true);
+  await act('return', rev, null, null, 'Jadwal berubah');
+  await assert.rejects(() => lock(), /sesuai sumber/);
   console.log(
     'Payroll 60 · 15 sumber, bruto, pengembalian pajak, nilai nonkas, THP, persetujuan pribadi dan audit OK'
   );

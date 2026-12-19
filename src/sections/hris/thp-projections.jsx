@@ -27,6 +27,7 @@ import { DashboardContent } from 'src/layouts/dashboard';
 import { LoadingScreen } from 'src/components/loading-screen';
 
 import { ThpDetails } from './thp-fields';
+import { ThpLock, ThpPrint } from './thp-finalization';
 import { Row, Panel, money, DataTable } from './ssu-shared';
 import { PayrollPreviewDialog } from './payroll-preview-dialog';
 
@@ -114,7 +115,7 @@ export default function ThpProjections() {
       active,
       latest,
       x,
-      status,
+      status: branches.get(person.branch)?.lockId ? 'Dikunci' : status,
       needsReview: !!x.issue || !x.ready || !!work?.stale || !!active?.stale,
     };
   });
@@ -191,6 +192,18 @@ export default function ThpProjections() {
         {!data && !notice && <LoadingScreen />}
         {data?.month === period && (
           <>
+            {data.branches.some((b) => 'lockId' in b) ? (
+              <ThpLock
+                key={campus + period}
+                data={data}
+                branch={branches.get(campus)}
+                onSaved={onSaved}
+              />
+            ) : (
+              <Alert severity="info">
+                Pasang SQL 61 setelah 60 untuk mengunci periode dan mencetak rincian THP.
+              </Alert>
+            )}
             <Panel
               title="Ringkasan bulan ini"
               subtitle="Sesuai filter. THP negatif dan data belum lengkap tidak masuk subtotal."
@@ -279,6 +292,24 @@ export default function ThpProjections() {
                         }
                       />,
                       <Row key={person.id} sx={{ justifyContent: 'flex-end' }}>
+                        {branch.lockId && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() =>
+                              setDialog({
+                                print: {
+                                  lockId: branch.lockId,
+                                  employee: person.id,
+                                  name: person.name,
+                                  month: period,
+                                },
+                              })
+                            }
+                          >
+                            Cetak rincian
+                          </Button>
+                        )}
                         {latest && (
                           <Button size="small" onClick={() => view(latest)}>
                             {latest.status === 'proposed' ? review(latest) : 'Rincian'}
@@ -327,7 +358,9 @@ export default function ThpProjections() {
           </>
         )}
       </Stack>
-      {dialog?.detail ? (
+      {dialog?.print ? (
+        <ThpPrint target={dialog.print} onClose={onClose} />
+      ) : dialog?.detail ? (
         <Dialog open fullWidth onClose={onClose}>
           <DialogTitle>
             Proyeksi THP · {dialog.detail.name} · {month}

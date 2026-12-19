@@ -135,6 +135,12 @@ const modules = [
     href: paths.dashboard.thp,
     button: 'Buka proyeksi THP',
   },
+  {
+    title: 'Anggaran Biaya Lembaga',
+    description: 'Bandingkan biaya payroll per cabang dari periode THP yang sudah dikunci.',
+    href: paths.dashboard.payrollBudget,
+    button: 'Buka rekap anggaran',
+  },
 ];
 
 export default function DashboardHome() {

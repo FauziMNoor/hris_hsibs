@@ -9,6 +9,7 @@ import { AuthGuard } from 'src/auth/guard';
 
 const DashboardHome = lazy(() => import('src/sections/hris/dashboard-home'));
 const ThpProjections = lazy(() => import('src/sections/hris/thp-projections'));
+const PayrollBudget = lazy(() => import('src/sections/hris/payroll-budget'));
 const PayrollPeriods = lazy(() => import('src/sections/hris/payroll-periods'));
 const PayrollComponents = lazy(() => import('src/sections/hris/payroll-components'));
 const FixedAllowances = lazy(() => import('src/sections/hris/fixed-allowances'));
@@ -36,6 +37,7 @@ function PayrollPage() {
   if (query.get('tab') === 'fasilitas-nonkas') return <VariableAllowances key="benefit" benefit />;
   if (query.get('tab') === 'periode-payroll') return <PayrollPeriods />;
   if (query.get('tab') === 'proyeksi-thp') return <ThpProjections />;
+  if (query.get('tab') === 'anggaran-payroll') return <PayrollBudget />;
   if (query.get('tab') === 'tunjangan-tidak-tetap') return <VariableAllowances />;
   return query.get('tab') === 'tunjangan-tetap' ? <FixedAllowances /> : <PayrollComponents />;
 }

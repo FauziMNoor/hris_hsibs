@@ -13,6 +13,7 @@ const script = String.raw`
 import {createRoot} from 'react-dom/client';
 import {ThemeProvider,createTheme} from '@mui/material';
 import ThpProjections from './src/sections/hris/thp-projections.jsx';
+import PayrollBudget from './src/sections/hris/payroll-budget.jsx';
 import PayrollPeriods from './src/sections/hris/payroll-periods.jsx';
 import PayrollComponents from './src/sections/hris/payroll-components.jsx';
 import FixedAllowances from './src/sections/hris/fixed-allowances.jsx';
@@ -596,6 +597,34 @@ async function run(){
  await click('Riwayat');await click('Rincian');
  check(has('THP pribadi')&&has('Dasar pribadi')&&document.documentElement.scrollWidth<=innerWidth+1,'Audit THP');
  await click('Tutup');
+ window.thp.branches=[{...branch,canLock:true,lockId:null}];
+ await click('Muat ulang');
+ document.querySelector('[role=combobox]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+ await wait();document.querySelectorAll('[role=option]')[1].click();await wait();
+ check(find('Kunci periode').disabled,'Blokir jika belum lengkap');
+ window.thp.employees=window.thp.employees.slice(0,1);
+ await click('Muat ulang');await click('Kunci periode');
+ check(find('Konfirmasi penguncian').disabled,'Dasar penguncian wajib');
+ await text(document.querySelector('[role=dialog] textarea[required]'),'Rekap final');
+ await click('Konfirmasi penguncian');
+ check(window.request.p_expected.A==='60'&&has('dikunci pada'),'Finalisasi THP');
+ await click('Pegawai');check(!find('Koreksi'),'Koreksi terkunci');
+ await click('Cetak rincian');await click('Pratinjau cetak');
+ const paper=document.getElementById('hris-thp-print');
+ check(paper.textContent.includes('THP bersih')&&!paper.textContent.includes('Dasar pribadi')&&!paper.textContent.includes('Keputusan sumber'),'Cetak terpisah');
+ window.print=()=>{window.printed=true;};
+ await click('Cetak / PDF');check(window.printed,'Cetak THP');
+ await click('Tutup');check(!document.getElementById('hris-thp-print'),'Tutup cetak');
+ root.render(<ThemeProvider theme={theme}><PayrollBudget/></ThemeProvider>);
+ await wait();
+ check(has('Anggaran belum lengkap')&&has('Subtotal biaya')&&has('Rp4.650.000')&&has('Belum dikunci'),'Rekap parsial');
+ await click('Cabang Utama');
+ check(has('+Rp150.000')&&!has('Anggaran belum lengkap')&&has('Total biaya'),'Pembanding cabang');
+ check(document.documentElement.scrollWidth<=innerWidth+1,'Lebar rekap anggaran');
+ await click('Tampilkan semua cabang');await click('Cabang Kedua');
+ check(has('Belum ada biaya')&&!has('Rp4.650.000'),'Cabang terbuka tanpa subtotal');
+ window.missing=true;await click('Muat ulang');
+ check(has('Pasang SQL 62')&&!has('Rp4.650.000'),'Migrasi rekap belum tersedia');
 }
 run().then(()=>document.title='PASS').catch(e=>document.title='FAIL '+e.message);
 `;
@@ -622,6 +651,10 @@ await build({
  export const DashboardContent=({children})=>children;
  export async function hrisRpc(name,p){
    if(window.missing)throw new Error('missing',{cause:{code:'PGRST202'}});
+   if(name==='hris_payroll_budget'){
+     const b={id:'B',name:'Cabang Utama',branches:1,included:1,employees:1,fixed:4000000,extra:0,allowance:0,adjustment:0,gross:4000000,employer:450000,facilities:200000,total:4650000,thp:3800000,previous:4500000};
+     return {month:p.p_month,branches:[b,{id:'C',name:'Cabang Kedua',branches:1,included:0,total:null}],summary:{...b,branches:2,previous:null}};
+   }
    if(name==='hris_payroll_catalog')return {...window.catalog};
    if(['hris_fixed_action','hris_variable_action','hris_honor_action','hris_thr_action','hris_overtime_action','hris_bonus_action','hris_adjustment_action'].includes(name)&&p.p_action==='approve_personal'){
      window.request=p;
@@ -654,6 +687,12 @@ await build({
      return {...window.benefits};
    }
    if(name==='hris_thp_workspace')return {...window.thp,month:p.p_month};
+   if(name==='hris_lock_thp_period'){
+     window.request=p;
+     return {...window.thp,branches:[{...window.thp.branches[0],draft:false,lockId:'61',lockedAt:new Date().toISOString()}]};
+   }
+   if(name==='hris_thp_print'&&p.p_lock==='61'&&p.p_employee==='A')
+     return {name:'Uji',branch:'Cabang uji',id:'60',month:window.thp.month,lockedAt:new Date().toISOString(),items:window.thp.employees[0].projection};
    if(name==='hris_thp_action'){
      window.request=p;
      if(p.p_action==='preview')return {...window.thp.employees[0].projection,input:p.p_items};
@@ -833,5 +872,5 @@ for (const width of [1280, 390]) {
   if (r.error) throw r.error;
   const result = r.stdout.match(/<title>(.*?)<\/title>/)?.[1];
   assert.equal(result, 'PASS', result || r.stderr.slice(-400));
-  console.log('Payroll 39–60 termasuk Proyeksi THP ' + width + ' OK');
+  console.log('Payroll 39–62 termasuk anggaran cabang ' + width + ' OK');
 }

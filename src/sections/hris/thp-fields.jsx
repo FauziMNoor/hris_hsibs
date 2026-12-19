@@ -34,8 +34,8 @@ function Amount({ label, value, strong = false }) {
     </Row>
   );
 }
-export function ThpDetails({ items: x, previous }) {
-  const sources = x.checks && (
+export function ThpDetails({ items: x, previous, printable = false }) {
+  const sources = !printable && x.checks && (
     <Box component="details" sx={{ typography: 'body2' }}>
       <summary style={{ cursor: 'pointer' }}>Keputusan sumber dan status komponen</summary>
       <PeriodDetails items={x.checks} />
@@ -99,11 +99,15 @@ export function ThpDetails({ items: x, previous }) {
       <Amount label="BPJS porsi lembaga" value={x.employer} />
       <Amount label="Biaya fasilitas lembaga" value={x.benefitCost} />
       <Amount label="Nilai manfaat nonkas" value={x.noncash} />
-      <Box component="details" sx={{ typography: 'body2' }}>
-        <summary style={{ cursor: 'pointer' }}>Rincian komponen dan periode asal</summary>
+      <Box component={printable ? 'section' : 'details'} sx={{ typography: 'body2' }}>
+        {printable ? (
+          <strong>Rincian komponen dan periode asal</strong>
+        ) : (
+          <summary style={{ cursor: 'pointer' }}>Rincian komponen dan periode asal</summary>
+        )}
         <Stack spacing={1.5} mt={1}>
           {x.parts.map((p, i) => (
-            <Box key={i}>
+            <Box key={i} sx={{ breakInside: 'avoid' }}>
               <Amount
                 label={[
                   modes[p.mode],

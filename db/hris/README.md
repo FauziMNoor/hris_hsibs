@@ -4,7 +4,7 @@ Migrasi bertahap untuk schema `hris` di proyek Supabase HIBRO (keputusan D1, D2)
 Semua tabel, view, fungsi, index, constraint, dan tipe berawalan `hris_`.
 
 **Status pemasangan** mengikuti laporan pengguna di [AGENTS.md](../../AGENTS.md).
-Pengguna sudah memasang 59. Migrasi 60 diuji lokal dan belum diterapkan oleh agen di Supabase.
+Pengguna sudah memasang 59. Migrasi 60–62 diuji lokal dan belum diterapkan oleh agen di Supabase.
 ID HIBRO disimpan sebagai
 referensi tanpa foreign key lintas skema agar migrasi tidak memasang trigger
 pada tabel HIBRO. RPC nantinya memvalidasi master saat input dibuat; ID dan
@@ -234,6 +234,66 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 [panduan evaluasi jabatan ILO](https://www.ilo.org/sites/default/files/2026-03/9789220430064_INDESIGN_WEB_ENG%20040326.pdf#page=33)
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
+
+### Migrasi 62 · Rekap anggaran biaya lembaga per cabang
+
+Jalankan [62_payroll_budget.sql](62_payroll_budget.sql) setelah 61.
+Skrip 62 dapat diulang. RPC baca `hris_payroll_budget(p_month date)`
+memerlukan sesi terverifikasi dan mandat `wage.nominal.read` untuk
+setiap cabang yang masuk rekap, termasuk saat hanya ada satu pegawai.
+RPC mengembalikan agregat tanpa identitas pegawai atau catatan TU.
+
+1. Buka **Payroll → Anggaran Biaya Lembaga** dan pilih bulan. Daftar
+   cabang dan ringkasan mengikuti mandat. Klik nama cabang untuk melihat
+   komponen biayanya. Angka berasal dari keputusan yang dibekukan oleh 61.
+   Pegawai lintas cabang dihitung sekali di cabang penggajian. Rekap ini
+   belum membagi biaya ke unit kerja menurut alokasi FTE.
+2. Biaya payroll = bruto tunai setelah penyesuaian + BPJS porsi lembaga
+   + biaya fasilitas nonkas. Bruto sudah mencakup tunjangan pajak dan
+   selisih prorata, rapel serta koreksi. Gunakan biaya fasilitas yang
+   dialokasikan, bukan nilai manfaat atau nilai kena pajak. THP bersih
+   hanya pembanding. Potongan pegawai dan pengembalian pajak tidak
+   ditambahkan ke bruto. Biaya dinas ditinjau terpisah di modul 57.
+   Biaya rekrutmen dan asumsi lowongan belum masuk rekap payroll ini.
+3. Cabang yang belum dikunci atau memiliki snapshot tidak lengkap tampil
+   dengan tanda pisah. Jika baru sebagian cabang tersedia, ringkasan
+   menampilkan subtotal beserta cakupannya. Selisih terhadap bulan lalu
+   hanya ditampilkan bila semua cabang dalam pilihan memiliki data
+   lengkap di kedua bulan. Pilih satu cabang untuk membandingkannya
+   secara terpisah.
+
+### Migrasi 61 · Kunci periode dan cetak rincian THP
+
+Jalankan [61_thp_period_locks.sql](61_thp_period_locks.sql) setelah 60.
+Skrip 61 dapat diulang. Jangan mengulang 49–60 karena dapat memulihkan
+daftar mandat atau fungsi lama yang belum membaca penguncian.
+
+1. Buka **Payroll → Proyeksi Take Home Pay**, pilih bulan dan satu cabang.
+   Periksa daftar pegawai aktif dan cabang penggajian pada 59. Selesaikan
+   draf, usulan, validasi dan koreksi. Setiap pegawai harus memiliki satu
+   THP disetujui yang masih sesuai sumber. Periksa pegawai yang pindah
+   atau nonaktif sebelum finalisasi. Cabang kosong atau keputusan di
+   luar daftar pegawai cabang menghalangi penguncian.
+2. Direktur dengan mandat `wage.decide` dan `wage.nominal.read` untuk
+   cabang memilih **Kunci periode**. Periksa jumlah pegawai dan total
+   seluruh cabang, termasuk yang tidak terlihat karena pencarian. Isi
+   dasar dan konfirmasi. Server mencocokkan ulang ID keputusan dan
+   sumber, lalu mencatat waktu, akun, dasar dan daftar keputusan dalam
+   satu transaksi. Penguncian tidak memberikan persetujuan individual.
+3. **Penguncian permanen.** Tidak tersedia pembukaan ulang. Jadwal,
+   validasi dan THP bulan itu tidak dapat direvisi. Keputusan THP yang
+   dibekukan menyimpan nama pegawai saat persetujuan, sumber, nominal
+   dan versi rumus. Pembanding bulan lalu dan nama cabang disimpan saat
+   penguncian. Perubahan master atau komponen sumber selanjutnya tidak
+   mengubah hasil final. Bila perlu penyesuaian, tinjau lewat prosedur
+   koreksi di periode terbuka sesuai keputusan TU dan Direktur.
+4. Di tab **Pegawai**, pilih **Cetak rincian → Pratinjau cetak → Cetak / PDF**.
+   Server memeriksa ulang mandat nominal cabang dan hanya mengirim
+   rincian satu pegawai tanpa catatan persetujuan internal. Jaga
+   kerahasiaan hasil cetak. Dokumen ini proyeksi, bukan bukti pembayaran.
+
+Uji lokal memakai `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs` dengan data tiruan.
 
 ### Migrasi 60 · Mesin perhitungan dan proyeksi Take Home Pay
 

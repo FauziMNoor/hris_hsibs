@@ -71,6 +71,7 @@ const payrollSections = [
   { id: 'fasilitas-nonkas', label: 'Fasilitas & Manfaat Nonkas' },
   { id: 'periode-payroll', label: 'Periode Rencana Payroll' },
   { id: 'proyeksi-thp', label: 'Proyeksi Take Home Pay' },
+  { id: 'anggaran-payroll', label: 'Anggaran Biaya Lembaga' },
 ];
 
 const payrollGroups = [
@@ -98,7 +99,7 @@ const payrollGroups = [
   },
   {
     label: 'Integrasi Periode Payroll',
-    itemIds: ['periode-payroll', 'proyeksi-thp'],
+    itemIds: ['periode-payroll', 'proyeksi-thp', 'anggaran-payroll'],
   },
 ];
 
