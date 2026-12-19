@@ -267,6 +267,12 @@ menggunakan database lokal, tanpa mengubah Supabase produksi.
       mengajar tidak diubah. Snapshot usulan terpisah dari hitungan
       terkini. Lihat prosedur TU dan batasan di `db/hris/README.md`.
 
+- [ ] Pasang `db/hris/66_staffing_contracts.sql` setelah 65. Man Power
+      Planning memeriksa periode pegawai HIBRO saat membaca dan menulis
+      alokasi. Tanpa baris kontrak gunakan tanggal masuk pegawai aktif
+      sementara. Estimasi bulanan mengikuti D24. Jangan ulangi SQL 64
+      setelah 66 karena akan mengembalikan rumus anggaran lama.
+
 Untuk cetakan dokumen resmi gunakan salinan template HIBRO di
 `docs/contoh template dokumen kop resmi/Contoh_doc_A4.docx`.
 Kop dan kaki halaman di `src/assets/kop-resmi/` hanya untuk cetakan

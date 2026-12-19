@@ -27,7 +27,10 @@ const click=async t=>{
 async function run(){
  root.render(<MemoryRouter initialEntries={['/dashboard/perencanaan-pegawai?tahun=2027&bulan=7&tab=kebutuhan']}><ThemeProvider theme={createTheme()}><StaffingMap/></ThemeProvider></MemoryRouter>);
  await wait();
- await click('Guru');await click('Ubah parameter');
+ check(has('memakai tanggal masuk HIBRO sementara'),'Kontrak sementara');
+ await click('Guru');
+ check(has('Tidak dihitung.')&&has('di luar periode kerja'),'Alokasi lama');
+ await click('Ubah parameter');
  check(manual(),'Manual awal');
  async function choose(label){
    const field=[...document.querySelectorAll('[role=dialog] [role=combobox]')].find(el=>el.textContent.includes(label));
@@ -73,7 +76,7 @@ await build({
           contents: `
  export const Iconify=()=>null, LoadingScreen=()=>null, DashboardContent=({children})=>children;
  export async function hrisRpc(name,p){
-  if(name==='hris_staffing_workspace_with_services')return {branches:[{id:'b',cabang:'Uji',can_manage:true}],divisions:['Pendidikan'],jobs:[{id:'j',name:'Guru',branchId:'b'}],employees:[],students:[],allocations:[],plans:[],candidates:[],tahunAjaran:[]};
+  if(name==='hris_staffing_workspace_with_contracts')return {branches:[{id:'b',cabang:'Uji',can_manage:true}],divisions:['Pendidikan'],jobs:[{id:'j',name:'Guru',branchId:'b'}],employees:[{id:'e',branch_id:'b',jabatan_id:'j',name:'Uji'}],contracts:{e:{provisional:true,periods:[{start:'2027-07-02',end:null}]}},students:[],allocations:[{id:'a',employee_id:'e',cabang_id:'b',jabatan_id:'j',name:'Uji',work_date:'2027-07-01',allocated_hours:2,work_type:'FT',revision:1}],plans:[],candidates:[],tahunAjaran:[]};
   if(name==='hris_get_staffing_parameters')return [{roleKey:'b:j',method:'workload',revision:1,division:'Pendidikan',parameters:window.saved??{daysByMonth:{7:15},policy:{effectiveDaysPerMonth:20}}}];
   if(name==='hris_staffing_calendar')return {year:p.p_year,yearId:'ta',start:'2027-07-01',end:'2028-06-30',weekdays:[1,2,3,4,5],scopes:[{scope:'branch:b',branch:'b',campus:'Uji',label:'Umum cabang',days:Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,18])),excluded:{7:[2,5]}}]};
   if(name==='hris_save_staffing_parameters'){window.saved=p.p_parameters;return 2;}

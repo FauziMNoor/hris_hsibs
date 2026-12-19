@@ -10,6 +10,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
+import { contractCheck } from 'src/lib/hris/staffing-contracts';
 import { academicMonthLabel } from 'src/lib/hris/staffing-scenario';
 import { academicYearBounds } from 'src/lib/hris/staffing-parameters';
 import {
@@ -118,7 +119,12 @@ export default function StaffingAllocationPatternForm({
     Boolean(dates) && dates.every((date) => date >= rangeMin && date <= rangeMax);
   const tooManyDates = Boolean(dates) && dates.length > MAX_ALLOCATION_RANGE_DATES;
 
+  const check = contractCheck(
+    employees.find((employee) => employee.id === input.employeeId)?.contract,
+    dates ?? []
+  );
   const valid =
+    !check.blocked &&
     (!branches || input.branchId) &&
     selectedEmployee &&
     input.dateFrom >= rangeMin &&
@@ -214,12 +220,13 @@ export default function StaffingAllocationPatternForm({
         value={selectedEmployee ? input.employeeId : ''}
         onChange={change('employeeId')}
         disabled={saving || !employees.length}
+        error={check.blocked}
         helperText={
           !employees.length
             ? branches
               ? 'Belum ada pegawai HIBRO aktif pada jabatan ini.'
               : 'Belum ada pegawai HIBRO pada jabatan dan cabang ini.'
-            : undefined
+            : check.label
         }
       >
         {employees.map((employee) => (

@@ -260,7 +260,13 @@ function Projection({ data, onSaved }) {
             branchName(a.branch),
             a.role,
             fmt(a.hours),
-            sources[a.source] ?? 'Belum tersedia',
+            [
+              sources[a.source] ?? 'Belum tersedia',
+              a.covered < a.calendar_days && ['base', 'fixed'].includes(a.source)
+                ? `Prorata ${a.covered}/${a.calendar_days} hari`
+                : null,
+              a.provisional && 'Kontrak belum terverifikasi',
+            ].filter(Boolean).join(' · '),
             money(a.cost),
           ])}
         />

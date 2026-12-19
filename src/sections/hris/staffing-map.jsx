@@ -28,6 +28,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
+import { contractCheck } from 'src/lib/hris/staffing-contracts';
 import { EXAMPLE_MANPOWER_POLICY } from 'src/lib/hris/calc/policy-examples';
 import {
   monthLastDay,
@@ -458,9 +459,12 @@ export default function StaffingMap() {
       try {
         const args = { p_year: requestedYear };
         const [data, savedParameters, calendar] = await Promise.all([
-          hrisRpc('hris_staffing_workspace_with_services', args).catch((error) => {
-            if (error.cause?.code === 'PGRST202') return hrisRpc('hris_staffing_workspace', args);
-            throw error;
+          hrisRpc('hris_staffing_workspace_with_contracts', args).catch((error) => {
+            if (error.cause?.code !== 'PGRST202') throw error;
+            return hrisRpc('hris_staffing_workspace_with_services', args).catch((legacyError) => {
+              if (legacyError.cause?.code !== 'PGRST202') throw legacyError;
+              return hrisRpc('hris_staffing_workspace', args);
+            });
           }),
           hrisRpc('hris_get_staffing_parameters', args).catch((error) => {
             if (error.cause?.code === 'PGRST202') return null;
@@ -541,10 +545,15 @@ export default function StaffingMap() {
           year: requestedYear,
           error: '',
           calendar,
-          employees: data.employees,
+          contracts: data.contracts,
+          employees: data.employees.map((employee) => ({
+            ...employee,
+            contract: data.contracts?.[employee.id],
+          })),
           students: data.students,
           allocations: data.allocations.map((allocation) => ({
             ...allocation,
+            contractCheck: contractCheck(data.contracts?.[allocation.employee_id], [allocation.work_date]),
             serviceBranchIds: data.allocationServices?.[allocation.id] ?? [],
           })),
           allocationServicesAvailable: data.allocationServices != null,
@@ -1040,7 +1049,7 @@ export default function StaffingMap() {
   ).size;
   const selectionScope = `${detailKey}:${allocationPeriod}`;
   const selectableAllocations = canManageAllocation
-    ? detailRow.assignments.filter((item) => item.revision != null)
+    ? detailRow.recordedAssignments.filter((item) => item.revision != null)
     : [];
   const selectedAllocations = selectableAllocations.filter(
     (item) =>
@@ -1600,6 +1609,21 @@ export default function StaffingMap() {
             Man Power Planning
           </Typography>
         </Stack>
+
+        {hibro.loaded && !hibro.contracts && (
+          <Alert severity="warning">Pasang SQL 66 untuk memeriksa periode kontrak pegawai.</Alert>
+        )}
+        {hibro.loaded && Object.values(hibro.contracts ?? {}).some((c) => c.provisional) && (
+          <Alert severity="info">
+            Sebagian pegawai belum memiliki data kontrak. Alokasi mereka memakai tanggal masuk HIBRO sementara.
+          </Alert>
+        )}
+        {hibro.allocations?.some((a) => a.contractCheck.blocked) && (
+          <Alert severity="warning">
+            Ada alokasi di luar periode kerja pada tahun ajaran ini. Jam dan orangnya tidak dihitung.
+            Periksa rincian alokasi pada tab Kebutuhan.
+          </Alert>
+        )}
 
         {hibro.error ? (
           <Alert severity="warning">
@@ -2692,7 +2716,7 @@ export default function StaffingMap() {
                         </TableContainer>
                       </>
                     )}
-                    {detailRow.assignments.length ? (
+                    {detailRow.recordedAssignments.length ? (
                       <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
                         <Table size="small" sx={{ minWidth: 480 }}>
                           <TableHead>
@@ -2734,7 +2758,7 @@ export default function StaffingMap() {
                             </TableRow>
                           </TableHead>
                           <TableBody>
-                            {detailRow.assignments.map((item) => (
+                            {detailRow.recordedAssignments.map((item) => (
                               <TableRow key={item.id} selected={selectedAllocations.includes(item)}>
                                 {canManageAllocation && (
                                   <TableCell padding="checkbox">
@@ -2769,6 +2793,11 @@ export default function StaffingMap() {
                                 )}
                                 <TableCell sx={{ overflowWrap: 'anywhere' }}>
                                   {item.name ?? item.employee_id}
+                                  <Typography variant="caption" display="block"
+                                    color={item.contractCheck.blocked ? 'error.main' : 'text.secondary'}>
+                                    {item.contractCheck.blocked && 'Tidak dihitung. '}
+                                    {item.contractCheck.label}
+                                  </Typography>
                                 </TableCell>
                                 <TableCell>
                                   {item.allocated_hours} · {item.work_type}
@@ -2837,7 +2866,7 @@ export default function StaffingMap() {
                       </Typography>
                     )}
                     {canManageAllocation &&
-                      detailRow.assignments.some((item) => item.revision == null) && (
+                      detailRow.recordedAssignments.some((item) => item.revision == null) && (
                         <Typography variant="caption" color="text.secondary">
                           Ubah dan hapus alokasi memerlukan pembaruan basis data HRIS.
                         </Typography>

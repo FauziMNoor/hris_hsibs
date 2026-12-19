@@ -14,6 +14,8 @@ export function staffingBudgetMonths(data, scope = 'all') {
     const vacancies = additions.reduce((s, r) => s + r.quantity, 0);
     const issues = [];
     if (!employees) issues.push('Belum ada alokasi');
+    if (data.excluded?.some(match)) issues.push('Ada alokasi di luar periode kerja');
+    if (allocations.some((a) => a.provisional)) issues.push('Kontrak belum terverifikasi');
     if (allocations.some((a) => a.cost == null)) issues.push('Upah belum tersedia dalam mandat');
     if (allocations.some((a) => a.source === 'base' || a.source === 'fixed'))
       issues.push('Payroll belum lengkap');

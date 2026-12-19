@@ -659,6 +659,7 @@ export function computeRoleRow(role, month, context = {}) {
   let gapsHours = null;
   let projectedGapsHours = null;
   let assignments = [];
+  let recordedAssignments = [];
   let availableByMonth = null;
   let uncoveredDays = null;
   let coverageGap = null;
@@ -683,8 +684,9 @@ export function computeRoleRow(role, month, context = {}) {
         (role.branchId == null || entry.cabang_id === role.branchId)
     );
     availableByMonth = MONTH_LABELS.map((_, index) =>
-      entries.filter((entry) => Number(entry.work_date.slice(5, 7)) === index + 1)
+      entries.filter((entry) => !entry.contractCheck?.blocked && Number(entry.work_date.slice(5, 7)) === index + 1)
     );
+    recordedAssignments = entries.filter((entry) => Number(entry.work_date.slice(5, 7)) === month);
     assignments = availableByMonth[month - 1];
     available = assignments.length
       ? new Set(assignments.map((item) => item.employee_id)).size
@@ -772,6 +774,7 @@ export function computeRoleRow(role, month, context = {}) {
     needByMonth: needResult.months,
     available,
     availableByMonth,
+    recordedAssignments,
     assignments,
     availableSource,
     allocatedHours: assignments.reduce((sum, item) => sum + Number(item.allocated_hours ?? 0), 0),

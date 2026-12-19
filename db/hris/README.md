@@ -4,7 +4,7 @@ Migrasi bertahap untuk schema `hris` di proyek Supabase HIBRO (keputusan D1, D2)
 Semua tabel, view, fungsi, index, constraint, dan tipe berawalan `hris_`.
 
 **Status pemasangan** mengikuti laporan pengguna di [AGENTS.md](../../AGENTS.md).
-Pengguna sudah memasang 59. Migrasi 60–65 diuji lokal dan belum diterapkan oleh agen di Supabase.
+Pengguna sudah memasang 59. Migrasi 60–66 diuji lokal dan belum diterapkan oleh agen di Supabase.
 ID HIBRO disimpan sebagai
 referensi tanpa foreign key lintas skema agar migrasi tidak memasang trigger
 pada tabel HIBRO. RPC nantinya memvalidasi master saat input dibuat; ID dan
@@ -234,6 +234,39 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 [panduan evaluasi jabatan ILO](https://www.ilo.org/sites/default/files/2026-03/9789220430064_INDESIGN_WEB_ENG%20040326.pdf#page=33)
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
+
+### Migrasi 66 · Periode kontrak efektif pegawai
+
+Jalankan [66_staffing_contracts.sql](66_staffing_contracts.sql) setelah 65.
+Skrip dapat diulang. Jangan ulangi 64 sesudahnya karena akan mengganti
+RPC anggaran yang sudah memeriksa kontrak. Tidak ada perubahan pada HIBRO.
+
+1. **Man Power Planning → Kebutuhan → rincian jabatan** menampilkan periode
+   pada alokasi dan formulir. RPC `hris_staffing_workspace_with_contracts`
+   mengikuti cakupan manpower. Hanya status dan tanggal yang digunakan.
+   Jam kapasitas FT/PT tetap diisi TU. Nominal kontrak HIBRO tidak dibaca.
+2. Pegawai harus berstatus `active`. Periode mulai paling cepat pada tanggal
+   masuk jika tersedia. Tanggal awal dan akhir inklusif. Kontrak `aktif`
+   boleh tanpa akhir. `selesai` dan `diperpanjang` harus punya akhir.
+   Periode bersambung atau bertumpuk digabung. Jeda tetap kosong.
+   Draf, pembatalan, kontrak diputus dan rentang rusak tidak memberi
+   hak alokasi. Periksa riwayat pemutusan dengan TU karena tanggal putus
+   aktual belum dapat dipastikan dari periode rencana.
+3. Hanya jika tidak ada satu pun baris kontrak, tanggal masuk menjadi
+   acuan sementara. Tanpa kedua sumber, alokasi ditolak. Server memeriksa
+   setiap baris termasuk salin bulan dan pola massal dalam transaksi.
+   Setelah perubahan sumber, muat ulang perencanaan. Alokasi lama yang
+   tidak berlaku tetap terlihat untuk koreksi atau penghapusan, tetapi
+   dikeluarkan dari jam, jumlah pegawai dan pembagian biaya.
+4. **Anggaran Upah** membagi biaya menurut jam yang memenuhi periode.
+   Estimasi pokok dan tunjangan tetap yang tarifnya berlaku sebulan penuh
+   mengikuti D24, dikalikan hari kalender tercakup dibagi hari dalam bulan.
+   Proyeksi payroll sah atau terkunci tidak diprorata lagi. Bila ada
+   alokasi sementara atau dikecualikan, periksa subtotal dan penyebabnya
+   sebelum memakai total. Tidak ada perubahan keputusan atau riwayat payroll.
+
+Uji lokal melalui `npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/staffing-calendar-browser.mjs`.
 
 ### Migrasi 65 · Kalender efektif guru
 
@@ -1831,8 +1864,8 @@ atau Basis selisih **Ketersediaan bulanan** (selisih = kebutuhan − pegawai
 unik teralokasi bulan itu) untuk jabatan tanpa jadwal dinas per tanggal,
 mis. direktur lintas cabang. Versi formula staffing-v2; jalankan ulang
 migrasi 17 setelah memperbarui berkasnya agar kunci `coverageBasis` sah.
-Alur ini belum mengambil kalender, kontrak efektif, atau shift secara
-otomatis dari HIBRO. Horizon perencanaan adalah satu Tahun Ajaran (Juli–Juni).
+Migrasi 65 dan 66 menambahkan kalender guru dan periode kontrak efektif.
+Shift tetap direncanakan di HRIS untuk satu Tahun Ajaran (Juli–Juni).
 
 Sebelum penerapan di Supabase, periksa `00_preflight.sql` dan hasil Q1–Q15 dari
 [`VERIFIKASI-SQL.sql`](../../docs/analisis-excel/verifikasi-schema/VERIFIKASI-SQL.sql).
