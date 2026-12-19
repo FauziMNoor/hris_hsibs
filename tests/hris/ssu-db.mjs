@@ -14,6 +14,8 @@ import { testAdjustments } from './adjustments-db.mjs';
 import { testBpjs } from './bpjs-db.mjs';
 import { testTax } from './tax-db.mjs';
 import { testThp } from './thp-db.mjs';
+import { testStaffingBudget } from './staffing-budget-db.mjs';
+import { testCalendar } from './staffing-calendar-db.mjs';
 import { testPeriods } from './periods-db.mjs';
 import { testBenefits } from './benefits-db.mjs';
 import { testRefunds } from './refunds-db.mjs';
@@ -1358,6 +1360,8 @@ set role authenticated;`);
   await testBenefits(db, actor, job, admin, reader, manager);
   await testPeriods(db, actor, job, admin, reader, manager);
   await testThp(db, actor, job, admin, reader, manager);
+  await testStaffingBudget(db, actor, job, admin, reader, manager);
+  await testCalendar(db, actor, job, admin, reader, manager);
 } catch (error) {
   console.error(
     error.message,

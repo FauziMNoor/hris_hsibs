@@ -409,13 +409,17 @@ export function roleMonthlyNeed(role, { population, policy } = {}) {
   }
 
   if (role.method === 'workload') {
+    const calendar = role.policy?.teacherCalendar;
+    if (calendar && !calendar.days) {
+      return { status: 'incomplete', months, reasons: [{ message: calendar.issue ?? 'Kalender guru belum tersedia.' }] };
+    }
     const projection = projectMonthly({
       activities: role.activities ?? [],
-      policy: activePolicy,
+      policy: calendar ? { ...activePolicy, effectiveDaysPerMonth: null } : activePolicy,
       months: MONTH_LABELS.map((label, index) => ({
         month: index + 1,
         label,
-        days: role.daysByMonth?.[index + 1] ?? activePolicy.effectiveDaysPerMonth,
+        days: calendar ? calendar.days[index + 1] : (role.daysByMonth?.[index + 1] ?? activePolicy.effectiveDaysPerMonth),
       })),
       allowZeroWithoutCapacity: true,
     });
@@ -430,11 +434,24 @@ export function roleMonthlyNeed(role, { population, policy } = {}) {
     for (let index = 0; index < MONTH_COUNT; index += 1) {
       filled.push(monthly[index] ?? null);
     }
+    // Bulan tanpa KBM tidak membatalkan hasil bulan lain.
+    const localCapacityError = calendar && projection.reasons?.every(
+      (r) => r.activity?.startsWith('pool:') && ['KAPASITAS_NOL','PARAMETER_KAPASITAS_BELUM_DITETAPKAN'].includes(r.code)
+    );
     if (
-      projection.status === 'ok' &&
+      (projection.status === 'ok' || localCapacityError) &&
       role.activities?.length &&
       role.activities.every((activity) => activity.name?.trim())
     ) {
+      if (calendar) {
+        const values = filled.map((value,i)=>calendar.days[i+1] == null ? null : value);
+        return {
+          status: values.includes(null) ? 'incomplete' : 'ok',
+          months: values,
+          workload: projection.value.months.map((entry,i)=>values[i] == null ? null : entry),
+          reasons: [],
+        };
+      }
       return { status: 'ok', months: filled, workload: projection.value.months, reasons: [] };
     }
     return {
@@ -520,12 +537,25 @@ function projectedAdditionsForRole(role, month, plans = [], candidates = []) {
   return total;
 }
 
+// Parameter aktif mengikuti kalender terkini. Usulan memakai snapshot sendiri.
+export function teacherCalendar(role, data) {
+  const selected = role.policy?.teacherCalendar;
+  if (role.method !== 'workload' || !selected) return null;
+  const entry = data?.scopes?.find((s)=>s.scope===selected.scope &&
+    (role.branchId == null || role.branchId===s.branch));
+  if (!entry || entry.issue || data.year!==role.year) {
+    return {scope:selected.scope,issue:data?.issue || entry?.issue || 'Pilih cakupan kalender guru yang tersedia untuk cabang dan tahun ajaran ini.'};
+  }
+  return {scope:entry.scope, yearId:data.yearId,days:entry.days};
+}
+
 export function staffingParameters(role) {
   return {
     studentsPerStaff: role.studentsPerStaff,
     formation: role.formation,
     activities: role.activities,
-    policy: role.policy,
+    policy: role.method !== 'workload' && role.policy?.teacherCalendar
+      ? {...role.policy,teacherCalendar:null} : role.policy,
     daysByMonth: role.daysByMonth,
     coverageDaysByMonth: role.coverageDaysByMonth,
     coverageBasis: role.coverageBasis,
@@ -554,7 +584,7 @@ export function computeProposalRow(role, plan, month, context) {
       ...(population ? { populationByMonth: population } : {}),
     },
     month,
-    population ? { ...context, studentSnapshot: null } : context
+    { ...context, calendarSnapshot: true, ...(population ? {studentSnapshot:null} : {}) }
   );
 }
 
@@ -599,8 +629,16 @@ export function computeRoleRow(role, month, context = {}) {
       workType: role.workType ?? activity.workType,
     })),
   };
-  const policy = { ...context.policy, ...role.policy };
+  if (!context.calendarSnapshot && role.policy?.teacherCalendar) {
+    calculationRole.policy = {...role.policy,teacherCalendar:teacherCalendar(role,context.hibro?.calendar)};
+  }
+  const policy = { ...context.policy, ...calculationRole.policy };
   const needResult = roleMonthlyNeed(calculationRole, { population: students, policy });
+  if (policy.teacherCalendar?.days && needResult.months[month-1] == null && !needResult.reasons.length) {
+    needResult.reasons.push({message:policy.teacherCalendar.days[month] == null
+      ? 'Bulan di luar rentang kalender tahun ajaran HIBRO.'
+      : 'Kapasitas guru belum dapat dihitung. Periksa hari KBM dan jam kerja efektif.'});
+  }
   if (role.method === 'ratio') {
     needResult.months = MONTH_LABELS.map((_, index) => {
       const result = requiredByRatio({

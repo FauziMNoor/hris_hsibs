@@ -18,6 +18,7 @@ export const staffingSections = [
   { id: 'kebutuhan', label: 'Kebutuhan' },
   { id: 'usulan', label: 'Usulan' },
   { id: 'kandidat', label: 'Kandidat' },
+  { id: 'anggaran', label: 'Anggaran Upah' },
 ];
 
 export function activeSection(sections, search) {

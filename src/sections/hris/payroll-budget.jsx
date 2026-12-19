@@ -203,6 +203,7 @@ export default function PayrollBudget() {
             Muat ulang
           </Button>
           <Button href={paths.dashboard.thp}>Buka proyeksi THP</Button>
+        <Button href={paths.dashboard.staffingBudget}>Anggaran upah manpower</Button>
         </Row>
         {error ? (
           <Alert severity="error">{error}</Alert>

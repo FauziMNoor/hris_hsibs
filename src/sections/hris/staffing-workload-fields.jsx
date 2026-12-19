@@ -56,7 +56,7 @@ export default function StaffingWorkloadFields({ role, onChange, demo, year }) {
     <Stack spacing={2}>
       <Typography variant="subtitle2">Parameter kapasitas standar</Typography>
       <Box sx={fieldsLayout}>
-        {policyNumbers.map(([key, label, scale]) => (
+        {policyNumbers.filter(([key])=>key!=='effectiveDaysPerMonth'||!role.policy?.teacherCalendar).map(([key, label, scale]) => (
           <TextField
             key={key}
             label={label}

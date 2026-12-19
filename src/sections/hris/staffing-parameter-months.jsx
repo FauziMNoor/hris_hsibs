@@ -57,7 +57,7 @@ export default function StaffingParameterMonths({
 
   const method = roleDraft?.method;
   const showPopulation = method === 'ratio';
-  const showDays = method === 'workload';
+  const showDays = method === 'workload' && !roleDraft.policy?.teacherCalendar;
   const showCoverage =
     hibroLoaded &&
     ['ratio', 'structural'].includes(method) &&
@@ -116,6 +116,7 @@ export default function StaffingParameterMonths({
   }
 
   const hasMonthlyFields = showPopulation || showDays || showCoverage;
+  if (method === 'workload' && roleDraft.policy?.teacherCalendar) return null;
   if (!hasMonthlyFields) {
     return (
       <Alert severity="info">

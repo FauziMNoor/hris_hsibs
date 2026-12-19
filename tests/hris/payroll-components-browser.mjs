@@ -14,6 +14,8 @@ import {createRoot} from 'react-dom/client';
 import {ThemeProvider,createTheme} from '@mui/material';
 import ThpProjections from './src/sections/hris/thp-projections.jsx';
 import PayrollBudget from './src/sections/hris/payroll-budget.jsx';
+import PayrollReport from './src/sections/hris/payroll-report.jsx';
+import StaffingBudget from './src/sections/hris/staffing-budget.jsx';
 import PayrollPeriods from './src/sections/hris/payroll-periods.jsx';
 import PayrollComponents from './src/sections/hris/payroll-components.jsx';
 import FixedAllowances from './src/sections/hris/fixed-allowances.jsx';
@@ -625,6 +627,41 @@ async function run(){
  check(has('Belum ada biaya')&&!has('Rp4.650.000'),'Cabang terbuka tanpa subtotal');
  window.missing=true;await click('Muat ulang');
  check(has('Pasang SQL 62')&&!has('Rp4.650.000'),'Migrasi rekap belum tersedia');
+ window.missing=false;
+ root.render(<ThemeProvider theme={theme}><PayrollReport/></ThemeProvider>);
+ await wait();
+ const chooseBranch=async i=>{
+   document.querySelector('[role=combobox]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+   await wait();document.querySelectorAll('[role=option]')[i].click();await wait();
+ };
+ await chooseBranch(2);
+ check(has('Periode THP cabang ini belum dikunci')&&!find('Cetak laporan resmi'),'Tolak laporan sebelum dikunci');
+ await chooseBranch(1);
+ if(location.search==='?print'){await click('Cetak laporan resmi');return;}
+ check(has('Rp4.650.000')&&find('Uji')&&!document.querySelector('.hris-paper'),'Rincian tanpa kop');
+ await click('Uji');check(has('THP bersih')&&document.querySelector('[role=dialog]'),'Rincian satu pegawai');await click('Tutup');
+ await text(document.querySelector('input[type=text]'),'Lain');
+ check(has('Pegawai tidak ditemukan')&&!find('Cetak laporan resmi'),'Cegah cetak hasil parsial');
+ await click('Hapus pencarian untuk mencetak seluruh cabang');
+ check(document.documentElement.scrollWidth<=innerWidth+1,'Lebar laporan payroll');
+ await click('Cetak laporan resmi');
+ const doc=document.querySelector('#hris-report-print');
+ check(doc?.querySelectorAll('img').length===2&&doc.textContent.includes('Total cabang')&&window.reportReads===2,'Kop dan pemeriksaan ulang');
+ check(!find('Cetak A4 / PDF').disabled,'Gambar kop dimuat');
+ window.printed=false;await click('Cetak A4 / PDF');check(window.printed,'Cetak laporan');
+ await click('Tutup');check(!document.querySelector('.hris-paper'),'Hapus kop setelah cetak');
+ window.missing=true;await click('Muat ulang');check(has('Pasang SQL 63')&&!find('Uji'),'Data rahasia dibersihkan');
+ window.missing=false;
+ root.render(<ThemeProvider theme={theme}><StaffingBudget year={2029}/></ThemeProvider>);
+ await wait();
+ check(has('Rp8.500.000')&&has('Rp3.000.000')&&has('11 bulan belum lengkap'),'Anggaran tahunan');
+ await click('Revisi asumsi');
+ const budgetModal=document.querySelector('[role=dialog]');
+ await text(budgetModal.querySelector('textarea[required]'),'Dasar revisi');
+ await click('Simpan asumsi');
+ check(window.request.p_revision===1&&window.request.p_inputs.recruit===500000&&has('Asumsi disimpan.'),'Revisi asumsi');
+ check(document.documentElement.scrollWidth<=innerWidth+1,'Lebar anggaran manpower');
+ window.missing=true;await click('Muat ulang');check(has('Pasang SQL 64')&&!has('Rp8.500.000'),'Tutup data upah');
 }
 run().then(()=>document.title='PASS').catch(e=>document.title='FAIL '+e.message);
 `;
@@ -632,6 +669,7 @@ run().then(()=>document.title='PASS').catch(e=>document.title='FAIL '+e.message)
 await build({
   stdin: { contents: script, loader: 'jsx', resolveDir: process.cwd() },
   bundle: true,
+  loader: { '.png':'dataurl' },
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
   alias: { src: join(process.cwd(), 'src') },
@@ -651,6 +689,18 @@ await build({
  export const DashboardContent=({children})=>children;
  export async function hrisRpc(name,p){
    if(window.missing)throw new Error('missing',{cause:{code:'PGRST202'}});
+   if(name==='hris_staffing_budget')return {year:p.p_year,branches:[{id:'B',name:'Utama'}],
+     allocations:[{month:'2029-07-01',employee:'A',role:'Guru',hours:40,branch:'B',source:'locked',cost:3000000}],
+     additions:[{id:'usulan',month:'2029-07-01',branch:'B',role:'Guru',seats:1,linked:0,quantity:1,revision:1,editable:true,
+       assumptions:{region:'Kab. Purworejo',thrMonth:4,thr:4000000,allowance:800000,bpjs:200000,recruit:500000,basis:'Simulasi'},
+       rate:{grade:'G2',version:1,midpoint:4000000},wage:5000000,recruitment:500000}]};
+   if(name==='hris_save_staffing_budget'){window.request=p;return 2;}
+   if(name==='hris_payroll_report'&&p.p_branch==='B'){
+     window.reportReads=(window.reportReads||0)+1;
+     const r={employee:'A',name:'Uji',gross:4000000,thp:3800000,cost:4650000,employer:450000,facilities:200000,cuts:200000,taxReturn:0,previous:null,refund:0,fixed:4000000,extra:0,allowance:0,adjustment:0,bpjs:150000,tax:50000,other:0};
+     const rows=location.search==='?print'?Array.from({length:24},(_,i)=>({...r,name:'Pegawai Contoh '+(i+1),employee:String(i)})):[r];
+     return {month:p.p_month,branch:'B',name:'Cabang Utama',lockId:'61',lockedAt:new Date().toISOString(),rows,gross:r.gross*rows.length,thp:r.thp*rows.length,cost:r.cost*rows.length,cuts:r.cuts*rows.length,taxReturn:0};
+   }
    if(name==='hris_payroll_budget'){
      const b={id:'B',name:'Cabang Utama',branches:1,included:1,employees:1,fixed:4000000,extra:0,allowance:0,adjustment:0,gross:4000000,employer:450000,facilities:200000,total:4650000,thp:3800000,previous:4500000};
      return {month:p.p_month,branches:[b,{id:'C',name:'Cabang Kedua',branches:1,included:0,total:null}],summary:{...b,branches:2,previous:null}};
@@ -852,7 +902,8 @@ writeFileSync(
   page,
   `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'"><title>Waiting</title><div id="root"></div><script src="./test.js"></script>`
 );
-for (const width of [1280, 390]) {
+const pdf = process.env.HRIS_REPORT_PDF;
+for (const width of pdf ? [1280] : [1280, 390]) {
   const r = spawnSync(
     browser,
     [
@@ -864,13 +915,18 @@ for (const width of [1280, 390]) {
       '--user-data-dir=' + join(dir, 'profile' + width),
       '--window-size=' + width + ',844',
       '--virtual-time-budget=530000',
-      '--dump-dom',
-      pathToFileURL(page).href,
+      ...(pdf ? ['--no-pdf-header-footer', '--print-to-pdf=' + pdf] : ['--dump-dom']),
+      pathToFileURL(page).href + (pdf ? '?print' : ''),
     ],
     { encoding: 'utf8', windowsHide: true, timeout: 90000, maxBuffer: 8000000 }
   );
   if (r.error) throw r.error;
+  if (pdf) {
+    assert.equal(r.status, 0);
+    console.log(pdf);
+    continue;
+  }
   const result = r.stdout.match(/<title>(.*?)<\/title>/)?.[1];
   assert.equal(result, 'PASS', result || r.stderr.slice(-400));
-  console.log('Payroll 39–62 termasuk anggaran cabang ' + width + ' OK');
+  console.log('Payroll 39–64 termasuk anggaran manpower ' + width + ' OK');
 }

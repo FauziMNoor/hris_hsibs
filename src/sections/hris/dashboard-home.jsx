@@ -141,6 +141,12 @@ const modules = [
     href: paths.dashboard.payrollBudget,
     button: 'Buka rekap anggaran',
   },
+  {
+    title: 'Laporan Rincian Proyeksi Payroll',
+    description: 'Periksa rincian per pegawai dan cetak laporan resmi untuk satu cabang dan bulan.',
+    href: paths.dashboard.payrollReport,
+    button: 'Buka laporan payroll',
+  },
 ];
 
 export default function DashboardHome() {

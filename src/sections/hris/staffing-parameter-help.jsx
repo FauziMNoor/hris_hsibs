@@ -30,7 +30,7 @@ const guides = {
   workload: {
     title: 'Beban kerja',
     instructions: [
-      'Kapasitas efektif seorang pegawai = jam kerja per hari × hari efektif × target pemakaian. Isi parameter untuk FT/PT yang dipakai. Gunakan Hari efektif bulan ini jika berbeda dari standar.',
+      'Kapasitas efektif seorang pegawai = jam kerja per hari × hari efektif × target pemakaian. Untuk guru, pilih kalender KBM HIBRO sesuai cabang, kelas atau rombel. Pada mode manual, gunakan Hari efektif bulan ini jika berbeda dari standar.',
       'Beban dasar = jam per siklus × frekuensi efektif pada bulan aktif. Gunakan jam 60 menit; untuk JP, konversi sesuai durasi sesi. Isi Interval = 1 untuk setiap bulan atau 2 untuk setiap dua bulan. Perubahan hari kerja hanya mengubah kapasitas, jadi sesuaikan juga frekuensi jika jumlah sesi berubah.',
       'Beban dasar dibagi faktor produktivitas (1 berarti tanpa penyesuaian), lalu ditambah cadangan jika dipilih. Catat dasar asumsi dan hindari menghitung kegiatan atau waktu yang sama dua kali melalui aktivitas, target pemakaian, dan cadangan.',
       'Sistem menjumlahkan beban per FT/PT, lalu membagi dengan kapasitas dan membulatkan ke atas. Hasil ini perkiraan jumlah pekerja standar; periksa kecocokan kompetensi dan jadwal sebelum memakainya untuk usulan rekrutmen.',

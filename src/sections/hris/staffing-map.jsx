@@ -49,6 +49,7 @@ import {
   summarizeRows,
   computeRoleRow,
   ACADEMIC_MONTHS,
+  teacherCalendar,
   campusNeedMatrix,
   scopedRoleForKey,
   computeProposalRow,
@@ -69,6 +70,7 @@ import StaffingParameterHelp from './staffing-parameter-help';
 import RequirementPlanDialog from './requirement-plan-dialog';
 import StaffingAllocationForm from './staffing-allocation-form';
 import StaffingParameterMonths from './staffing-parameter-months';
+import StaffingTeacherCalendar from './staffing-teacher-calendar';
 import CandidateDialog, { CANDIDATE_STAGES } from './candidate-dialog';
 import StaffingCoverageDaysField from './staffing-coverage-days-field';
 import StaffingNeedsTable, { StatusChip } from './staffing-needs-table';
@@ -88,6 +90,7 @@ const TABS = [
   { id: 'kebutuhan', label: 'Kebutuhan' },
   { id: 'usulan', label: 'Usulan' },
   { id: 'kandidat', label: 'Kandidat' },
+  { id: 'anggaran', label: 'Anggaran Upah' },
 ];
 
 const PLAN_COLORS = {
@@ -454,7 +457,7 @@ export default function StaffingMap() {
       setHibro((prev) => ({ ...prev, loading: true, error: '' }));
       try {
         const args = { p_year: requestedYear };
-        const [data, savedParameters] = await Promise.all([
+        const [data, savedParameters, calendar] = await Promise.all([
           hrisRpc('hris_staffing_workspace_with_services', args).catch((error) => {
             if (error.cause?.code === 'PGRST202') return hrisRpc('hris_staffing_workspace', args);
             throw error;
@@ -463,6 +466,12 @@ export default function StaffingMap() {
             if (error.cause?.code === 'PGRST202') return null;
             throw error;
           }),
+          hrisRpc('hris_staffing_calendar', args).catch((error) => ({
+            retry: error.cause?.code !== 'PGRST202',
+            issue: error.cause?.code === 'PGRST202'
+              ? 'Pasang SQL 65 setelah 64 untuk menggunakan kalender guru HIBRO.'
+              : 'Kalender guru tidak dapat dimuat. Periksa koneksi dan mandat.',
+          })),
         ]);
         if (request !== loadRequest.current) return;
         if (!data.branches.length) throw new Error('Akun ini belum memiliki mandat manpower.');
@@ -531,6 +540,7 @@ export default function StaffingMap() {
           loaded: true,
           year: requestedYear,
           error: '',
+          calendar,
           employees: data.employees,
           students: data.students,
           allocations: data.allocations.map((allocation) => ({
@@ -629,12 +639,12 @@ export default function StaffingMap() {
       returnDialog.open;
     const attempt = () => {
       if (document.visibilityState !== 'visible' || hibro.loading || editing) return;
-      if (!hibro.loaded || Date.now() - loadedAt.current >= HIBRO_STALE_MS) {
+      if (!hibro.loaded || hibro.calendar?.retry || Date.now() - loadedAt.current >= HIBRO_STALE_MS) {
         loadHibro(year);
       }
     };
     const onOnline = () => {
-      if (!hibro.loading && !hibro.loaded) loadHibro(year);
+      if (!hibro.loading && (!hibro.loaded || (!editing && hibro.calendar?.retry))) loadHibro(year);
     };
     document.addEventListener('visibilitychange', attempt);
     window.addEventListener('online', onOnline);
@@ -645,6 +655,7 @@ export default function StaffingMap() {
   }, [
     hibro.loading,
     hibro.loaded,
+    hibro.calendar?.retry,
     year,
     loadHibro,
     writing,
@@ -710,6 +721,7 @@ export default function StaffingMap() {
       policy: hibro.loaded ? {} : EXAMPLE_MANPOWER_POLICY,
       hibro: {
         loaded: hibro.loaded,
+        calendar: hibro.calendar,
         allocations: hibro.allocations ?? [],
       },
       plans,
@@ -1476,8 +1488,10 @@ export default function StaffingMap() {
     hibro.loaded && roleDraft ? invalidCoverageMonths(roleDraft.coverageDaysByMonth, year) : [];
   const invalidCoverageDays = invalidCoverageMonthList.includes(monthValue);
   const firstInvalidCoverageMonth = invalidCoverageMonthList[0] ?? null;
+  const calendarDraft = roleDraft && teacherCalendar(roleDraft, hibro.calendar);
   const invalidRoleDraft =
     !roleDraft?.method ||
+    Boolean(calendarDraft?.issue) ||
     invalidCoverageMonthList.length > 0 ||
     (roleDraft.method === 'workload' && roleDraft.activities?.some(isActivityScheduleReversed)) ||
     sourceUnavailable;
@@ -1485,6 +1499,10 @@ export default function StaffingMap() {
   const saveRoleParameters = async (event) => {
     event.preventDefault();
     if (writeLock.current) return;
+    if (calendarDraft?.issue) {
+      setParameterError(calendarDraft.issue);
+      return;
+    }
     // Setiap kondisi yang memblokir penyimpanan wajib dilaporkan: guard senyap
     // atau tombol nonaktif tanpa pesan menimbulkan kesan "tidak tersimpan".
     const blockReason = !roleDraft?.method
@@ -1511,6 +1529,7 @@ export default function StaffingMap() {
     const { key, jobId, branchId, parameterRevision, method, division, activities } = roleDraft;
     const parameters = staffingParameters({
       ...roleDraft,
+      policy: calendarDraft ? { ...roleDraft.policy, teacherCalendar: calendarDraft } : roleDraft.policy,
       activities: activities?.map((activity) => ({
         ...activity,
         name: activity.name?.trim() ?? '',
@@ -2351,6 +2370,7 @@ export default function StaffingMap() {
                   )}
                 </Stack>
 
+                <StaffingTeacherCalendar role={detailRole} data={hibro.calendar} month={monthValue} />
                 {!roleDraft && parameterSaved && (
                   <Alert severity="success" onClose={() => setParameterSaved('')}>
                     {parameterSaved}
@@ -2905,6 +2925,10 @@ export default function StaffingMap() {
                   hibro={hibro.loaded}
                   lastDay={lastDay}
                 />
+                {hibro.loaded && roleDraft.method === 'workload' && (
+                  <StaffingTeacherCalendar role={roleDraft} data={hibro.calendar} month={monthValue}
+                    all={parameterScope === 'all'} onChange={updateRoleDraft} />
+                )}
                 <Grid container spacing={2.5}>
                   {roleDraft.method === 'ratio' ? (
                     <>
@@ -3025,7 +3049,7 @@ export default function StaffingMap() {
                       />
                     </Grid>
                   )}
-                  {parameterScope === 'month' && roleDraft.method === 'workload' && (
+                  {parameterScope === 'month' && roleDraft.method === 'workload' && !calendarDraft && (
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
                         fullWidth

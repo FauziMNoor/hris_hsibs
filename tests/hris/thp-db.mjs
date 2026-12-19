@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installStaffingBudget } from './staffing-budget-db.mjs';
 import { testPersonalCorrection, approveOwnCorrection } from './payroll-exception-db.mjs';
 
 export async function testThp(db, actor, emp, admin, director, manager) {
@@ -145,7 +146,14 @@ export async function testThp(db, actor, emp, admin, director, manager) {
   await db.exec(budgetSql);
   await db.exec(budgetSql);
   const budget = (m = jan) => rpc('hris_payroll_budget($1)', [m]);
+  const reportSql = readFileSync('db/hris/63_payroll_report.sql', 'utf8');
+  await db.exec(reportSql);
+  await db.exec(reportSql);
+  await installStaffingBudget(db);
+  const report = (branchId = emp, month = jan) =>
+    rpc('hris_payroll_report($1,$2)', [month, branchId]);
   await db.exec('set role anon');
+  await assert.rejects(() => report(), deny);
   await assert.rejects(() => budget(), deny);
   await db.exec('reset role');
   await db.exec('set role authenticated');
@@ -154,11 +162,15 @@ export async function testThp(db, actor, emp, admin, director, manager) {
   const print = (id, person = emp) => rpc('hris_thp_print($1,$2)', [id, person]);
   await actor(manager);
   await assert.rejects(() => budget(), deny);
+  await assert.rejects(() => report(), deny);
   await assert.rejects(() => lock(), deny);
   await assert.rejects(() => db.query('select * from hris.hris_thp_locks'), deny);
   await actor(director);
   await assert.rejects(() => budget('2029-11-02'), /bulan anggaran/);
   assert.equal((await budget()).summary.total, null);
+  await assert.rejects(() => report(), /belum dikunci/);
+  await assert.rejects(() => report(null), deny);
+  await assert.rejects(() => report(emp, '2029-11-02'), /bulan anggaran/);
   await assert.rejects(() => lock(undefined, '  '), /dasar penguncian/);
   await assert.rejects(() => lock({}), /Keputusan THP berubah/);
   await db.exec('begin');
@@ -183,12 +195,22 @@ export async function testThp(db, actor, emp, admin, director, manager) {
     1
   );
   await db.query("update public.kepegawaian set status='inactive' where id=$1", [emp]);
+  const frozen = await rpc('hris_staffing_pay($1,$2)', [emp, jan]);
+  assert.equal(frozen.source, 'locked');
+  assert.equal(frozen.cost, expected.gross + expected.employer + expected.benefitCost);
   await db.exec('set role authenticated');
   assert.equal((await read()).employees.find((x) => x.id === emp).projection.total, expected.total);
   assert.deepEqual(await print(branch.lockId), sheet);
   await actor(admin);
   const partial = await budget();
   const cost = expected.gross + expected.employer + expected.benefitCost;
+  const detail = await report();
+  assert.equal(detail.lockId, branch.lockId);
+  assert.equal(detail.cost, cost);
+  assert.equal(detail.rows[0].name, sheet.name);
+  assert.equal(detail.rows[0].thp, expected.total);
+  assert.equal(detail.rows.length, 1);
+  assert.ok(!JSON.stringify(detail).includes('Bukti TU'));
   assert.equal(partial.summary.included, 1);
   assert.equal(partial.summary.total, cost);
   assert.equal(partial.summary.employees, 1);
@@ -234,6 +256,15 @@ export async function testThp(db, actor, emp, admin, director, manager) {
   assert.equal(scoped.summary.total, otherCost);
   assert.ok(!JSON.stringify(scoped).includes('Uji rahasia'));
   assert.equal((await budget(feb)).summary.total, null);
+  const scopedReport = await report(director);
+  assert.equal(scopedReport.rows.length, 1);
+  assert.equal(scopedReport.rows[0].refund, 123000);
+  assert.equal(scopedReport.taxReturn, 250000);
+  assert.equal(scopedReport.cuts, 910000);
+  assert.equal(scopedReport.thp, 7340000);
+  assert.equal(scopedReport.cost, scoped.summary.total);
+  await assert.rejects(() => report(emp), deny);
+  console.log('Payroll 63 · rincian terkunci, rekonsiliasi, cabang dan mandat OK');
   console.log('Payroll 62 · cakupan, bruto, BPJS, fasilitas, subtotal dan pembanding OK');
   await db.exec('rollback');
   await db.exec('begin');

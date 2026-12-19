@@ -136,6 +136,27 @@ const guru = {
   ],
 };
 
+test('Kalender guru memperbarui kapasitas tanpa mengubah frekuensi, manual atau snapshot usulan', () => {
+  const days = Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,20]));
+  const calendar = {year:2027,yearId:'ta',scopes:[{branch:'campus',scope:'class:11',days}]};
+  const context = {policy:EXAMPLE_MANPOWER_POLICY,hibro:{loaded:true,calendar}};
+  const role = {...guru,year:2027,daysByMonth:{2:5},policy:{teacherCalendar:{scope:'class:11'}}};
+  const before = computeRoleRow(role,2,context);
+  assert.equal(before.needHours,180);
+  assert.equal(before.need,2);
+  assert.equal(before.parameters.daysByMonth[2],5);
+  const snapshot = {method:'workload',parameters:before.parameters};
+  calendar.scopes[0].days={...days,2:10,5:0};
+  const changed=computeRoleRow(role,2,context);
+  assert.equal(changed.need,3);
+  assert.equal(changed.needHours,180);
+  assert.equal(computeRoleRow(role,5,context).need,null);
+  assert.equal(computeProposalRow(role,snapshot,2,context).need,2);
+  assert.equal(computeRoleRow({...role,policy:{}},2,context).need,6);
+  assert.equal(computeRoleRow({...role,branchId:'other'},2,context).need,null);
+  assert.equal(computeRoleRow(role,2,{...context,hibro:{loaded:true}}).need,null);
+});
+
 test('aktivitas Tahun Ajaran aktif hanya pada bulan yang termasuk jadwal lintas tahun', () => {
   const role = {
     ...guru,

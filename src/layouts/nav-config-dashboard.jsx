@@ -72,6 +72,7 @@ const payrollSections = [
   { id: 'periode-payroll', label: 'Periode Rencana Payroll' },
   { id: 'proyeksi-thp', label: 'Proyeksi Take Home Pay' },
   { id: 'anggaran-payroll', label: 'Anggaran Biaya Lembaga' },
+  { id: 'laporan-payroll', label: 'Laporan Rincian Proyeksi Payroll' },
 ];
 
 const payrollGroups = [
@@ -99,7 +100,7 @@ const payrollGroups = [
   },
   {
     label: 'Integrasi Periode Payroll',
-    itemIds: ['periode-payroll', 'proyeksi-thp', 'anggaran-payroll'],
+    itemIds: ['periode-payroll', 'proyeksi-thp', 'anggaran-payroll', 'laporan-payroll'],
   },
 ];
 

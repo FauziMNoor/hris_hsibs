@@ -4,7 +4,7 @@ Migrasi bertahap untuk schema `hris` di proyek Supabase HIBRO (keputusan D1, D2)
 Semua tabel, view, fungsi, index, constraint, dan tipe berawalan `hris_`.
 
 **Status pemasangan** mengikuti laporan pengguna di [AGENTS.md](../../AGENTS.md).
-Pengguna sudah memasang 59. Migrasi 60–62 diuji lokal dan belum diterapkan oleh agen di Supabase.
+Pengguna sudah memasang 59. Migrasi 60–65 diuji lokal dan belum diterapkan oleh agen di Supabase.
 ID HIBRO disimpan sebagai
 referensi tanpa foreign key lintas skema agar migrasi tidak memasang trigger
 pada tabel HIBRO. RPC nantinya memvalidasi master saat input dibuat; ID dan
@@ -234,6 +234,135 @@ Rujukan metode meliputi [Permenaker 1/2017](https://jdih.kemnaker.go.id/peratura
 [panduan evaluasi jabatan ILO](https://www.ilo.org/sites/default/files/2026-03/9789220430064_INDESIGN_WEB_ENG%20040326.pdf#page=33)
 dan [Juknis Perlindungan Santri Kemenag](https://cms2025.kemenag.go.id/storage/files/JUKNIS%20PERLINDUNGAN%20SANTRI.pdf).
 Konteks proyek dapat ditelusuri di [pemetaan HIBRO](../../docs/analisis-excel/PEMETAAN-AWAL-HIBRO.md).
+
+### Migrasi 65 · Kalender efektif guru
+
+Jalankan [65_staffing_calendar.sql](65_staffing_calendar.sql) setelah 64,
+termasuk prasyarat manpower 17 dan 21. Skrip dapat diulang. Fungsi dan
+trigger hanya dibuat di HRIS. Kalender, tahun ajaran, hari KBM, kelas,
+rombel dan cabang HIBRO dibaca tanpa perubahan.
+
+1. Di **Man Power Planning → Kebutuhan**, pilih tahun ajaran, klik nama
+   jabatan lalu **Ubah parameter → Beban kerja → Sumber hari efektif**.
+   Sesuai D17, pertahankan manual untuk non-guru. Untuk guru pilih satu
+   kalender acuan. Nama jabatan tidak dipakai untuk menebak jadwal.
+   Pilihan berlaku untuk setahun. **Semua bulan** memperlihatkan jumlah
+   efektif dan tanggal KBM yang dikecualikan. Tinjau sebelum menyimpan.
+   Beralih kembali ke manual memulihkan angka standar dan isian bulanan.
+2. RPC `hris_staffing_calendar(p_year)` memeriksa sesi dan mandat
+   manpower. Tahun ajaran harus cocok dengan label tahun awal/akhir
+   Juli–Juni dan tidak ganda. Pengaturan hari aktif HIBRO kategori KBM
+   atau tanpa kategori memakai Senin=1 sampai Minggu=7. Perhitungan
+   dibatasi tanggal mulai dan selesai tahun ajaran. Bulan tanpa entri
+   khusus memakai pola pekanan bila kalender cakupan tersedia.
+3. Rentang kegiatan aktif inklusif. Tanggal selesai kosong berarti satu
+   hari. Libur eksplisit (`tipe='libur'`, `is_libur` atau
+   `is_libur_nasional`) mengurangi hari KBM. Untuk kegiatan lain,
+   ikuti aturan non-KBM HIBRO di `sql/audit_hari_efektif.sql` dan
+   Jadwal Grid. Kegiatan bertanda efektif atau berwarna KBM
+   `#22c55e` tidak mengurangi hari. Tanggal bertumpuk dihitung sekali.
+   Periksa kategori dan warna kegiatan di sumber bila hasil berbeda.
+4. Cakupan umum memakai kegiatan umum lembaga dan cabang. Kelas
+   menambah kegiatan khusus kelas melalui `kelas_ids` atau
+   `target_kelas`. Rombel juga memasukkan `target_rombel` dan perlu
+   satu kecocokan nama kelas aktif di cabang yang sama. Tidak ada
+   penjumlahan hari antarkelas. Untuk jabatan lembaga pilih satu
+   acuan. Usulan cabang membutuhkan cakupan kalender yang sesuai.
+5. Kalender memengaruhi pembagi kapasitas FT/PT saja. Frekuensi
+   aktivitas dan jam mengajar masih diisi TU sesuai D25. Kalender
+   tidak membuat alokasi, absensi atau jadwal dan tidak mengubah upah.
+   Sumber yang gagal dibaca, tanpa hari KBM atau tanpa entri aktif
+   dalam cakupan tidak diganti angka standar secara diam-diam.
+   Bila ada beban dan kapasitas nol, bulan itu belum dapat dihitung.
+6. Parameter aktif membaca ulang kalender bersama pemuatan otomatis
+   perencanaan. Usulan menyimpan ID tahun ajaran, cakupan dan hitungan
+   bulanan di `policy.teacherCalendar`. Server memeriksa angka terhadap
+   sumber saat menyimpan parameter atau mengambil snapshot baru.
+   Perubahan HIBRO tidak menulis ulang usulan lama. Untuk memperbarui
+   draf pilih **Gunakan parameter terkini dari tab Kebutuhan**.
+
+Uji lokal dengan `npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/staffing-calendar-browser.mjs`. Cocokkan dulu
+kalender satu cabang dan rombel dengan data produksi sebelum penerapan luas.
+
+### Migrasi 64 · Anggaran upah manpower
+
+Jalankan [64_staffing_budget.sql](64_staffing_budget.sql) setelah migrasi
+manpower sampai 21 dan payroll sampai 63. Skrip dapat diulang.
+Di **Man Power Planning → Anggaran Upah**, pilih tahun ajaran awal
+2024–2099 dan cakupan. Tautan juga tersedia di Anggaran Biaya Lembaga.
+
+1. RPC `hris_staffing_budget(p_year)` memerlukan sesi terverifikasi,
+   akses manpower (baca, kelola, tinjau atau setujui) dan
+   `wage.nominal.read` pada cakupan yang sama. Akses nominal juga harus
+   mencakup cabang sumber gaji. Usulan lembaga memerlukan kedua mandat
+   tingkat lembaga. Usulan itu tampil sekali, terpisah dari cabang.
+2. Biaya pegawai mencakup alokasi harian HRIS di lokasi kerja dari Juli
+   sampai Juni. Setiap pegawai dihitung sekali per bulan. Pembagian
+   proporsional berdasarkan jam per cabang dan jabatan memakai seluruh
+   alokasi sebelum filter. Pembulatan kumulatif ke sen menjaga total.
+   Cabang layanan tambahan tidak menggandakan biaya. Pegawai tanpa
+   alokasi tidak masuk rekap ini. Untuk total cabang penggajian gunakan
+   SQL 62. Jangan menjumlahkan kedua rekap.
+3. Biaya mengikuti rumus SQL 62 dari THP terkunci atau THP disetujui
+   yang masih sesuai sumber tanpa revisi terbuka. Jika belum ada THP
+   yang layak, tampilkan subtotal keputusan pokok dan tunjangan tetap
+   yang mencakup sebulan penuh. Subtotal ini belum lengkap. Perubahan
+   tengah bulan mengikuti keputusan prorata dan THP di payroll. Tanpa
+   keputusan atau mandat sumber, nominal tidak ditampilkan.
+4. Tambahan tenaga mengikuti setiap usulan disetujui, bulan efektif,
+   awal, akhir dan intervalnya. Jadwal lama memakai tahun kalender.
+   Gap yang belum diusulkan tidak otomatis menjadi lowongan. Kandidat
+   tanpa tautan pegawai termasuk dalam posisi usulan. Tautan pegawai
+   mengurangi posisi di seluruh jadwal sesuai mesin manpower. Pegawai
+   hasil konversi yang belum dialokasikan ditandai. Periksa usulan
+   tumpang tindih dan tautan kandidat sebelum memakai proyeksi.
+5. Gunakan **Isi asumsi** per usulan. RPC `hris_save_staffing_budget`
+   memerlukan `manpower.manage`, `wage.nominal.read` dan `wage.draft`.
+   Wilayah mengikuti pilihan TU. Pokok per orang memakai titik tengah
+   grade jabatan dari kebijakan SSU disahkan yang berlaku pada awal
+   bulan. Tanpa grade atau kebijakan, tarif tetap belum tersedia.
+   Masukkan tunjangan dan BPJS lembaga bulanan per orang, THR dan bulan
+   THR, biaya rekrut per orang serta dasar asumsi. Isi nol hanya untuk
+   nihil terkonfirmasi. Lowongan memakai bulan penuh mengikuti jadwal
+   bulanan. THR hanya pada bulan yang dipilih jika jadwal berlaku.
+   Rekrut hanya pada bulan berlaku pertama, termasuk jadwal berselang.
+6. Asumsi berlaku untuk seluruh usulan dan disimpan sebagai revisi
+   baru dengan audit. Hasil merupakan simulasi dinamis dari alokasi,
+   kandidat, keputusan dan kebijakan terkini. Perubahan asumsi tidak
+   menetapkan gaji dan tidak mengubah snapshot payroll. Total proyeksi
+   memerlukan data lengkap. Tanpa alokasi, biaya tambahan yang diketahui
+   masih dapat dilihat terpisah dari biaya eksisting.
+
+Uji lokal dengan `npm test`, `node tests/hris/ssu-db.mjs` dan
+`node tests/hris/payroll-components-browser.mjs`.
+
+### Migrasi 63 · Laporan Rincian Proyeksi Payroll
+
+Jalankan [63_payroll_report.sql](63_payroll_report.sql) setelah 62.
+Skrip dapat diulang. RPC baca `hris_payroll_report(p_month date,p_branch uuid)`
+memerlukan sesi terverifikasi dan mandat `wage.nominal.read` di cabang
+yang dipilih. Data mengikuti keputusan terkunci 61, termasuk nama saat
+persetujuan dan pembanding bulan lalu. Jumlah pegawai, THP dan biaya
+lembaga harus cocok dengan rekap 62. Tidak ada pengambilan ulang master
+pegawai atau penambahan keputusan baru.
+
+1. Buka **Payroll → Laporan Rincian Proyeksi Payroll**. Pilih bulan
+   dan satu cabang. Cabang tanpa penguncian belum memiliki laporan.
+2. Cari pegawai dan pilih nama untuk meninjau keputusan sumber yang
+   sudah disaring oleh RPC cetak 61. Pencarian hanya menyaring tabel.
+   Ringkasan tetap mencakup seluruh pegawai cabang. Penggantian dinas
+   yang muncul terbatas pada cabang penggajian dan terpisah dari THP.
+3. Hapus pencarian, pilih **Cetak laporan resmi** lalu **Cetak A4 / PDF**.
+   Saat membuka pratinjau, aplikasi memeriksa ulang akses dan memuat
+   seluruh cabang terpilih. Gunakan A4 tegak dan matikan header/footer
+   bawaan browser. Jaga kerahasiaan hasil cetak. Laporan proyeksi tidak
+   membuktikan pembayaran dan tidak memuat tanda tangan otomatis.
+
+Template Word asli disalin ke
+[`Contoh_doc_A4.docx`](../../docs/contoh%20template%20dokumen%20kop%20resmi/Contoh_doc_A4.docx).
+Gambar header dan footer diambil langsung dari template untuk cetakan
+resmi. Layar kerja dan cetakan THP individual 61 tetap tanpa kop.
 
 ### Migrasi 62 · Rekap anggaran biaya lembaga per cabang
 

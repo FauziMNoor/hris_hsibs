@@ -62,7 +62,9 @@ export const paths = {
     payrollPeriods: `${ROOTS.DASHBOARD}/master-komponen-payroll?tab=periode-payroll`,
     thp: `${ROOTS.DASHBOARD}/master-komponen-payroll?tab=proyeksi-thp`,
     payrollBudget: `${ROOTS.DASHBOARD}/master-komponen-payroll?tab=anggaran-payroll`,
+    payrollReport: `${ROOTS.DASHBOARD}/master-komponen-payroll?tab=laporan-payroll`,
     staffingMap: `${ROOTS.DASHBOARD}/perencanaan-pegawai`,
+    staffingBudget: `${ROOTS.DASHBOARD}/perencanaan-pegawai?tab=anggaran`,
     staffingAccess: `${ROOTS.DASHBOARD}/pengaturan-mandat`,
   },
 };

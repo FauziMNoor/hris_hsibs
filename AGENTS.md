@@ -246,12 +246,31 @@ menggunakan database lokal, tanpa mengubah Supabase produksi.
       nonkas. Subtotal parsial dan pembanding bulan lalu. Lihat
       `db/hris/README.md` untuk batasan. Uji lokal PGlite dan browser lulus.
 
-### Modul Payroll yang belum dibuat · rencana setelah ini
+- [ ] Pasang `db/hris/63_payroll_report.sql` setelah 62. Payroll →
+      Laporan Rincian Proyeksi Payroll (`?tab=laporan-payroll`).
+      Laporan satu cabang dan bulan dari THP terkunci, pemeriksaan
+      mandat nominal dan pencocokan rekap 62. Cetak resmi A4 dengan
+      kop asli. Uji lokal PGlite dan browser lulus.
 
-Daftar mengacu pada `docs/RANCANGAN-KOMPONEN-THP.md` dan
-`docs/RISET-PAYROLL-INDONESIA.md`. Urutan berikut merupakan usulan.
+- [ ] Pasang `db/hris/64_staffing_budget.sql` setelah 63 dan 21. Man Power
+      Planning → Anggaran Upah (`?tab=anggaran`). Juli–Juni, biaya pegawai
+      dibagi per jam alokasi, asumsi lowongan dari usulan disetujui dan
+      midpoint grade SSU, THR, BPJS, tunjangan dan rekrut. Mandat manpower
+      dan baca nominal bersama. Simpan asumsi dengan `manpower.manage`
+      dan `wage.draft` tambahan. Lihat cakupan di `db/hris/README.md`.
 
-- [ ] Laporan rincian proyeksi.
+- [ ] Pasang `db/hris/65_staffing_calendar.sql` setelah 64. D17 di
+      Man Power Planning → Kebutuhan → Ubah parameter → Beban kerja →
+      Sumber hari efektif. Pilih kalender guru HIBRO per cabang, kelas
+      atau rombel. Pemutakhiran otomatis Juli–Juni untuk kapasitas.
+      Isian manual tetap tersedia untuk non-guru. Frekuensi dan jam
+      mengajar tidak diubah. Snapshot usulan terpisah dari hitungan
+      terkini. Lihat prosedur TU dan batasan di `db/hris/README.md`.
+
+Untuk cetakan dokumen resmi gunakan salinan template HIBRO di
+`docs/contoh template dokumen kop resmi/Contoh_doc_A4.docx`.
+Kop dan kaki halaman di `src/assets/kop-resmi/` hanya untuk cetakan
+resmi. Jangan menambahkannya ke layar kerja atau cetakan biasa.
 
 Ruang lingkup saat ini tetap perencanaan HRIS. Pembayaran aktual dan
 transfer tidak termasuk dalam daftar implementasi ini.
@@ -773,7 +792,7 @@ transfer tidak termasuk dalam daftar implementasi ini.
       di atas modal form agar form tetap ringkas. Lint, 84 unit test, build
       lulus.
 - [ ] Validasi Fase 2–3 lewat PostgREST Supabase uji dengan akun bermandat.
-      Kalender, kontrak efektif, dan cakupan shift otomatis, periode lintas
+      Kontrak efektif dan cakupan shift otomatis, periode lintas
       tahun, serta pemetaan kelompok layanan yang lebih rinci belum tersedia.
 - [ ] Keputusan bisnis lanjutan: parameter resmi upah (UMK, jarak, lebar,
       tenure, tambahan pendidikan, bobot faktor) dan rasio layanan — angka
