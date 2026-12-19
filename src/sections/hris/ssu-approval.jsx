@@ -16,6 +16,7 @@ import {
 import { hrisRpc } from 'src/lib/supabase';
 import { DashboardContent } from 'src/layouts/dashboard';
 
+import { ApprovedSalaries } from './ssu-approved-salaries';
 import { Row, Tag, money, Panel, DataTable } from './ssu-shared';
 
 const dateLabel = (date) =>
@@ -31,6 +32,7 @@ export function SalaryApproval({ onApproved }) {
   const [query, setQuery] = useState('');
   const [attempt, retry] = useState(0);
   const [notice, setNotice] = useState('');
+  const [approvedId, setApprovedId] = useState(null);
   const [error, setError] = useState('');
   const [selected, select] = useState(null);
   const [returning, setReturning] = useState(false);
@@ -72,6 +74,7 @@ export function SalaryApproval({ onApproved }) {
 
   function refresh() {
     setError('');
+    setApprovedId(null);
     setData(null);
     retry((n) => n + 1);
   }
@@ -134,6 +137,7 @@ export function SalaryApproval({ onApproved }) {
       );
       select(null);
       refresh();
+      if (!returning) setApprovedId(id);
     } catch (err) {
       setIssue(err.message);
     } finally {
@@ -175,27 +179,15 @@ export function SalaryApproval({ onApproved }) {
           </Alert>
         )}
         {!!data?.branches.length && (
-          <Panel
-            title="Menunggu keputusan Direktur"
-            subtitle="Tinjau gaji pokok per bulan dan tanggal berlaku sebelum menetapkan."
-            action={<Tag color="warning">{rows.length} usulan</Tag>}
-          >
-            <Row sx={{ my: 2 }}>
-              <TextField
-                size="small"
-                type="search"
-                label="Cari pegawai atau jabatan"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                sx={{ flex: '1 1 240px' }}
-              />
+          <>
+            <Row sx={{ justifyContent: 'space-between' }}>
               <TextField
                 size="small"
                 select
                 label="Cabang"
                 value={branch || 'all'}
                 onChange={(e) => setBranch(e.target.value === 'all' ? '' : e.target.value)}
-                sx={{ minWidth: 200 }}
+                sx={{ minWidth: 200, maxWidth: '100%' }}
               >
                 <MenuItem value="all">Semua cabang</MenuItem>
                 {data.branches.map((b) => (
@@ -204,47 +196,76 @@ export function SalaryApproval({ onApproved }) {
                   </MenuItem>
                 ))}
               </TextField>
+              {!data.proposals.some((x) => !branch || x.branchId === branch) && (
+                <Typography variant="body2" color="text.secondary" role="status">
+                  Tidak ada usulan yang menunggu keputusan di cakupan ini.
+                </Typography>
+              )}
             </Row>
-            <DataTable
-              sticky
-              alignFrom={3}
-              headers={[
-                'Pegawai',
-                'Cabang',
-                'Mulai berlaku',
-                'Pokok lama',
-                'Rekomendasi',
-                'Usulan',
-                'Tindakan',
-              ]}
-              empty={
-                data.proposals.length
-                  ? 'Tidak ada usulan yang cocok.'
-                  : 'Belum ada usulan yang menunggu keputusan.'
-              }
-              rows={rows.map((x) => [
-                <Stack>
-                  <span>{x.employee}</span>
-                  <Typography variant="caption" color="text.secondary">
-                    {x.job} · {x.revision ? 'Revisi' : 'Baru'}
-                    {x.policyStale
-                      ? ' · Perlu pengajuan ulang'
-                      : x.policyVersion
-                        ? ' · SSU v' + x.policyVersion
-                        : ''}
-                  </Typography>
-                </Stack>,
-                x.branch,
-                dateLabel(x.effective),
-                money(x.previous),
-                money(x.recommended),
-                money(x.amount),
-                <Button variant="outlined" size="small" onClick={() => open(x)}>
-                  {x.ownProposal ? 'Tinjau usulan Anda' : 'Tinjau'}
-                </Button>,
-              ])}
+            {data.proposals.some((x) => !branch || x.branchId === branch) && (
+              <Panel
+                title="Menunggu keputusan Direktur"
+                subtitle="Tinjau gaji pokok per bulan dan tanggal berlaku sebelum menetapkan."
+                action={<Tag color="warning">{rows.length} usulan</Tag>}
+              >
+                <Row sx={{ my: 2 }}>
+                  <TextField
+                    size="small"
+                    type="search"
+                    label="Cari pegawai atau jabatan"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    sx={{ flex: '1 1 240px' }}
+                  />
+                </Row>
+                <DataTable
+                  sticky
+                  alignFrom={3}
+                  headers={[
+                    'Pegawai',
+                    'Cabang',
+                    'Mulai berlaku',
+                    'Pokok lama',
+                    'Rekomendasi',
+                    'Usulan',
+                    'Tindakan',
+                  ]}
+                  empty={
+                    data.proposals.length
+                      ? 'Tidak ada usulan yang cocok.'
+                      : 'Belum ada usulan yang menunggu keputusan.'
+                  }
+                  rows={rows.map((x) => [
+                    <Stack>
+                      <span>{x.employee}</span>
+                      <Typography variant="caption" color="text.secondary">
+                        {x.job} · {x.revision ? 'Revisi' : 'Baru'}
+                        {x.policyStale
+                          ? ' · Perlu pengajuan ulang'
+                          : x.policyVersion
+                            ? ' · SSU v' + x.policyVersion
+                            : ''}
+                      </Typography>
+                    </Stack>,
+                    x.branch,
+                    dateLabel(x.effective),
+                    money(x.previous),
+                    money(x.recommended),
+                    money(x.amount),
+                    <Button variant="outlined" size="small" onClick={() => open(x)}>
+                      {x.ownProposal ? 'Tinjau usulan Anda' : 'Tinjau'}
+                    </Button>,
+                  ])}
+                />
+              </Panel>
+            )}
+            <ApprovedSalaries
+              key={branch}
+              branches={data.branches}
+              branch={branch}
+              approvedId={approvedId}
             />
-          </Panel>
+          </>
         )}
       </Stack>
       {selected && (

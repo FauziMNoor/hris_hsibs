@@ -82,7 +82,7 @@ async function run(){
  check(saved?.length===1&&saved[0].region==='Kab. Sukabumi'&&saved[0].source==='SK uji','Satu input UMK resmi');
  mount(<SalaryDialog person={{employeeId:'A',name:'Uji',salaryBranches:[{id:'B',name:'Wilayah'}]}} date="2026-01-01"/>);await wait();
  click('Periksa rekomendasi');await wait();
- check(has('Minimum 2026') && has('Lengkapi tunjangan'),'Validasi gaji');
+ check(has('Minimum 2026') && has('Pengajuan menunggu') && !has('Dasar verifikasi tunjangan tetap'),'Validasi gaji');
  const request={...policy,id:'req',mine:true,status:'submitted',submitted:'2026-01-01',
   reviewOn:'2099-01-01',consultation,config:{parameters:params,evaluations:{j:[3,3,3,3,3]}}};
  window.board={canDecide:true,canManage:true,governance:true,requests:[request]};
@@ -162,6 +162,17 @@ async function run(){
  check(!window.ownSalary,'Batal menetapkan gaji');
  window.confirm=()=>true;ownButton.click();await wait();
  check(window.ownSalary?.p_decision_id==='pay'&&window.ownSalary.p_reason==='Dasar Direktur','Penetapan khusus');
+ check(has('Baru disetujui')&&has('Rp4.000.000')&&has('Tidak ada usulan yang menunggu'),'Penetapan tampil setelah persetujuan');
+ click('Riwayat gaji');await wait();
+ check(has('Riwayat gaji pokok · Uji')&&has('Pusat'),'Telusuri keputusan');
+ click('Tutup');await wait();
+ mount(<SalaryApproval key="reload"/>);await wait();
+ check(!has('Baru disetujui')&&has('Uji')&&has('Akan berlaku (1)')&&has('Berakhir (1)'),'Riwayat tersimpan setelah muat ulang');
+ click('Akan berlaku (1)');await wait();
+ check(has('Mendatang')&&!has('Rp4.000.000'),'Filter periode');
+ click('Semua (3)');await wait();
+ type(document.querySelector('input[type=search]'),'lampau');await wait();
+ check(has('Lampau')&&!has('Mendatang'),'Cari riwayat');
  window.pendingSalary={...proposal,recipientConflict:true,canApproveOwn:false};
  mount(<SalaryApproval key="recipient"/>);await wait();click('Tinjau usulan Anda');await wait();
  check(has('Anda adalah penerima gaji')&&!has('Setujui usulan sendiri'),'Gaji pribadi ditolak');
@@ -184,6 +195,15 @@ export const LoadingScreen=()=>null;
 export const DashboardContent=({children})=>children;
 export async function hrisRpc(name,p){
  if(name==='hris_ssu_review_queue')return {branches:[{id:'B',name:'Pusat'}],proposals:window.pendingSalary?[window.pendingSalary]:[]};
+ if(name==='hris_get_wage_history'){
+   if(p.p_cabang_id!=='B')throw Error('Cabang');
+   const rows=[
+    {decision_id:'future',pegawai_id:'f',employee_name:'Mendatang',official_salary:5000000,effective_from:'2099-01-01'},
+    {decision_id:'old',pegawai_id:'o',employee_name:'Lampau',official_salary:3000000,effective_from:'2000-01-01',effective_to:'2001-01-01'}
+   ];
+   if(window.ownSalary)rows.push({decision_id:'pay',pegawai_id:'u',employee_name:'Uji',official_salary:4000000,effective_from:'2020-01-01'});
+   return rows.filter(r=>!p.p_pegawai_id||r.pegawai_id===p.p_pegawai_id);
+ }
  if(name==='hris_ssu_approve_own_salary'){window.ownSalary=p;window.pendingSalary=null;return p.p_decision_id;}
  if(name==='hris_save_personal_payroll_access'){window.payrollAccess=p;return window.settings}
  if(name==='hris_save_personal_salary_access'){window.personalAccess=p;return window.settings}
@@ -198,15 +218,17 @@ export async function hrisRpc(name,p){
  }
  if(name==='hris_ssu_notice')return {employee:'Penerima Uji',grade:'G1',job:'Staf',minimum:100,midpoint:120,maximum:140};
  if(name==='hris_ssu_minimums_for_year')return [{region:'Kab. Purworejo',revision:1,amount:2700000,source:'SK lama'}];
- if(name==='hris_ssu_salary_form')throw new Error('RPC 40 belum tersedia',{cause:{code:'PGRST202'}});
- if(name==='hris_ssu_salary_checked')return p.p_action==='load'?{history:[],revision:0}:{recommended:100,grade:'G1',components:{region:'Wilayah',minimum:100,year:2026}};
+ if(name==='hris_ssu_salary_form')return {history:[],revision:0,allowances:[]};
+ if(name==='hris_ssu_salary_from_payroll')return {recommended:100,grade:'G1',components:{region:'Wilayah',minimum:100,year:2026}};
  throw Error(name);
 }`}));
 }}]});
 const page=join(dir,'test.html');
 writeFileSync(page,'<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><title>Waiting</title><div id="root"></div><script src="./test.js"></script>');
-const r=spawnSync(browser,['--headless','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile'),'--virtual-time-budget=40000','--dump-dom',pathToFileURL(page).href],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8000000});
+for (const width of [1280,390]) {
+const r=spawnSync(browser,['--headless','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile'+width),'--window-size='+width+',844','--virtual-time-budget=40000','--dump-dom',pathToFileURL(page).href],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8000000});
 if(r.error)throw r.error;
 const result=r.stdout.match(/<title>(.*?)<\/title>/)?.[1];
 assert.equal(result,'PASS',result||r.stderr.slice(-400));
-console.log('Dokumen, konsultasi, minimum, pratinjau gaji dan pengesahan SSU OK');
+console.log('Dokumen, konsultasi, minimum, pratinjau, persetujuan dan riwayat gaji SSU OK',width);
+}

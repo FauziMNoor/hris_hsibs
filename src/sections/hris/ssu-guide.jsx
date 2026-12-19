@@ -243,7 +243,7 @@ const salarySteps = [
     menu: 'roster',
     title: 'Ajukan nominal per pegawai',
     action:
-      'Di Data pegawai, cek wilayah dan jabatan lewat Rincian. Gunakan Surat pribadi untuk mencetak skala pegawai. Pilih Input gaji atau Edit gaji, cek cabang dan tanggal, lalu Periksa rekomendasi. Verifikasi tunjangan tetap dan rujukan dokumennya. Isi 0 hanya bila dipastikan tidak ada. Jelaskan selisih dari rekomendasi dan klik Ajukan ke Direktur.',
+      'Di Data pegawai, cek wilayah dan jabatan lewat Rincian. Gunakan Surat pribadi untuk mencetak skala pegawai. Pilih Input gaji atau Edit gaji, cek cabang dan tanggal, lalu Periksa rekomendasi. Tunjangan tetap mengikuti keputusan Payroll. Jika belum ada keputusan, simpan draf dan tetapkan tunjangan di Payroll, termasuk Rp0 bila tidak ada. Buka kembali form setelah disetujui. Jelaskan selisih dari rekomendasi dan klik Ajukan ke Direktur.',
     check:
       'Tunggu konfirmasi bahwa usulan terkirim. Simpan draf hanya menyimpan pekerjaan untuk dilanjutkan nanti.',
   },
@@ -253,7 +253,7 @@ const salarySteps = [
     action:
       'Klik Tinjau. Periksa pokok, tunjangan tetap, bukti, minimum resmi dan tanggal berlaku. HRIS menolak jumlah di bawah minimum atau porsi pokok di bawah 75%. Pilih Setujui dan tetapkan atau Kembalikan dengan alasan. Direktur dengan mandat pengecualian dapat menyetujui usulannya sendiri dengan alasan yang diaudit. Jika Direktur juga penerima gaji, aktifkan Persetujuan gaji pokok pribadi Direktur di Pengaturan Mandat. Gaji pribadi yang diajukan orang lain tetap memerlukan pemegang mandat lain.',
     check:
-      'Setelah disetujui, buka Data pegawai → Riwayat gaji. Cocokkan nominal dan periode keputusan. Pokok yang tampil hari ini mengikuti tanggal berlaku.',
+      'Setelah disetujui, periksa Gaji pokok disetujui Direktur di bawah antrean. Pilih Akan berlaku untuk penetapan mendatang atau buka Riwayat gaji untuk membandingkan periode pegawai.',
   },
 ];
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankDefinition } from '../../src/lib/hris/payroll-components.js';
 
-export async function testFixedAllowances(db, actor, employee, admin, director, manager) {
+export async function testFixedAllowances(db, actor, employee, admin, director, manager, migration67) {
   const migration = readFileSync('db/hris/40_fixed_allowances.sql', 'utf8');
   await db.exec('reset role');
   await db.exec(migration);
@@ -110,6 +110,17 @@ export async function testFixedAllowances(db, actor, employee, admin, director, 
       [employee, loaded.revision, preview.recommended, fixed, preview.components.floorId]
     );
   await assert.rejects(() => salary(0), /berbeda/);
+  await db.exec('begin;reset role');
+  await db.exec(migration67.replace(/^begin;|^commit;/gm, ''));
+  await db.exec('set role authenticated');
+  await rpc(
+    "hris_ssu_salary_from_payroll($1,$1,'submit',$2,current_date+16,4000000,'Uji',$3,$4,$5)",
+    [employee, loaded.revision, preview.recommended, approved.id, preview.components.floorId]
+  );
+  const submitted = await form();
+  assert.equal(submitted.fixed, 200000);
+  assert.equal(submitted.basis, 'SK Uji');
+  await db.exec('rollback');
   await salary(200000);
   await assert.rejects(() => act('submit'), /setelah/);
   await assert.rejects(() => act('submit', null, [{ ...one, amount: 2000000 }], 16), /75 persen/);

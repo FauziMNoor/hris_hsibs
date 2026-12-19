@@ -273,6 +273,12 @@ menggunakan database lokal, tanpa mengubah Supabase produksi.
       sementara. Estimasi bulanan mengikuti D24. Jangan ulangi SQL 64
       setelah 66 karena akan mengembalikan rumus anggaran lama.
 
+- [ ] Pasang `db/hris/67_ssu_payroll_allowances.sql` setelah 66 bersama
+      form Gaji Pokok baru. Tunjangan tetap otomatis dari keputusan Payroll
+      sesuai pegawai, cabang dan tanggal. Draf boleh tanpa keputusan.
+      Pengajuan wajib memakai keputusan, termasuk Rp0 bila nihil.
+      Kembalikan usulan lama tanpa ID keputusan untuk diajukan ulang.
+
 Untuk cetakan dokumen resmi gunakan salinan template HIBRO di
 `docs/contoh template dokumen kop resmi/Contoh_doc_A4.docx`.
 Kop dan kaki halaman di `src/assets/kop-resmi/` hanya untuk cetakan
@@ -337,8 +343,7 @@ transfer tidak termasuk dalam daftar implementasi ini.
       pengajuan, persetujuan atau pengembalian Direktur dan histori memakai
       mandat nominal, draf dan penetapan yang sama dengan Gaji Pokok.
       Keputusan Rp0 memerlukan konfirmasi. Form SSU dan proyeksi membaca
-      keputusan berlaku. Deklarasi manual hanya untuk verifikasi jika
-      belum ada keputusan. Rumus persentase dan syarat penerima masih
+      keputusan berlaku. Sejak 67, deklarasi manual dihapus. Rumus persentase dan syarat penerima masih
       diperiksa manual. Uji PGlite dan browser tiruan lulus. Migrasi 40
       sudah dijalankan menurut pengguna. Lihat `db/hris/README.md`.
 

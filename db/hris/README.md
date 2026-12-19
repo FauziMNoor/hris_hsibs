@@ -1405,7 +1405,7 @@ Tidak ada perubahan master atau pemberian mandat otomatis.
 5. Buka **Struktur & Skala Upah → Data pegawai → Gaji pokok**. Form
    memuat keputusan cabang itu sesuai tanggal mulai berlaku. Total,
    rincian dan rujukan bersifat hanya baca. Tanpa keputusan yang berlaku,
-   deklarasi manual tetap tersedia sebagai bukti verifikasi saja.
+   simpan draf dan tetapkan tunjangan di Payroll terlebih dahulu (SQL 67).
    Buka kembali form setelah menyetujui tunjangan dari tab lain.
 
 RPC `hris_fixed_workspace`, `hris_fixed_action` dan `hris_ssu_salary_form`
@@ -1491,11 +1491,20 @@ sebelum mencoba kembali. Wilayah lain dan riwayat lama tetap tersimpan.
 Tanpa centang, penyimpanan draf dan skenario tidak mengubah UMK resmi.
 Jika acuan draf berbeda, **Pakai UMK resmi** menyalin nilai resmi ke draf.
 
+### Migrasi 67 · Tunjangan tetap untuk Gaji Pokok
+
+Pasang [67_ssu_payroll_allowances.sql](67_ssu_payroll_allowances.sql) setelah 66
+bersama pembaruan form. RPC baru `hris_ssu_salary_from_payroll` menerima ID
+keputusan saat pengajuan. Server membaca nominal dan bukti sesuai pegawai,
+cabang dan tanggal berlaku. RPC 36 menjadi internal. Usulan lama tanpa ID
+penetapan harus dikembalikan dan diajukan ulang. Keputusan yang sudah disetujui
+tetap tersimpan. Draf lama dapat dibuka tanpa memakai deklarasi manual.
+
 ### Migrasi 36 · Pengamanan penetapan dan peninjauan
 
 Pasang [36_ssu_governance.sql](36_ssu_governance.sql) sesudah 35 dan rilis klien
 yang sesuai. Skrip dapat dijalankan ulang. RPC lama `hris_ssu_salary` ditutup
-bagi klien. Gunakan `hris_ssu_salary_checked`. Pemeriksaan instalasi mengikuti
+bagi klien. Setelah 67 gunakan `hris_ssu_salary_from_payroll`. Pemeriksaan instalasi mengikuti
 daftar fungsi, tabel dan trigger baru. Instalasi tidak mengisi nilai kebijakan,
 mengubah nominal lama atau menetapkan mandat.
 
@@ -1518,9 +1527,8 @@ mengubah nominal lama atau menetapkan mandat.
    pelampiran dan bukti penerimaan di luar aplikasi. Fitur tidak membagikan
    berkas secara otomatis.
 5. Saat mengusulkan pokok, gunakan tunjangan tetap yang berlaku pada tanggal
-   usulan. Jika sudah ada penetapan HRIS, nominal harus cocok. Bila belum ada,
-   nyatakan jumlah berdasarkan bukti, termasuk nol eksplisit bila memang tidak
-   ada. Nilai verifikasi tidak membuat penetapan tunjangan. Pemutus memeriksa
+   usulan. Sejak 67, keputusan Payroll wajib tersedia, termasuk keputusan
+   Rp0 jika tidak ada tunjangan tetap. Pemutus memeriksa
    bukti. Jumlah pokok dan tunjangan tetap harus mencapai minimum dan porsi
    pokok setidaknya 75%. Tunjangan tidak tetap tidak dihitung. Server mengecek
    kembali saat pengesahan. Bila versi acuan berubah, kembalikan dan ajukan ulang.

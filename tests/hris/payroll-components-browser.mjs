@@ -159,11 +159,11 @@ async function run(){
  check(has('Wali kelas')&&has('Rp120.000')&&has('SK Uji')&&!has('Dasar verifikasi tunjangan tetap'),'Otomatis pada tanggal berlaku');
  const start=document.querySelector('[role=dialog] input[type=date]');
  await text(start,'2026-05-01');
- check(has('Dasar verifikasi tunjangan tetap')&&!has('Rp120.000'),'Sebelum tanggal berlaku');
+ check(has('belum ditetapkan')&&!has('Dasar verifikasi tunjangan tetap')&&!has('Rp120.000'),'Sebelum tanggal berlaku');
  await text(start,'2026-07-01');
  await click('Periksa rekomendasi');
  await click('Ajukan ke Direktur');
- check(window.saved&&window.request.p_fixed===120000&&window.request.p_basis==='SK Uji','Integrasi formulir pokok');
+ check(window.saved&&window.request.p_allowance_id==='1'&&!('p_fixed' in window.request)&&!('p_basis' in window.request),'Integrasi formulir pokok');
  window.variable={employees:[{...employee,previous:120000}],branches:[{...branch,draft:true}],bases:[],catalog:[
    {code:'PIKET',name:'Piket malam',revision:1,method:'shift',frequency:'monthly',effective:''}
  ],records:[]};
@@ -879,7 +879,7 @@ await build({
      return {...window.fixed};
    }
    if(name==='hris_ssu_salary_form')return {history:[],revision:0,allowances:window.fixed.records};
-   if(name==='hris_ssu_salary_checked'){
+   if(name==='hris_ssu_salary_from_payroll'){
      window.request=p;
      return p.p_action==='preview'?{recommended:3000000,components:{registered:120000,allowanceId:'1',minimum:3000000}}:{submitted:true};
    }

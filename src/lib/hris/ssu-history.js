@@ -1,5 +1,9 @@
 import { check } from './calc/ssu.js';
 
+export function salaryStatus(from, to, date) {
+  return from > date ? 'future' : to && to < date ? 'past' : 'current';
+}
+
 // Cabang lama tetap dapat ditelusuri setelah mutasi jika mandat masih berlaku.
 export async function loadSalaryHistory(rpc, employeeId, branches, date) {
   check(
@@ -34,7 +38,7 @@ export async function loadSalaryHistory(rpc, employeeId, branches, date) {
       ...record,
       change,
       percent: adjacent ? (change / prior.amount) * 100 : null,
-      status: record.from > date ? 'future' : record.to && record.to < date ? 'past' : 'current',
+      status: salaryStatus(record.from, record.to, date),
     };
   });
 }

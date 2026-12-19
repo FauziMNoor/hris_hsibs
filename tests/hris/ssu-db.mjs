@@ -1224,7 +1224,8 @@ set role authenticated;`);
   assert.equal(Number((await history(job, job))[0].official_salary), 4000000);
   console.log('SSU 24–38 + UMK, draf atomik dan pengecualian Direktur OK');
   await testPayrollComponents(db, actor, manager);
-  await testFixedAllowances(db, actor, job, admin, reader, manager);
+  const migration67 = readFileSync('db/hris/67_ssu_payroll_allowances.sql', 'utf8');
+  await testFixedAllowances(db, actor, job, admin, reader, manager, migration67);
   await testVariableAllowances(db, actor, job, admin, reader, manager);
   await testHonoraria(db, actor, job, admin, reader, manager);
   const migration45 = readFileSync('db/hris/45_ssu_salary_exception.sql', 'utf8');
@@ -1238,6 +1239,43 @@ set role authenticated;`);
     call36('hris_ssu_approve_own_salary($1,$2)', [id, why]);
   await assert.rejects(() => own45(pending45.id), { code: '42501' });
   await call36("hris_reject_wage_decision($1,'Perbarui komponen')", [pending45.id]);
+  await actor(admin);
+  // Uji pada data SSU yang masih tersedia, lalu pulihkan urutan historis 45–66.
+  await db.exec('reset role;begin');
+  await db.exec(migration67.replace(/^begin;|^commit;/gm, ''));
+  await db.exec('set role anon');
+  const salary67 = (op, rev, day, id = null, quote = null, amount = 4000000) =>
+    call36("hris_ssu_salary_from_payroll($1,$1,$2,$3,current_date+$4::int,$5,'Uji',$6,$7,$8)",
+      [job, op, rev, day, amount, quote?.recommended, id, quote?.components.floorId]);
+  await db.exec('savepoint anon67');
+  await assert.rejects(() => salary67('save', 0, 1), { code: '42501' });
+  await db.exec('rollback to anon67;reset role;set role authenticated');
+  await actor(admin);
+  const form67 = await call36('hris_ssu_salary_form($1,$1)', [job]);
+  const revision67 = (await salary67('save', form67.revision, 14)).revision;
+  const quote67 = await salary67('preview', revision67, 17);
+  const zero67 = quote67.components.allowanceId;
+  assert.ok(zero67);
+  assert.equal(quote67.components.registered, 0);
+  const reject67 = async (fn, error) => {
+    await db.exec('savepoint denied67');
+    await assert.rejects(fn, error);
+    await db.exec('rollback to denied67');
+  };
+  await reject67(() => call36("hris_ssu_salary_checked($1,$1,'save')", [job]), { code: '42501' });
+  await reject67(() => salary67('submit', revision67, 14, zero67, quote67), /Tetapkan tunjangan/);
+  await reject67(() => salary67('submit', revision67, 15, zero67, quote67), /berubah/);
+  await reject67(() => salary67('submit', revision67, 17, zero67, quote67, 1), /minimum/);
+  const paid67 = await salary67('preview', revision67, 15);
+  const paidId = paid67.components.allowanceId;
+  await db.exec('savepoint paid67');
+  await db.exec(`reset role;
+    update hris.hris_ssu_minimums set amount=100000 where region='Kab. Bekasi';
+    set role authenticated`);
+  await reject67(() => salary67('submit', revision67, 15, paidId, paid67, 599999), /75 persen/);
+  await db.exec('rollback to paid67');
+  assert.ok((await salary67('submit', revision67, 17, zero67, quote67)).submitted);
+  await db.exec('rollback;set role authenticated');
   await actor(admin);
   const rev45 = (await call36('hris_ssu_salary_form($1,$1)', [job])).revision;
   const quote45 = await call36("hris_ssu_salary_checked($1,$1,'preview',$2,current_date+17)", [
@@ -1364,6 +1402,10 @@ set role authenticated;`);
   await testStaffingBudget(db, actor, job, admin, reader, manager);
   await testCalendar(db, actor, job, admin, reader, manager);
   await testContracts(db, actor, job, admin, manager);
+  await db.exec('reset role');
+  await db.exec(migration67);
+  await db.exec(migration67);
+  console.log('SSU 67 · sumber Payroll, draf, mandat, minimum, perubahan dan nol eksplisit OK');
 } catch (error) {
   console.error(
     error.message,
