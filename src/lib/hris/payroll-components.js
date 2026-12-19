@@ -44,16 +44,17 @@ export function groupOf(kind) {
   if (['benefit', 'employer'].includes(kind)) return 'cost';
   return kind === 'refund' ? 'refund' : 'income';
 }
-export function blankDefinition() {
+export function blankDefinition(kind = '') {
   return {
     name: '',
-    kind: '',
+    kind,
     frequency: '',
     method: '',
     eligibility: '',
     source: '',
     effective: '',
     ...Object.fromEntries(Object.keys(reviews).map((key) => [key, 'review'])),
+    ...(kind === 'benefit' && { health: 'no', employment: 'no', thr: 'no', overtime: 'no' }),
   };
 }
 

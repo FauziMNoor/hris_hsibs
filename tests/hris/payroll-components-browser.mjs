@@ -73,6 +73,36 @@ async function run(){
  window.missing=false;
  await click('Coba lagi');
  check(has('Katalog masih kosong'),'Katalog kosong');
+ const ruleValues=()=>[...document.querySelectorAll('#component-form [role=combobox]')].slice(-7).map(el=>el.nextElementSibling.value).join(',');
+ const chooseComponent=async(index,label)=>{
+   document.querySelectorAll('#component-form [role=combobox]')[index].dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+   await wait();
+   [...document.querySelectorAll('[role=option]')].find(el=>el.textContent===label).click();
+   await wait();
+ };
+ const nonCash='review,no,no,no,no,review,review';
+ await click('Tambah komponen');
+ await click('Mes dan tempat tinggal');
+ check(ruleValues()===nonCash,'Aturan contoh nonkas');
+ const helpButtons=document.querySelectorAll('#component-form button[aria-expanded]');
+ check(helpButtons.length===7,'Tujuh ikon bantuan');
+ for(const button of helpButtons){
+   button.click();await wait();
+   check(document.getElementById(button.getAttribute('aria-controls'))?.textContent.includes('?'),'Penjelasan '+button.ariaLabel);
+   const editor=document.querySelector('#component-form');
+   check(editor.scrollWidth<=editor.clientWidth+1,'Lebar bantuan');
+ }
+ await click('Batal');
+ await click('Tambah komponen');
+ await chooseComponent(0,'Fasilitas nonkas');
+ check(ruleValues()===nonCash,'Aturan kategori nonkas');
+ await chooseComponent(4,'Perlu ditinjau');
+ await chooseComponent(6,'Ya');
+ await chooseComponent(0,'Tunjangan tetap');
+ check(ruleValues()==='review,review,review,yes,review,review,review','Lepas isian otomatis');
+ await chooseComponent(0,'Fasilitas nonkas');
+ check(ruleValues()==='review,review,no,yes,no,review,review','Pertahankan pilihan manual');
+ await click('Batal');
  await click('Tambah komponen');
  await click('Piket asrama');
  const form=document.querySelector('form');
@@ -86,6 +116,10 @@ async function run(){
  check(window.writes===1&&has('PIKET_ASRAMA')&&has('7 perlu ditinjau'),'Simpan');
  await click('Ubah');
  check(document.querySelector('form input').disabled,'Kode permanen');
+ await chooseComponent(0,'Fasilitas nonkas');
+ check(ruleValues()===Array(7).fill('review').join(','),'Aturan versi lama tetap utuh');
+ await click('Batal');
+ await click('Ubah');
  await text(document.querySelectorAll('form input')[1],'Piket malam');
  window.fail=true;
  await click('Simpan');

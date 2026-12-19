@@ -15,6 +15,7 @@ import {
   TableCell,
   TableHead,
   TextField,
+  IconButton,
   Typography,
   DialogTitle,
   DialogContent,
@@ -38,7 +39,21 @@ import {
   latestComponents,
 } from 'src/lib/hris/payroll-components';
 
+import { Iconify } from 'src/components/iconify';
 import { LoadingScreen } from 'src/components/loading-screen';
+
+const ruleHelp = {
+  tax: 'Apakah nilai komponen ini termasuk penghasilan yang dikenai PPh 21? Jika hanya sebagian yang kena pajak atau perlu diperiksa per pegawai, pilih “Perlu ditinjau”.',
+  health: 'Apakah nilai komponen ini ikut dihitung saat menentukan iuran BPJS Kesehatan?',
+  employment:
+    'Apakah nilai komponen ini ikut dihitung saat menentukan iuran BPJS Ketenagakerjaan? Jika ketentuannya berbeda antarprogram, pilih “Perlu ditinjau”.',
+  thr: 'Apakah nilai komponen ini ikut dijumlahkan saat menentukan besarnya THR pegawai?',
+  overtime: 'Apakah nilai komponen ini ikut dihitung saat menentukan tarif lembur per jam?',
+  prorate:
+    'Jika pegawai hanya berhak atas komponen ini selama sebagian bulan, apakah nilainya disesuaikan dengan jumlah hari yang menjadi haknya?',
+  stack:
+    'Bolehkah satu pegawai menerima komponen dengan kode yang sama lebih dari sekali dalam satu periode?',
+};
 
 function Choice({ options, ...props }) {
   return (
@@ -55,11 +70,14 @@ const columns = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm:
 
 function Editor({ item, onSubmit, onError, usedCodes }) {
   const [code, setCode] = useState(item?.code ?? '');
-  const [form, setForm] = useState(item?.definition ?? blankDefinition);
+  const [draft, setDraft] = useState(item?.definition ?? {});
+  const [help, setHelp] = useState(null);
+  // Simpan hanya isian pengguna agar pergantian kategori hanya mengganti nilai bawaan.
+  const form = item ? draft : { ...blankDefinition(draft.kind), ...draft };
   const available = examples.filter((example) => !usedCodes.has(example.code));
   const field = (key) => ({
     value: form[key],
-    onChange: (e) => setForm({ ...form, [key]: e.target.value }),
+    onChange: (e) => setDraft({ ...draft, [key]: e.target.value }),
   });
   function submit(e) {
     e.preventDefault();
@@ -97,7 +115,7 @@ function Editor({ item, onSubmit, onError, usedCodes }) {
                   variant="outlined"
                   onClick={() => {
                     setCode(exampleCode);
-                    setForm({ ...form, ...example });
+                    setDraft({ ...draft, ...example });
                   }}
                 />
               ))}
@@ -218,13 +236,40 @@ function Editor({ item, onSubmit, onError, usedCodes }) {
       <Box>
         <Typography variant="subtitle1">Aturan komponen</Typography>
         <Typography variant="body2" color="text.secondary">
-          Pilih sesuai rujukan. Biarkan “Perlu ditinjau” jika belum pasti atau berbeda antarprogram
-          BPJS. Pilihan ini belum menjalankan perhitungan.
+          {!item &&
+            form.kind === 'benefit' &&
+            'Untuk fasilitas nonkas, sistem mengisi awal kedua dasar BPJS, THR, dan lembur dengan “Tidak”. Pilihan manual tetap dipertahankan. '}
+          Sesuaikan dengan kebijakan lembaga. Pilih “Perlu ditinjau” jika belum pasti atau “Tidak
+          relevan” jika aturan tidak berlaku.
         </Typography>
       </Box>
       <Box sx={columns}>
         {Object.entries(reviews).map(([key, label]) => (
-          <Choice key={key} label={label} options={decisions} {...field(key)} />
+          <Box key={key} sx={{ minWidth: 0 }}>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <Choice label={label} options={decisions} {...field(key)} />
+              <IconButton
+                type="button"
+                aria-label={`Penjelasan ${label}`}
+                aria-expanded={help === key}
+                aria-controls={help === key ? `rule-help-${key}` : undefined}
+                color={help === key ? 'primary' : 'default'}
+                onClick={() => setHelp(help === key ? null : key)}
+              >
+                <Iconify icon="eva:info-outline" width={20} />
+              </IconButton>
+            </Stack>
+            {help === key && (
+              <Typography
+                id={`rule-help-${key}`}
+                variant="body2"
+                color="text.secondary"
+                sx={{ mt: 1 }}
+              >
+                {ruleHelp[key]}
+              </Typography>
+            )}
+          </Box>
         ))}
       </Box>
     </Stack>
